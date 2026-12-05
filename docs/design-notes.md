@@ -164,3 +164,12 @@ Muse's "no factory front-light laminate for 3.7 inch" was wrong. **GDEY037T03-FT
 - Cost of lit + touch vs the plain panel: +1.125 mm of laminate → finished device ≈ 6.1 mm. Still ~6 mm.
 - Adopted: **FT21** replaces the plain panel + separate -T02 overlay in board-spec v2. Bonus: it resolves the touch-controller unknown (FT6336U) and the bonding is factory-done.
 - Board needs a front-light LED driver: constant-current, 9 LEDs in parallel at ~2.8 V, PWM dimming.
+
+## v16 — spec v3 (Dec 5, BOM-pass fixes, no design change)
+
+The BOM pass found defects in board-spec v2; fixed in board-spec v3:
+- **U3 collision resolved:** front-light LED driver renumbered to **U14**; modem keeps U3.
+- **Camera spec'd (§4a):** CAM1 = **OV5640 fixed-focus module**, 5 MP, DVP 8-bit + SCCB, 24-pin FPC, 8.5 × 8.5 mm lens block, lens sunk into a board cutout. DVP costs ~13 GPIOs (reserved early); SPI-camera fallback noted if GPIOs run short. BOM updated to match.
+- **§1 and §10 reconciled to v14/v15** (they still described the retired v9/v11 prism). Prototype path recorded: flat PCBA + separate CNC carrier frame, pockets-in-PCB deferred until the design is proven.
+- **Antenna constraint:** flex must fit the 59 mm device width — the stocked Taoglas FXUB65 (67 mm) doesn't fit; re-select at layout.
+- **USB-C notch:** mid-mount receptacles assume a 1.6 mm board; the edge notch in our 3.4 mm plane is custom.

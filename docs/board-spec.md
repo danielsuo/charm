@@ -1,13 +1,16 @@
-# Flat Muse device — board spec v2 (e-ink, v15 design)
+# Flat Muse device — board spec v3 (e-ink, v15 design)
 
-_Derived from design-notes.md (v15 adopted Dec 5, 2026). This is the document a KiCad design starts from: chip selections, interconnect, GPIO map, mechanical envelope, and milling dimensions for the fab quote. Supersedes v1 (the LCD design) in full._
+_Derived from design-notes.md (v15 adopted Dec 5, 2026). This is the document a KiCad design starts from: chip selections, interconnect, GPIO map, mechanical envelope, and milling dimensions for the fab quote. Supersedes v2 in full._
+
+**v3 changes (Dec 5, from the BOM pass):** U3 ref-des collision fixed (front-light driver is now U14; modem keeps U3); new §4a camera section (CAM1 pinned); §1 and §10 reconciled to the v14/v15 milled-plane architecture (they still described the retired v9/v11 prism); antenna width constraint and USB-C notch adaptation noted.
 
 ## 1. Mechanical envelope
 
-- Overall: **108 × 38 × 7.2 mm**, uniform thickness, portrait.
-- Zones (top → bottom): antenna edge (~8 mm) → display-over-electronics zone (~50 mm) → battery zone (~50 mm) → base edge (USB-C, speaker port).
-- Case walls 0.6 mm; front glass optically bonded to the touch panel.
-- Thickness budget: battery zone = 5.0 mm cell + button field ~1.6 mm + walls = 7.2 mm (governs, v11). Electronics zone ≈ 6.4 mm; its ~0.8 mm of slack inside the prism is assigned to the speaker back cavity. Display zone stack target ≤ 5.5 mm.
+- Overall: **≈ 59 × 99 × 6 mm**, portrait, uniform slab.
+- Architecture (v14): **one milled board is the whole device plane (~3.4 mm finished thickness).** All parts sit in pockets milled into the board, tops ~flush; the battery is a sheet cell of the same 3.4 mm in its own milled bay in the same board; the e-ink laminate (FT21, §3) covers the entire top face; the rear camera looks out the back through a board cutout (§4a).
+- Plane floor is set jointly by the ESP32-S3 module (~3.1 mm) and the mid-mount USB-C receptacle (~3.26 mm) → plane ≈ 3.4 mm.
+- Thickness budget: e-ink laminate ~2.125 + plane 3.4 + back wall 0.6 ≈ **6.1 mm** finished (compare: Xteink X3, a far simpler shipping device, is 5.1 mm finished including case).
+- Footprint follows the panel: FT21 outline 53 × 92.99 mm + ~3 mm case margin per side.
 
 ## 2. Core compute
 
@@ -15,7 +18,7 @@ _Derived from design-notes.md (v15 adopted Dec 5, 2026). This is the document a 
 |---|---|---|
 | U1 | **ESP32-S3-WROOM-1-N8R8** | 8 MB flash + 8 MB octal PSRAM. PCB-antenna end must overhang the display's metal back or sit in the antenna keep-out; fallback U1 alt: WROOM-1U + flex antenna if RF testing fails. |
 | Y1 | (in module) | — |
-| J1 | USB-C receptacle, mid-mount | Native USB (D+/D− to module) for flashing/serial; CC1/CC2 5.1 kΩ pull-downs; also the charge input. |
+| J1 | USB-C receptacle, mid-mount, bottom edge | Native USB (D+/D− to module) for flashing/serial; CC1/CC2 5.1 kΩ pull-downs; also the charge input. **Adaptation needed:** mid-mount receptacles are drawn for 1.6 mm boards; our plane is ~3.4 mm, so the edge notch must be custom-milled to seat the connector with its opening flush to the device edge. |
 
 ## 3. Display & touch (e-ink)
 
@@ -23,10 +26,10 @@ _Derived from design-notes.md (v15 adopted Dec 5, 2026). This is the document a 
 |---|---|---|
 | EPD1 | **GoodDisplay GDEY037T03-FT21** — 3.7″ e-paper with factory-integrated capacitive touch + front light, 416×240, UC8253 driver COG, outline 53 × 92.99 × 2.125 mm, 24-pin FPC 0.5 mm | SPI + BUSY line. Partial refresh 0.2–0.3 s. Covers the whole front face. |
 | TP1 | Touch is inside EPD1: **FT6336U** controller, 6-pin FPC | I2C + INT line. |
-| U3 | Front-light LED driver — constant-current sink/boost for the FT21's 9 parallel LEDs (~2.8 V rail, ≤60 mA), PWM dimming from GPIO | The light guide is in the panel; the driver is ours. |
+| U14 | Front-light LED driver — constant-current sink/boost for the FT21's 9 parallel LEDs (~2.8 V rail, ≤60 mA), PWM dimming from GPIO | The light guide is in the panel; the driver is ours. (v3: was U3 — collided with the modem.) |
 | J2 | FPC connector, 24-pin 0.5 mm, flip-lock | For EPD1; separate small FPC connector for TP1. |
 | U2 | EPD power stage — **TPS65185** PMIC (or GoodDisplay's reference boost design) | E-paper needs ±15 V / VGH/VGL rails — this replaces the LCD backlight driver entirely. Lives in a board pocket like everything else. |
-| — | Front light | **In EPD1** (FT21 variant, adopted Dec 5) — 9-LED light guide, factory-bonded. Driver = U3. |
+| — | Front light | **In EPD1** (FT21 variant, adopted Dec 5) — 9-LED light guide, factory-bonded. Driver = U14. |
 
 ## 4. Cellular
 
@@ -35,7 +38,17 @@ _Derived from design-notes.md (v15 adopted Dec 5, 2026). This is the document a 
 | U3 | **SIMCom SIM7080G** | LTE-M / NB-IoT. UART to U1 with RTS/CTS; PWRKEY and RESET under GPIO control; STATUS line to GPIO. |
 | U4 | eUICC, MFF2 (5×6 mm) | Provider-issued (1NCE / Hologram class). SIM interface direct to U3. |
 | J3 | U.FL/I-PEX MHF1 on modem RF out | To flex antenna. |
-| ANT1 | LTE-M flex PCB antenna, L-shaped, top edge + corner wrap | Keep-out: no battery metal, no display back, no ground pour beneath; ≥ 5 mm from case edge metal. |
+| ANT1 | LTE-M flex PCB antenna, L-shaped, top edge + corner wrap | Keep-out: no battery metal, no display back, no ground pour beneath; ≥ 5 mm from case edge metal. **Width constraint (BOM pass):** the flex must fit inside the 59 mm device width — the commonly stocked Taoglas FXUB65 (67 mm wide) does NOT fit. Antenna is re-selected at layout. |
+
+## 4a. Camera (rear only)
+
+| Ref | Part | Notes |
+|---|---|---|
+| CAM1 | **OmniVision OV5640 fixed-focus camera module** — 5 MP (2592×1944), DVP 8-bit parallel + SCCB control, 24-pin 0.5 mm FPC tail, 8.5 × 8.5 mm lens block | Rear camera only (v13 decision). Sensor mounts on the board's back face; the lens sinks into a board cutout and looks out the case back — the cutout costs board footprint, not a stack layer. Fixed focus (no VCM/AF — thinner, fewer failure modes); concrete example: CamThink OV5640 fixed-focus module (~$15, 120°/8 cm). Exact module is a layout-time pick: FPC tail length, contact side, and pin-1 must match J5. |
+| J5 | FPC camera connector, 24-pin 0.5 mm, flip-lock (FH12-24S class) | Bottom-contact per the chosen module's tail. |
+| — | Camera rails | OV5640 needs AVDD 2.8 V, core 1.5 V, IO 1.8 V — derived from the §5 power tree at schematic pass (small LDOs or the TPS65185's spare rails; do not run the sensor from the noisy modem rail). Camera power-gated in deep sleep (PWDN + rail switch). |
+
+**GPIO cost:** DVP 8-bit is the GPIO hog of this design — D0–D7 (8) + PCLK + VSYNC + HSYNC + XCLK (24 MHz out) + RESET + PWDN ≈ 13 GPIOs; SCCB rides the shared I2C bus. ESP32-S3 has the headroom, but the layout must reserve these pins early and they may not be shared with the e-paper SPI or modem UART. If GPIOs run short at layout, the fallback is a QVGA SPI camera (e.g., HM01B0) — a worse camera, not a redesign.
 
 ## 5. Power
 
@@ -84,18 +97,17 @@ _Derived from design-notes.md (v15 adopted Dec 5, 2026). This is the document a 
 | Touch + gauge + IMU + NFC + haptic | I2C (SDA/SCL) + INT lines (touch INT, IMU INT1) | One shared bus, 400 kHz. |
 | Audio | I2S (BCLK, WS, DIN from mic, DOUT to amp) | One I2S port, full-duplex config. |
 | Modem | UART2 TX/RX + RTS/CTS; PWRKEY, RESET, STATUS GPIOs | 115200 default, autobaud up for firmware updates. |
+| Camera (CAM1) | DVP D0–D7 + PCLK + VSYNC + HSYNC + XCLK (24 MHz) + RESET + PWDN; SCCB on shared I2C | ~13 GPIOs, reserved early (§4a). PWDN gates sensor power in deep sleep. |
 | microSD | SDMMC 1-bit (CLK, CMD, D0) | |
 | Buttons | SW1, SW2, SW4 → RTC GPIOs (ext1 wake) | SW3 positions → 2 GPIOs (encoded). |
 | USB | Native USB D+/D− | Serial/JTAG for development. |
 
-## 10. PCB & cavity spec (for the fab quote)
+## 10. PCB & milling spec (for the fab quote)
 
-**Architecture (v9, Dec 5): single board, display in a tray, all components on the back face.** The front face carries a milled blind pocket (~1.2 mm deep in a 2.0 mm board, 0.8 mm floor) that the bare display panel drops into, its front nearly flush with the board surface; the panel FPC routes through a slot at the pocket edge to the back face. Every component (U1, U3, all ICs) solders to the back face only — single-sided SMT, one reflow pass. Back-face pockets under U1/U3 remain optional (thickness is battery-governed; they're for case fit, not survival). The PCB is the structural spine and the display tray: battery and case mount to it.
+**Architecture (v14): one milled board is the device plane.** The board is ~3.4 mm finished; every part sits in a pocket milled into it so part tops sit ~flush with the plane surface; the battery bay is through-milled (or blind-milled to a thin floor) to take the 3.4 mm sheet cell; the camera cutout (§4a) goes clean through; the USB-C edge notch (§2) is milled to seat the mid-mount receptacle. The e-ink laminate bonds over the whole top face. The PCB is circuit + chassis + battery tray.
 
-- 4-layer, 1.2 mm finished thickness (thinner base board helps the cavity math).
-- **Cavity 1 (under U1):** 26.5 × 19.5 mm, depth 1.0 mm, floor ≥ 0.4 mm... note: on a 1.2 mm board a 1.0 mm pocket leaves 0.2 mm — too thin. **Use a 1.6 mm board with 1.0 mm pockets (0.6 mm floor)** and accept +0.4 mm board, recovered by the pocket depth. Final stack to be confirmed in CAD.
-- **Cavity 2 (under U3):** 19 × 17 mm, depth 1.0 mm, same floor rule.
-- Pocket tolerance ±0.1 mm; pockets get solder-mask-free floors with the module soldered to pads on the pocket floor (modules sit *in* the board, castellated edges to floor pads — confirm assembly method with the fab; alternative: modules on the back face, display on the front face, pockets only as clearance).
+- 4-layer (or 6-layer if routing demands it at layout), pockets depth-controlled to ±0.1 mm; pocket floors solder-mask-free where parts seat.
+- **Prototype path (recommended):** PCBWay builds a *flat* populated PCB (standard PCBA, no pocket milling in the PCB itself) and the milled plane is a separate CNC carrier frame (FR4 or aluminum) the board drops into, with pockets in the frame and board cutouts letting parts sink into them. Same finished geometry; the PCBA stays a commodity job and the frame is a dumb CNC part. Pockets-in-PCB is the later, proven-design optimization.
 - RF keep-outs per §2/§4; no ground pour under ANT1 or the WROOM antenna end.
 
 ## 11. Firmware obligations created by this hardware
@@ -111,7 +123,11 @@ _Derived from design-notes.md (v15 adopted Dec 5, 2026). This is the document a 
 
 1. ~~Confirm the touch overlay's controller~~ — resolved by the FT21: FT6336U, 6-pin FPC. Remaining: confirm FT21 pinout from its datasheet before schematic capture.
 2. ~~Front light for the 3.7″ panel~~ — resolved: FT21 integrates it (§3).
-3. Fab confirmation on the milled-plane process: pocket depths, the battery bay (through-milled?), and registration tolerances for the quote.
-4. WROOM-1 vs 1U after a first RF sanity check of the antenna keep-out (the plane is crowded; the modem and module antennas both need clear edges).
-5. eSIM provider + plan selection (coverage on AT&T/T-Mobile LTE-M in the US).
-6. Thin cell sourcing at 3.4 mm / ~900 mAh in the bay's footprint — standard pouch or a Grepow-class custom cut.
+3. ~~U3 ref-des collision~~ — resolved in v3: front-light driver is U14; modem keeps U3.
+4. ~~Camera missing from the spec~~ — resolved in v3: §4a pins CAM1 (OV5640). Remaining: exact module pick at layout (tail/contact match to J5).
+5. Fab confirmation on the milled-plane process: pocket depths, the battery bay (through-milled?), and registration tolerances for the quote. Prototype path: flat PCBA + CNC carrier frame (§10).
+6. WROOM-1 vs 1U after a first RF sanity check of the antenna keep-out (the plane is crowded; the modem and module antennas both need clear edges).
+7. Antenna re-selection at layout: flex must fit the 59 mm device width (§4).
+8. USB-C edge-notch geometry for a 3.4 mm plane (§2).
+9. eSIM provider + plan selection (coverage on AT&T/T-Mobile LTE-M in the US).
+10. Thin cell sourcing at 3.4 mm / ~900 mAh in the bay's footprint — standard pouch or a Grepow-class custom cut.
