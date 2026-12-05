@@ -173,3 +173,12 @@ The BOM pass found defects in board-spec v2; fixed in board-spec v3:
 - **§1 and §10 reconciled to v14/v15** (they still described the retired v9/v11 prism). Prototype path recorded: flat PCBA + separate CNC carrier frame, pockets-in-PCB deferred until the design is proven.
 - **Antenna constraint:** flex must fit the 59 mm device width — the stocked Taoglas FXUB65 (67 mm) doesn't fit; re-select at layout.
 - **USB-C notch:** mid-mount receptacles assume a 1.6 mm board; the edge notch in our 3.4 mm plane is custom.
+
+## v17 — rear fingerprint disc (Dec 5, Daniel approved)
+
+Daniel raised dropping security entirely; the counter-discussion landed on ADDING a fingerprint sensor instead. Adopted:
+- **Sensor:** R503-class self-contained capacitive fingerprint module (match-on-module, UART to the ESP32, LED ring). Rear face, **center, upper third** — where the index finger lands when the device is held; doubles as a tactile landmark on the back.
+- **Placement knock-ons:** rear camera moves to a **top corner**; antenna stays along the bottom edge, clear of the disc's metal ring; the disc drops into a milled pocket in the frame like every other part (its thickness is absorbed by the pocket, not added to the device).
+- **LED ring as status:** on a device whose face is a monochrome e-ink page, the ring is the "listening / working" indicator — a cheap slice of the official Charm's expressiveness.
+- **PIN stays** as the fallback unlock.
+- **Cost:** ~$10–15 (estimate; off-LCSC, Amazon/AliExpress/Waveshare class). BOM row FP1 added. Board-spec goes to v4 (§4b added, camera placement amended).

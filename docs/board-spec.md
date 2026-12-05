@@ -1,8 +1,8 @@
-# Flat Muse device — board spec v3 (e-ink, v15 design)
+# Flat Muse device — board spec v4 (e-ink, v15 design + v17 fingerprint)
 
 _Derived from design-notes.md (v15 adopted Dec 5, 2026). This is the document a KiCad design starts from: chip selections, interconnect, GPIO map, mechanical envelope, and milling dimensions for the fab quote. Supersedes v2 in full._
 
-**v3 changes (Dec 5, from the BOM pass):** U3 ref-des collision fixed (front-light driver is now U14; modem keeps U3); new §4a camera section (CAM1 pinned); §1 and §10 reconciled to the v14/v15 milled-plane architecture (they still described the retired v9/v11 prism); antenna width constraint and USB-C notch adaptation noted.
+**v4 changes (Dec 5, v17):** rear fingerprint disc added (§4b, FP1) — R503-class module on the back face, camera moved to a top corner, PIN retained as fallback. **v3 changes (Dec 5, from the BOM pass):** U3 ref-des collision fixed (front-light driver is now U14; modem keeps U3); new §4a camera section (CAM1 pinned); §1 and §10 reconciled to the v14/v15 milled-plane architecture (they still described the retired v9/v11 prism); antenna width constraint and USB-C notch adaptation noted.
 
 ## 1. Mechanical envelope
 
@@ -44,11 +44,17 @@ _Derived from design-notes.md (v15 adopted Dec 5, 2026). This is the document a 
 
 | Ref | Part | Notes |
 |---|---|---|
-| CAM1 | **OmniVision OV5640 fixed-focus camera module** — 5 MP (2592×1944), DVP 8-bit parallel + SCCB control, 24-pin 0.5 mm FPC tail, 8.5 × 8.5 mm lens block | Rear camera only (v13 decision). Sensor mounts on the board's back face; the lens sinks into a board cutout and looks out the case back — the cutout costs board footprint, not a stack layer. Fixed focus (no VCM/AF — thinner, fewer failure modes); concrete example: CamThink OV5640 fixed-focus module (~$15, 120°/8 cm). Exact module is a layout-time pick: FPC tail length, contact side, and pin-1 must match J5. |
+| CAM1 | **OmniVision OV5640 fixed-focus camera module** — 5 MP (2592×1944), DVP 8-bit parallel + SCCB control, 24-pin 0.5 mm FPC tail, 8.5 × 8.5 mm lens block | Rear camera only (v13 decision). Sensor mounts on the board's back face **at a top corner** (v17: the back-face center belongs to the fingerprint disc, §4b); the lens sinks into a board cutout and looks out the case back — the cutout costs board footprint, not a stack layer. Fixed focus (no VCM/AF — thinner, fewer failure modes); concrete example: CamThink OV5640 fixed-focus module (~$15, 120°/8 cm). Exact module is a layout-time pick: FPC tail length, contact side, and pin-1 must match J5. |
 | J5 | FPC camera connector, 24-pin 0.5 mm, flip-lock (FH12-24S class) | Bottom-contact per the chosen module's tail. |
 | — | Camera rails | OV5640 needs AVDD 2.8 V, core 1.5 V, IO 1.8 V — derived from the §5 power tree at schematic pass (small LDOs or the TPS65185's spare rails; do not run the sensor from the noisy modem rail). Camera power-gated in deep sleep (PWDN + rail switch). |
 
 **GPIO cost:** DVP 8-bit is the GPIO hog of this design — D0–D7 (8) + PCLK + VSYNC + HSYNC + XCLK (24 MHz out) + RESET + PWDN ≈ 13 GPIOs; SCCB rides the shared I2C bus. ESP32-S3 has the headroom, but the layout must reserve these pins early and they may not be shared with the e-paper SPI or modem UART. If GPIOs run short at layout, the fallback is a QVGA SPI camera (e.g., HM01B0) — a worse camera, not a redesign.
+
+## 4b. Fingerprint (rear, v17)
+
+| Ref | Part | Notes |
+|---|---|---|
+| FP1 | **R503-class capacitive fingerprint module** — self-contained match-on-module, UART interface, LED ring, ~22 mm disc | Rear face, **center, upper third** (index-finger landing zone; tactile landmark). Sits in a milled pocket in the frame; thickness absorbed by the pocket. Templates stored on-module; the ESP32 receives match/no-match only. LED ring doubles as the device status indicator (listening / working). Keep the disc's metal ring clear of the antenna edge (bottom). PIN remains the fallback unlock. Off-LCSC part (~$10–15 class). |
 
 ## 5. Power
 
