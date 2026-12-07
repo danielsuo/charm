@@ -89,6 +89,7 @@ typedef struct {
     bool cellular_wake_requested;
     bool cellular_shutdown_requested;
     bool wifi_connected;
+    bool ppp_connected;
     bool locate_active;
     bool wipe_pending;
 } charm_radio_hysteresis_t;
@@ -139,11 +140,14 @@ charm_radio_state_t charm_radio_hysteresis_tick(charm_radio_hysteresis_t *h,
                                                 bool wifi_up,
                                                 int64_t now_ms,
                                                 charm_cellular_t *cell);
+void charm_radio_set_ppp_connected(charm_radio_hysteresis_t *h, bool up);
 bool charm_radio_has_connectivity(const charm_radio_hysteresis_t *h,
                                   const charm_cellular_t *cell);
 void charm_radio_handle_remote_command(charm_radio_hysteresis_t *h,
                                        bool locate_on,
                                        bool wipe_arm);
+void charm_cellular_bind_hysteresis(charm_radio_hysteresis_t *h);
+void charm_radio_bind_sdk_hook(charm_radio_hysteresis_t *h, charm_cellular_t *cell);
 
 #ifdef __cplusplus
 }

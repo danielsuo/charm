@@ -64,12 +64,13 @@ esp_err_t charm_auth_init(charm_auth_t *auth,
 
 void charm_auth_apply_privacy(charm_auth_t *auth, charm_privacy_mode_t mode);
 bool charm_auth_is_locked(const charm_auth_t *auth);
-bool charm_auth_fp_allowed(const charm_auth_t *auth);
+bool charm_auth_fp_allowed(const charm_auth_t *auth, int64_t now_ms);
 
 /* Attempt unlock via R502-A FP1; powers off FP1 after attempt. */
 esp_err_t charm_auth_try_fingerprint(charm_auth_t *auth,
                                      charm_fp_match_t *out_match,
-                                     uint32_t timeout_ms);
+                                     uint32_t timeout_ms,
+                                     int64_t now_ms);
 
 /* Attempt unlock via 4-digit PIN (backed by muse_pass_check). */
 muse_pass_result_t charm_auth_try_pin(charm_auth_t *auth,

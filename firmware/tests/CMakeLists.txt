@@ -26,6 +26,7 @@ add_library(charm_host_drivers STATIC
     "${CHARM_FW_DIR}/components/charm_camera/charm_camera.c"
     "${CHARM_FW_DIR}/components/charm_camera/charm_sdcard_queue.c"
     "${CHARM_FW_DIR}/components/charm_fingerprint/charm_fingerprint.c"
+    "${CHARM_FW_DIR}/components/charm_product_control/charm_board_muse.c"
     "${MUSE_SDK_DIR}/components/muse/muse_passcode_core.c"
 )
 
@@ -63,6 +64,17 @@ add_executable(test_auth_and_product test_auth_and_product.cpp)
 target_link_libraries(test_auth_and_product PRIVATE charm_host_drivers)
 target_compile_options(test_auth_and_product PRIVATE -Wall -Wextra -Werror -fsanitize=address,undefined)
 add_test(NAME test_auth_and_product COMMAND test_auth_and_product)
+
+add_executable(test_sdk_contracts test_sdk_contracts.cpp)
+target_include_directories(test_sdk_contracts PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/sdk_contract_fakes"
+    "${CHARM_FW_DIR}/components/board_charm_v5/include"
+    "${MUSE_SDK_DIR}/components/muse"
+    "${MUSE_SDK_DIR}/components/camera"
+)
+target_compile_options(test_sdk_contracts PRIVATE -Wall -Wextra -Werror -fsanitize=address,undefined)
+target_link_options(test_sdk_contracts PRIVATE -fsanitize=address,undefined)
+add_test(NAME test_sdk_contracts COMMAND test_sdk_contracts)
 
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)

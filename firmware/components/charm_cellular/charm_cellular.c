@@ -12,12 +12,107 @@
 #if defined(ESP_PLATFORM)
 #include "driver/gpio.h"
 #include "driver/uart.h"
+#include "esp_event.h"
 #include "esp_log.h"
+#include "esp_netif.h"
+#include "esp_netif_ppp.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
 static const char *TAG = "charm.cellular";
 static bool s_uart1_ready = false;
+static esp_netif_t *s_ppp_netif = NULL;
+static TaskHandle_t s_ppp_rx_task = NULL;
+static volatile bool s_ppp_rx_run = false;
+static charm_radio_hysteresis_t *s_ppp_hyst = NULL;
+
+static esp_err_t ppp_uart_tx(void *h, void *buffer, size_t len)
+{
+    (void)h;
+    if (!s_uart1_ready || !buffer || len == 0) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    int written = uart_write_bytes(CHARM_MODEM_UART_PORT, (const char *)buffer, len);
+    return (written == (int)len) ? ESP_OK : ESP_FAIL;
+}
+
+static void ppp_ip_event_handler(void *arg, esp_event_base_t base, int32_t id, void *data)
+{
+    (void)arg;
+    (void)base;
+    (void)data;
+    if (id == IP_EVENT_PPP_GOT_IP) {
+        charm_radio_set_ppp_connected(s_ppp_hyst, true);
+        ESP_LOGI(TAG, "PPPoS link up (GOT_IP)");
+    } else if (id == IP_EVENT_PPP_LOST_IP) {
+        charm_radio_set_ppp_connected(s_ppp_hyst, false);
+        ESP_LOGW(TAG, "PPPoS link down (LOST_IP)");
+    }
+}
+
+static void ppp_rx_pump_task(void *arg)
+{
+    (void)arg;
+    uint8_t buf[512];
+    while (s_ppp_rx_run && s_ppp_netif) {
+        int n = uart_read_bytes(CHARM_MODEM_UART_PORT, buf, sizeof(buf), pdMS_TO_TICKS(100));
+        if (n > 0 && s_ppp_netif) {
+            (void)esp_netif_receive(s_ppp_netif, buf, (size_t)n, NULL);
+        }
+    }
+    s_ppp_rx_task = NULL;
+    vTaskDelete(NULL);
+}
+
+static esp_err_t esp_ppp_start(void)
+{
+    if (!s_uart1_ready) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (!s_ppp_netif) {
+        static const esp_netif_driver_ifconfig_t drv_cfg = {
+            .handle = (void *)&s_uart1_ready,
+            .transmit = ppp_uart_tx,
+        };
+        esp_netif_inherent_config_t base_cfg = ESP_NETIF_INHERENT_DEFAULT_PPP();
+        esp_netif_config_t cfg = {
+            .base = &base_cfg,
+            .driver = &drv_cfg,
+            .stack = ESP_NETIF_NETSTACK_DEFAULT_PPP,
+        };
+        s_ppp_netif = esp_netif_new(&cfg);
+        if (!s_ppp_netif) {
+            return ESP_ERR_NO_MEM;
+        }
+        (void)esp_event_handler_register(IP_EVENT, IP_EVENT_PPP_GOT_IP, &ppp_ip_event_handler, NULL);
+        (void)esp_event_handler_register(IP_EVENT, IP_EVENT_PPP_LOST_IP, &ppp_ip_event_handler, NULL);
+    }
+    esp_netif_action_start(s_ppp_netif, NULL, 0, NULL);
+    esp_netif_action_connected(s_ppp_netif, NULL, 0, NULL);
+    if (!s_ppp_rx_task) {
+        s_ppp_rx_run = true;
+        if (xTaskCreate(ppp_rx_pump_task, "charm_ppp_rx", 3072, NULL, 5, &s_ppp_rx_task) != pdPASS) {
+            s_ppp_rx_run = false;
+            return ESP_ERR_NO_MEM;
+        }
+    }
+    return ESP_OK;
+}
+
+static void esp_ppp_stop(void)
+{
+    s_ppp_rx_run = false;
+    charm_radio_set_ppp_connected(s_ppp_hyst, false);
+    if (s_ppp_netif) {
+        esp_netif_action_disconnected(s_ppp_netif, NULL, 0, NULL);
+        esp_netif_action_stop(s_ppp_netif, NULL, 0, NULL);
+    }
+}
+
+void charm_cellular_bind_hysteresis(charm_radio_hysteresis_t *h)
+{
+    s_ppp_hyst = h;
+}
 
 static void esp_delay_ms(void *ctx, uint32_t ms)
 {
@@ -92,7 +187,8 @@ esp_err_t charm_cellular_uart1_transport_init(charm_modem_transport_t *out_trans
             .data_bits = UART_DATA_8_BITS,
             .parity = UART_PARITY_DISABLE,
             .stop_bits = UART_STOP_BITS_1,
-            .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
+            .flow_ctrl = UART_HW_FLOWCTRL_CTS_RTS,
+            .rx_flow_ctrl_thresh = 122,
             .source_clk = UART_SCLK_DEFAULT,
         };
         esp_err_t err = uart_driver_install(CHARM_MODEM_UART_PORT, 2048, 512, 0, NULL, 0);
@@ -201,6 +297,9 @@ esp_err_t charm_cellular_power_off(charm_cellular_t *ctx)
     if (!ctx || !ctx->initialized) {
         return ESP_ERR_INVALID_STATE;
     }
+#if defined(ESP_PLATFORM)
+    esp_ppp_stop();
+#endif
     char resp[128] = {0};
     if (ctx->profile->shutdown_cmd) {
         (void)ctx->transport.send_at(ctx->transport.ctx,
@@ -273,6 +372,13 @@ esp_err_t charm_cellular_connect_at(charm_cellular_t *ctx, bool enter_ppp)
             ctx->state = CHARM_MODEM_STATE_ERROR;
             return err;
         }
+#if defined(ESP_PLATFORM)
+        err = esp_ppp_start();
+        if (err != ESP_OK) {
+            ctx->state = CHARM_MODEM_STATE_ERROR;
+            return err;
+        }
+#endif
         ctx->state = CHARM_MODEM_STATE_PPP_UP;
     }
     return ESP_OK;

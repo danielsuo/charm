@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Charm Contributors
  * SPDX-License-Identifier: Apache-2.0
  *
- * Charm v5 2.13" 184x384 UC8253 E-Paper Display + LEDC frontlight driver.
+ * Charm v5 3.7" 416x240 GDEY037T03-FT21 (UC8253) E-Paper Display + LEDC frontlight driver.
  * Arbitrates shared SPI2_HOST via charm_spi2_acquire(CHARM_SPI2_DEV_EPD).
  */
 #pragma once
@@ -59,8 +59,11 @@ esp_err_t charm_display_push_frame(charm_display_t *disp,
 esp_err_t charm_display_clear(charm_display_t *disp, uint8_t fill_byte);
 esp_err_t charm_display_sleep(charm_display_t *disp);
 
-/* Frontlight gate (PCA9535 FL_EN + GPIO4 LEDC PWM 0..100%). */
+/* Frontlight gate (PCA9535 FL_EN + GPIO21 LEDC PWM 0..100%). */
 esp_err_t charm_display_set_frontlight(charm_display_t *disp, uint8_t duty_pct);
+
+/* Configure FreeInk BoardConfig::ACTIVE pins BEFORE muse_ui_start() / EInkDisplay::begin(). */
+void charm_display_freeink_configure_board(void);
 
 /* Helper: set a pixel (x in [0..415], y in [0..239], black=true/false). */
 void charm_display_draw_pixel(uint8_t *fb_1bpp, uint16_t x, uint16_t y, bool black);

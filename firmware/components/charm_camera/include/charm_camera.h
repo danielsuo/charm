@@ -62,6 +62,9 @@ esp_err_t charm_camera_capture_jpeg(charm_camera_t *cam,
 /* Pure JPEG SOI/EOI validator (host-testable). */
 bool charm_camera_is_valid_jpeg(const uint8_t *buf, size_t len);
 
+/* Register U16 HX6538 WE2 with upstream muse-gadget-sdk camera registry. */
+esp_err_t charm_camera_register_muse(charm_exp_t *exp);
+
 #ifdef __cplusplus
 }
 #endif

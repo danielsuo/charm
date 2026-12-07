@@ -19,6 +19,7 @@
 
 extern "C" {
 #include "charm_auth.h"
+#include "charm_camera.h"
 #include "charm_cellular.h"
 #include "charm_fingerprint.h"
 #include "charm_sdcard_queue.h"
@@ -338,15 +339,15 @@ static void test_privacy_lock_and_auth()
     /* SW3 = LOCK blocks FP1 and keeps session locked */
     charm_auth_apply_privacy(&auth, CHARM_PRIVACY_LOCK);
     assert(charm_auth_is_locked(&auth));
-    assert(!charm_auth_fp_allowed(&auth));
+    assert(!charm_auth_fp_allowed(&auth, 2000));
     charm_fp_match_t match = {};
-    assert(charm_auth_try_fingerprint(&auth, &match, 500) == ESP_ERR_NOT_SUPPORTED);
+    assert(charm_auth_try_fingerprint(&auth, &match, 500, 2000) == ESP_ERR_NOT_SUPPORTED);
 
     /* SW3 = MIC_OFF allows FP1 unlock & exercises >= 2s power-off cooldown */
     charm_auth_apply_privacy(&auth, CHARM_PRIVACY_MIC_OFF);
-    assert(charm_auth_fp_allowed(&auth));
+    assert(charm_auth_fp_allowed(&auth, 3000));
     fp_queue_verify_result(&fp_mock, true);
-    assert(charm_auth_try_fingerprint(&auth, &match, 500) == ESP_OK);
+    assert(charm_auth_try_fingerprint(&auth, &match, 500, 3000) == ESP_OK);
     assert(match.matched && !charm_auth_is_locked(&auth));
     assert(fp_mock.tx_low_calls >= 1);
 
@@ -357,6 +358,9 @@ static void test_privacy_lock_and_auth()
         assert(charm_auth_try_pin(&auth, "0000", 100000 + (int64_t)i * 1000) == MUSE_PASS_WRONG);
     }
     assert(charm_auth_try_pin(&auth, "0000", 105000) == MUSE_PASS_WAIT);
+    /* Active PIN backoff must ALSO block fingerprint unlock so FP cannot bypass lockout */
+    assert(!charm_auth_fp_allowed(&auth, 106000));
+    assert(charm_auth_try_fingerprint(&auth, &match, 500, 106000) == ESP_ERR_NOT_SUPPORTED);
     assert(charm_auth_try_pin(&auth, "1357", 106000) == MUSE_PASS_WAITING);
     /* Wait 30 s for backoff to expire */
     assert(charm_auth_try_pin(&auth, "1357", 136000) == MUSE_PASS_RIGHT);
@@ -366,12 +370,12 @@ static void test_privacy_lock_and_auth()
     muse_pass_lock_now(&auth.pass);
     for (unsigned i = 0; i < CHARM_FP_MAX_FAILS_BEFORE_PIN; i++) {
         fp_queue_verify_result(&fp_mock, false);
-        assert(charm_auth_try_fingerprint(&auth, &match, 500) == ESP_ERR_NOT_FOUND);
+        assert(charm_auth_try_fingerprint(&auth, &match, 500, 150000 + (int64_t)i * 3000) == ESP_ERR_NOT_FOUND);
     }
     assert(auth.fp_fallback_pin_required);
     assert(fp_mock.total_delay_ms >= 5u * 2000u);
-    assert(!charm_auth_fp_allowed(&auth));
-    assert(charm_auth_try_fingerprint(&auth, &match, 500) == ESP_ERR_NOT_SUPPORTED);
+    assert(!charm_auth_fp_allowed(&auth, 170000));
+    assert(charm_auth_try_fingerprint(&auth, &match, 500, 170000) == ESP_ERR_NOT_SUPPORTED);
     /* Valid PIN clears fp_fallback_pin_required */
     assert(charm_auth_try_pin(&auth, "1357", 206000) == MUSE_PASS_RIGHT);
     assert(!auth.fp_fallback_pin_required);
@@ -384,8 +388,61 @@ static void test_privacy_lock_and_auth()
     charm_exp_deinit(&exp);
 }
 
+static int64_t s_test_now_ms = 10000;
+static int64_t test_now_ms()
+{
+    return s_test_now_ms;
+}
+
+struct CamMock {
+    const uint8_t *jpeg = nullptr;
+    size_t jpeg_len = 0;
+};
+
+static bool cam_sync_ready(void *ctx)
+{
+    (void)ctx;
+    return true;
+}
+
+static void cam_delay_ms(void *ctx, uint32_t ms)
+{
+    (void)ctx;
+    s_test_now_ms += ms;
+}
+
+static esp_err_t cam_xfer(void *ctx, const uint8_t *tx, uint8_t *rx, size_t len)
+{
+    auto *m = static_cast<CamMock *>(ctx);
+    if (!rx || len == 0) {
+        return ESP_OK;
+    }
+    memset(rx, 0, len);
+    if (tx && tx[0] == CHARM_SSCMA_SPI_FEAT_CMD && tx[1] == CHARM_SSCMA_SPI_CMD_AVAIL && len == 4) {
+        rx[2] = static_cast<uint8_t>(m->jpeg_len >> 8);
+        rx[3] = static_cast<uint8_t>(m->jpeg_len & 0xFFu);
+    } else if (!tx && len == m->jpeg_len) {
+        memcpy(rx, m->jpeg, m->jpeg_len);
+    }
+    return ESP_OK;
+}
+
 static void test_product_control_extension()
 {
+    /* 0. Fail-closed regression: unbound runtime (s_ctrl_auth == nullptr) must
+     * reject both charm.wipe and charm.photo_note before binding. */
+    charm_product_control_bind(nullptr, nullptr, nullptr, nullptr, test_now_ms);
+    cJSON *unbound_wipe = cJSON_CreateObject();
+    cJSON_AddStringToObject(unbound_wipe, "pin", "2468");
+    assert(PRODUCT_CONTROL_INVOKE("charm.wipe", unbound_wipe, 1, "req-0a"));
+    assert(!cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "ok")));
+    assert(strcmp(cJSON_GetObjectItem(s_last_result, "error")->valuestring, "auth_uninitialized") == 0);
+    cJSON_Delete(unbound_wipe);
+
+    assert(PRODUCT_CONTROL_INVOKE("charm.photo_note", nullptr, 1, "req-0b"));
+    assert(!cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "ok")));
+    assert(strcmp(cJSON_GetObjectItem(s_last_result, "error")->valuestring, "auth_uninitialized") == 0);
+
     AuthPcaMock pca;
     charm_i2c_ops_t ops = { pca_write, pca_write_read, &pca };
     charm_exp_t exp;
@@ -400,13 +457,20 @@ static void test_product_control_extension()
     charm_auth_t auth;
     assert(charm_auth_init(&auth, nullptr, &rec, false, 1000, test_sha256) == ESP_OK);
 
+    static const uint8_t fake_jpeg[] = {0xFFu, 0xD8u, 0xFFu, 0xE0u, 0x11u, 0x22u, 0xFFu, 0xD9u};
+    CamMock cam_mock{fake_jpeg, sizeof(fake_jpeg)};
+    assert(charm_spi2_init() == ESP_OK);
+    charm_cam_transport_t cam_tr = { cam_xfer, cam_sync_ready, cam_delay_ms, &cam_mock };
+    charm_camera_t cam;
+    assert(charm_camera_init(&cam, &exp, &cam_tr) == ESP_OK);
+
     char tmpl[] = "/tmp/charm_pc_q_XXXXXX";
     char *dir = mkdtemp(tmpl);
     assert(dir != nullptr);
     charm_sdcard_queue_t q;
     assert(charm_sdcard_queue_init(&q, dir, 4) == ESP_OK);
 
-    charm_product_control_bind(&radio, &auth, &q);
+    charm_product_control_bind(&radio, &auth, &q, &cam, test_now_ms);
 
     cJSON *cmds = cJSON_CreateObject();
     PRODUCT_CONTROL_REGISTER_COMMANDS(cmds);
@@ -433,22 +497,48 @@ static void test_product_control_extension()
     /* charm.photo_note rejected while locked */
     assert(PRODUCT_CONTROL_INVOKE("charm.photo_note", nullptr, 1, "req-3"));
     assert(!cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "ok")));
+    assert(strcmp(cJSON_GetObjectItem(s_last_result, "error")->valuestring, "locked") == 0);
 
-    /* charm.wipe wrong PIN -> rejected; right PIN -> armed */
+    /* charm.wipe wrong PIN x5 -> triggers monotonic backoff, then valid PIN succeeds after 30s */
     cJSON *bad_wipe = cJSON_CreateObject();
     cJSON_AddStringToObject(bad_wipe, "pin", "0000");
-    assert(PRODUCT_CONTROL_INVOKE("charm.wipe", bad_wipe, 1, "req-4"));
-    assert(!cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "ok")));
-    assert(!radio.wipe_pending);
+    for (int i = 0; i < 5; i++) {
+        s_test_now_ms += 1000;
+        assert(PRODUCT_CONTROL_INVOKE("charm.wipe", bad_wipe, 1, "req-4"));
+        assert(!cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "ok")));
+        assert(!radio.wipe_pending);
+    }
     cJSON_Delete(bad_wipe);
 
     cJSON *ok_wipe = cJSON_CreateObject();
     cJSON_AddStringToObject(ok_wipe, "pin", "2468");
+    /* During backoff (+1s) valid PIN is still rejected */
+    s_test_now_ms += 1000;
+    assert(PRODUCT_CONTROL_INVOKE("charm.wipe", ok_wipe, 1, "req-4b"));
+    assert(!cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "ok")));
+    /* After 30s backoff expires, valid PIN succeeds and unlocks */
+    s_test_now_ms += 30000;
     assert(PRODUCT_CONTROL_INVOKE("charm.wipe", ok_wipe, 1, "req-5"));
     assert(cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "ok")));
     assert(cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "wipe_armed")));
     assert(radio.wipe_pending);
     cJSON_Delete(ok_wipe);
+
+    /* Unlocked charm.photo_note captures real JPEG and pushes to SD card queue */
+    cJSON *pn = cJSON_CreateObject();
+    cJSON_AddStringToObject(pn, "prompt", "summarize receipt");
+    assert(PRODUCT_CONTROL_INVOKE("charm.photo_note", pn, 1, "req-5b"));
+    assert(cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "ok")));
+    assert(charm_sdcard_queue_count(&q) == 1);
+    cJSON_Delete(pn);
+
+    /* Drain queued item before rmdir */
+    charm_queue_meta_t qmeta = {};
+    uint8_t qbuf[32] = {0};
+    size_t qlen = 0;
+    assert(charm_sdcard_queue_peek(&q, &qmeta, qbuf, sizeof(qbuf), &qlen) == ESP_OK);
+    assert(qlen == 8 && strcmp(qmeta.note_hint, "summarize receipt") == 0);
+    assert(charm_sdcard_queue_pop(&q, qmeta.seq_id) == ESP_OK);
 
     /* Unknown command falls through to Muse Gadget SDK */
     assert(!PRODUCT_CONTROL_INVOKE("device.health", nullptr, 1, "req-6"));
@@ -458,6 +548,8 @@ static void test_product_control_extension()
         s_last_result = nullptr;
     }
     assert(rmdir(dir) == 0);
+    charm_camera_deinit(&cam);
+    charm_spi2_deinit();
     charm_exp_deinit(&exp);
 }
 

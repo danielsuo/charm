@@ -24,6 +24,34 @@ extern "C" void freeink_board_epd_reset(bool high)
     }
 }
 
+extern "C" void charm_display_freeink_configure_board(void)
+{
+    /* Configure BoardConfig::ACTIVE before EInkDisplay::begin() runs inside muse_ui_start().
+     * This prevents stock MURPHY_M3 pins (GPIO3..8) from clobbering Charm's I2C0/buttons. */
+    ::BoardConfig::ACTIVE.display = {
+        static_cast<int8_t>(CHARM_GPIO_SPI2_SCLK),
+        static_cast<int8_t>(CHARM_GPIO_SPI2_MOSI),
+        static_cast<int8_t>(CHARM_GPIO_EPD_CS_N),
+        static_cast<int8_t>(CHARM_GPIO_EPD_DC),
+        ::BoardConfig::PIN_UNASSIGNED, /* RST handled via PCA9535 + freeink_board_epd_reset */
+        static_cast<int8_t>(CHARM_GPIO_EPD_BUSY),
+        ::BoardConfig::PIN_UNASSIGNED,
+    };
+    ::BoardConfig::ACTIVE.displaySpiHz = CHARM_SPI2_EPD_HZ;
+    ::BoardConfig::ACTIVE.sd = {
+        static_cast<int8_t>(CHARM_GPIO_SPI2_SCLK),
+        static_cast<int8_t>(CHARM_GPIO_SPI2_MISO),
+        static_cast<int8_t>(CHARM_GPIO_SPI2_MOSI),
+        static_cast<int8_t>(CHARM_GPIO_SD_CS_N),
+        ::BoardConfig::PIN_UNASSIGNED,
+        false,
+    };
+    ::BoardConfig::ACTIVE.frontlight.gpio = static_cast<int8_t>(CHARM_GPIO_FL_PWM);
+    ::BoardConfig::ACTIVE.frontlight.pwmFrequency = CHARM_FL_PWM_HZ;
+    ::BoardConfig::ACTIVE.frontlight.pwmResolutionBits = static_cast<uint8_t>(CHARM_FL_PWM_RES_BITS);
+    ::BoardConfig::ACTIVE.frontlight.activeHigh = true;
+}
+
 namespace muse_eink {
 namespace {
 EInkDisplay *s_freeink_disp = nullptr;
@@ -31,20 +59,7 @@ bool s_pending = false;
 
 void charm_eink_begin(void *display)
 {
-    ::BoardConfig::ACTIVE.display = {
-        static_cast<int8_t>(CHARM_GPIO_SPI2_SCLK),
-        static_cast<int8_t>(CHARM_GPIO_SPI2_MOSI),
-        static_cast<int8_t>(CHARM_GPIO_EPD_CS_N),
-        static_cast<int8_t>(CHARM_GPIO_EPD_DC),
-        ::BoardConfig::PIN_UNASSIGNED, /* RST handled via PCA9535 */
-        static_cast<int8_t>(CHARM_GPIO_EPD_BUSY),
-        ::BoardConfig::PIN_UNASSIGNED,
-    };
-    ::BoardConfig::ACTIVE.displaySpiHz = CHARM_SPI2_EPD_HZ;
-    ::BoardConfig::ACTIVE.frontlight.gpio = static_cast<int8_t>(CHARM_GPIO_FL_PWM);
-    ::BoardConfig::ACTIVE.frontlight.pwmFrequency = CHARM_FL_PWM_HZ;
-    ::BoardConfig::ACTIVE.frontlight.pwmResolutionBits = static_cast<uint8_t>(CHARM_FL_PWM_RES_BITS);
-    ::BoardConfig::ACTIVE.frontlight.activeHigh = true;
+    charm_display_freeink_configure_board();
     s_freeink_disp = static_cast<EInkDisplay *>(display);
     s_pending = false;
 }

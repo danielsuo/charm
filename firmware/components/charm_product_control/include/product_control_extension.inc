@@ -7,23 +7,69 @@
  * add_command(), string_param(), and queue_result() are defined.
  */
 
+#include <stdlib.h>
+#include <string.h>
+
 #include "board_charm.h"
 #include "charm_auth.h"
 #include "charm_camera.h"
 #include "charm_cellular.h"
 #include "charm_sdcard_queue.h"
+#include "charm_product_runtime.h"
+
+#if defined(ESP_PLATFORM)
+extern "C" {
+#include "camera.h"
+}
+#include "esp_timer.h"
+#endif
 
 static charm_radio_hysteresis_t *s_ctrl_radio = nullptr;
 static charm_auth_t *s_ctrl_auth = nullptr;
 static charm_sdcard_queue_t *s_ctrl_queue = nullptr;
+static charm_camera_t *s_ctrl_cam = nullptr;
+static charm_now_ms_fn_t s_ctrl_now_ms = nullptr;
+
+static inline void charm_ctrl_sync_runtime(void)
+{
+    if (!s_ctrl_auth && !s_ctrl_radio && !s_ctrl_queue && !s_ctrl_cam) {
+        const charm_product_runtime_t *rt = charm_product_runtime_get();
+        if (rt) {
+            s_ctrl_radio = static_cast<charm_radio_hysteresis_t *>(rt->radio);
+            s_ctrl_auth = static_cast<charm_auth_t *>(rt->auth);
+            s_ctrl_queue = static_cast<charm_sdcard_queue_t *>(rt->queue);
+            s_ctrl_cam = static_cast<charm_camera_t *>(rt->cam);
+            if (rt->now_ms) {
+                s_ctrl_now_ms = rt->now_ms;
+            }
+        }
+    }
+}
+
+static inline int64_t charm_ctrl_now_ms(void)
+{
+    charm_ctrl_sync_runtime();
+    if (s_ctrl_now_ms) {
+        return s_ctrl_now_ms();
+    }
+#if defined(ESP_PLATFORM)
+    return esp_timer_get_time() / 1000;
+#else
+    return 1000;
+#endif
+}
 
 static inline void charm_product_control_bind(charm_radio_hysteresis_t *radio,
                                               charm_auth_t *auth,
-                                              charm_sdcard_queue_t *queue)
+                                              charm_sdcard_queue_t *queue,
+                                              charm_camera_t *cam,
+                                              charm_now_ms_fn_t now_ms_fn)
 {
     s_ctrl_radio = radio;
     s_ctrl_auth = auth;
     s_ctrl_queue = queue;
+    s_ctrl_cam = cam;
+    s_ctrl_now_ms = now_ms_fn;
 }
 
 static cJSON *charm_bool_param(const char *description)
@@ -81,6 +127,7 @@ static bool charm_product_invoke(const char *command,
     if (!command) {
         return false;
     }
+    charm_ctrl_sync_runtime();
 
     if (strcmp(command, "charm.status") == 0) {
         cJSON *res = cJSON_CreateObject();
@@ -111,16 +158,20 @@ static bool charm_product_invoke(const char *command,
 
     if (strcmp(command, "charm.wipe") == 0) {
         cJSON *res = cJSON_CreateObject();
-        if (s_ctrl_auth) {
-            cJSON *pin_j = params ? cJSON_GetObjectItem(params, "pin") : nullptr;
-            const char *pin = (pin_j && cJSON_IsString(pin_j)) ? pin_j->valuestring : nullptr;
-            if (!pin || strlen(pin) != MUSE_PASS_DIGITS ||
-                charm_auth_authorize_sensitive_reset(s_ctrl_auth, pin, 0) != ESP_OK) {
-                cJSON_AddBoolToObject(res, "ok", false);
-                cJSON_AddStringToObject(res, "error", "pin_required");
-                queue_result(generation, request_id, res);
-                return true;
-            }
+        if (!s_ctrl_auth) {
+            cJSON_AddBoolToObject(res, "ok", false);
+            cJSON_AddStringToObject(res, "error", "auth_uninitialized");
+            queue_result(generation, request_id, res);
+            return true;
+        }
+        cJSON *pin_j = params ? cJSON_GetObjectItem(params, "pin") : nullptr;
+        const char *pin = (pin_j && cJSON_IsString(pin_j)) ? pin_j->valuestring : nullptr;
+        if (!pin || strlen(pin) != MUSE_PASS_DIGITS ||
+            charm_auth_authorize_sensitive_reset(s_ctrl_auth, pin, charm_ctrl_now_ms()) != ESP_OK) {
+            cJSON_AddBoolToObject(res, "ok", false);
+            cJSON_AddStringToObject(res, "error", "pin_required");
+            queue_result(generation, request_id, res);
+            return true;
         }
         if (s_ctrl_radio) {
             charm_radio_handle_remote_command(s_ctrl_radio, false, true);
@@ -133,14 +184,77 @@ static bool charm_product_invoke(const char *command,
 
     if (strcmp(command, "charm.photo_note") == 0) {
         cJSON *res = cJSON_CreateObject();
-        if (s_ctrl_auth && charm_auth_is_locked(s_ctrl_auth)) {
+        if (!s_ctrl_auth) {
+            cJSON_AddBoolToObject(res, "ok", false);
+            cJSON_AddStringToObject(res, "error", "auth_uninitialized");
+            queue_result(generation, request_id, res);
+            return true;
+        }
+        if (charm_auth_is_locked(s_ctrl_auth)) {
             cJSON_AddBoolToObject(res, "ok", false);
             cJSON_AddStringToObject(res, "error", "locked");
             queue_result(generation, request_id, res);
             return true;
         }
+        if (!s_ctrl_queue || !s_ctrl_queue->mounted) {
+            cJSON_AddBoolToObject(res, "ok", false);
+            cJSON_AddStringToObject(res, "error", "queue_uninitialized");
+            queue_result(generation, request_id, res);
+            return true;
+        }
+        cJSON *prompt_j = params ? cJSON_GetObjectItem(params, "prompt") : nullptr;
+        const char *prompt = (prompt_j && cJSON_IsString(prompt_j)) ? prompt_j->valuestring : "";
+        size_t jpeg_len = 0;
+        uint32_t seq_id = 0;
+        esp_err_t cap_err = ESP_ERR_INVALID_STATE;
+        if (s_ctrl_cam && s_ctrl_cam->initialized) {
+            uint8_t *jpeg = static_cast<uint8_t *>(malloc(CHARM_PHOTO_MAX_BYTES));
+            if (!jpeg) {
+                cJSON_AddBoolToObject(res, "ok", false);
+                cJSON_AddStringToObject(res, "error", "no_mem");
+                queue_result(generation, request_id, res);
+                return true;
+            }
+            cap_err = charm_camera_capture_jpeg(
+                s_ctrl_cam, jpeg, CHARM_PHOTO_MAX_BYTES, &jpeg_len, 2500);
+            if (cap_err == ESP_OK) {
+                cap_err = charm_sdcard_queue_push(
+                    s_ctrl_queue, CHARM_QUEUE_ITEM_PHOTO_NOTE,
+                    static_cast<uint64_t>(charm_ctrl_now_ms()),
+                    prompt, jpeg, jpeg_len, &seq_id);
+            }
+            free(jpeg);
+        }
+#if defined(ESP_PLATFORM)
+        else if (camera_get() != nullptr) {
+            camera_frame_t frame = {};
+            cap_err = camera_capture(&frame);
+            if (cap_err == ESP_OK) {
+                jpeg_len = frame.len;
+                cap_err = charm_sdcard_queue_push(
+                    s_ctrl_queue, CHARM_QUEUE_ITEM_PHOTO_NOTE,
+                    static_cast<uint64_t>(charm_ctrl_now_ms()),
+                    prompt, frame.jpeg, frame.len, &seq_id);
+                camera_release(&frame);
+            }
+        }
+#endif
+        else {
+            cJSON_AddBoolToObject(res, "ok", false);
+            cJSON_AddStringToObject(res, "error", "camera_uninitialized");
+            queue_result(generation, request_id, res);
+            return true;
+        }
+        if (cap_err != ESP_OK) {
+            cJSON_AddBoolToObject(res, "ok", false);
+            cJSON_AddStringToObject(res, "error", "capture_or_queue_failed");
+            queue_result(generation, request_id, res);
+            return true;
+        }
         cJSON_AddBoolToObject(res, "ok", true);
         cJSON_AddStringToObject(res, "status", "queued");
+        cJSON_AddNumberToObject(res, "seq_id", static_cast<double>(seq_id));
+        cJSON_AddNumberToObject(res, "bytes", static_cast<double>(jpeg_len));
         queue_result(generation, request_id, res);
         return true;
     }

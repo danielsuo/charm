@@ -58,7 +58,7 @@ bool charm_auth_is_locked(const charm_auth_t *auth)
     return auth->pass.locked || !auth->session_unlocked;
 }
 
-bool charm_auth_fp_allowed(const charm_auth_t *auth)
+bool charm_auth_fp_allowed(const charm_auth_t *auth, int64_t now_ms)
 {
     if (!auth || !auth->initialized || !auth->fp) {
         return false;
@@ -69,17 +69,22 @@ bool charm_auth_fp_allowed(const charm_auth_t *auth)
     if (auth->fp_fallback_pin_required || auth->pass.unreadable) {
         return false;
     }
+    /* Do not allow fingerprint unlock to bypass active PIN brute-force backoff. */
+    if (muse_pass_wait_left_ms(&auth->pass, now_ms) > 0) {
+        return false;
+    }
     return true;
 }
 
 esp_err_t charm_auth_try_fingerprint(charm_auth_t *auth,
                                      charm_fp_match_t *out_match,
-                                     uint32_t timeout_ms)
+                                     uint32_t timeout_ms,
+                                     int64_t now_ms)
 {
     if (!auth || !auth->initialized) {
         return ESP_ERR_INVALID_STATE;
     }
-    if (!charm_auth_fp_allowed(auth)) {
+    if (!charm_auth_fp_allowed(auth, now_ms)) {
         return ESP_ERR_NOT_SUPPORTED;
     }
 

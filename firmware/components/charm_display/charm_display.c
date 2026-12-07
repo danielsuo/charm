@@ -118,6 +118,7 @@ esp_err_t charm_display_esp_transport_init(charm_epd_transport_t *out_transport,
     };
     gpio_config(&busy_cfg);
 
+#if !defined(CONFIG_MUSE_UI_FREEINK)
     if (!s_epd_spi) {
         const spi_device_interface_config_t dev_cfg = {
             .clock_speed_hz = CHARM_SPI2_EPD_HZ,
@@ -130,6 +131,7 @@ esp_err_t charm_display_esp_transport_init(charm_epd_transport_t *out_transport,
             return err;
         }
     }
+#endif
 
     if (!s_ledc_ready) {
         const ledc_timer_config_t tcfg = {
@@ -212,19 +214,24 @@ static esp_err_t epd_wake_and_configure(charm_display_t *disp, charm_epd_refresh
         }
     }
 
-    const uint8_t psr = (mode == CHARM_EPD_REFRESH_FAST) ? 0x1Fu : 0x1Fu;
+    const uint8_t psr = 0x1Fu;
     esp_err_t err = epd_cmd_and_data(disp, UC8253_CMD_PSR, &psr, 1);
     if (err == ESP_OK) {
+        /* UC8253 native controller orientation is 240 (HRES) x 416 (VRES). */
         const uint8_t tres[3] = {
-            (uint8_t)CHARM_EPD_WIDTH,
-            (uint8_t)(CHARM_EPD_HEIGHT >> 8),
-            (uint8_t)(CHARM_EPD_HEIGHT & 0xFFu),
+            (uint8_t)CHARM_EPD_HEIGHT,          /* 240 (0xF0) */
+            (uint8_t)(CHARM_EPD_WIDTH >> 8),    /* 1   (0x01) */
+            (uint8_t)(CHARM_EPD_WIDTH & 0xFFu), /* 160 (0xA0) -> 416 */
         };
         err = epd_cmd_and_data(disp, UC8253_CMD_TRES, tres, sizeof(tres));
     }
     if (err == ESP_OK) {
-        const uint8_t cdi = (mode == CHARM_EPD_REFRESH_FAST) ? 0x97u : 0x97u;
+        const uint8_t cdi = (mode == CHARM_EPD_REFRESH_FAST) ? 0xD7u : 0x97u;
         err = epd_cmd_and_data(disp, UC8253_CMD_CDI, &cdi, 1);
+    }
+    if (err == ESP_OK) {
+        const uint8_t pws = (mode == CHARM_EPD_REFRESH_FAST) ? 0x22u : 0x00u;
+        err = epd_cmd_and_data(disp, UC8253_CMD_PWS, &pws, 1);
     }
     if (err == ESP_OK) {
         err = disp->transport.write_cmd(disp->transport.ctx, UC8253_CMD_PON);
@@ -282,7 +289,9 @@ esp_err_t charm_display_push_frame(charm_display_t *disp,
 
     err = epd_wake_and_configure(disp, mode);
     if (err == ESP_OK) {
-        err = epd_cmd_and_data(disp, UC8253_CMD_DTM2, fb_1bpp, len);
+        uint8_t ram_portrait[CHARM_EPD_FB_BYTES];
+        charm_display_rotate_416x240_to_uc8253(fb_1bpp, ram_portrait);
+        err = epd_cmd_and_data(disp, UC8253_CMD_DTM2, ram_portrait, sizeof(ram_portrait));
     }
     if (err == ESP_OK) {
         err = disp->transport.write_cmd(disp->transport.ctx, UC8253_CMD_DRF);

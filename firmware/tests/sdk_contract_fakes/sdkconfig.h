@@ -1,0 +1,4 @@
+#pragma once
+#define CONFIG_MUSE_ENABLED 1
+#define CONFIG_MUSE_UI_FREEINK 1
+#define CONFIG_MUSE_MOTION_GESTURES 1

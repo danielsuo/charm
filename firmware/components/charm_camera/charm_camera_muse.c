@@ -12,9 +12,12 @@
 #include "camera.h"
 #include "camera_sscma.h"
 #include "esp_log.h"
+#include "spi2_bus.h"
 
 static const char *TAG = "charm.cam_muse";
 static charm_exp_t *s_cam_exp = NULL;
+static const camera_driver_t *s_raw_drv = NULL;
+static camera_driver_t s_wrapped_drv;
 
 static esp_err_t sscma_power(bool on)
 {
@@ -36,6 +39,44 @@ static bool sscma_has_data(void)
     return (inputs & CHARM_EXP_CAM_SYNC) != 0u;
 }
 
+static esp_err_t wrapped_capture(camera_frame_t *out)
+{
+    if (!s_raw_drv || !s_raw_drv->capture) {
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+    esp_err_t err = charm_spi2_acquire(CHARM_SPI2_DEV_CAM, 5000);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = s_raw_drv->capture(out);
+    (void)charm_spi2_release(CHARM_SPI2_DEV_CAM);
+    return err;
+}
+
+static esp_err_t wrapped_stream_start(camera_frame_cb_t on_frame, void *ctx)
+{
+    if (!s_raw_drv || !s_raw_drv->stream_start) {
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+    esp_err_t err = charm_spi2_acquire(CHARM_SPI2_DEV_CAM, 5000);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = s_raw_drv->stream_start(on_frame, ctx);
+    if (err != ESP_OK) {
+        (void)charm_spi2_release(CHARM_SPI2_DEV_CAM);
+    }
+    return err;
+}
+
+static void wrapped_stream_stop(void)
+{
+    if (s_raw_drv && s_raw_drv->stream_stop) {
+        s_raw_drv->stream_stop();
+    }
+    (void)charm_spi2_release(CHARM_SPI2_DEV_CAM);
+}
+
 esp_err_t charm_camera_register_muse(charm_exp_t *exp)
 {
     if (!exp || !exp->initialized) {
@@ -55,11 +96,16 @@ esp_err_t charm_camera_register_muse(charm_exp_t *exp)
         .resolution = 3,        /* 640x480 stills */
         .stream_resolution = 1, /* 416x416 */
     };
-    const camera_driver_t *drv = camera_sscma(&cfg);
-    if (!drv) {
+    s_raw_drv = camera_sscma(&cfg);
+    if (!s_raw_drv) {
         ESP_LOGE(TAG, "camera_sscma() returned NULL");
         return ESP_FAIL;
     }
-    return camera_register(drv);
+    s_wrapped_drv = *s_raw_drv;
+    s_wrapped_drv.capture = wrapped_capture;
+    s_wrapped_drv.stream_start = wrapped_stream_start;
+    s_wrapped_drv.stream_stop = wrapped_stream_stop;
+    camera_register(&s_wrapped_drv);
+    return ESP_OK;
 }
 #endif

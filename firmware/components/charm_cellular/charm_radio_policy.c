@@ -65,6 +65,7 @@ charm_radio_state_t charm_radio_hysteresis_tick(charm_radio_hysteresis_t *h,
             h->state = CHARM_RADIO_WIFI_ONLY;
             h->transition_start_ms = 0;
             h->cellular_shutdown_requested = true;
+            h->ppp_connected = false;
             if (cell && cell->initialized) {
                 (void)charm_cellular_power_off(cell);
             }
@@ -74,10 +75,17 @@ charm_radio_state_t charm_radio_hysteresis_tick(charm_radio_hysteresis_t *h,
     return h->state;
 }
 
+void charm_radio_set_ppp_connected(charm_radio_hysteresis_t *h, bool up)
+{
+    if (h) {
+        h->ppp_connected = up;
+    }
+}
+
 bool charm_radio_has_connectivity(const charm_radio_hysteresis_t *h,
                                   const charm_cellular_t *cell)
 {
-    if (h && h->wifi_connected) {
+    if (h && (h->wifi_connected || h->ppp_connected)) {
         return true;
     }
     if (cell && cell->initialized &&
@@ -118,5 +126,11 @@ bool __wrap_muse_wifi_connected(void)
         return true;
     }
     return charm_radio_has_connectivity(s_bound_hyst, s_bound_cell);
+}
+#else
+void charm_radio_bind_sdk_hook(charm_radio_hysteresis_t *h, charm_cellular_t *cell)
+{
+    (void)h;
+    (void)cell;
 }
 #endif

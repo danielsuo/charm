@@ -1,4 +1,6 @@
 idf_component_register(
+    SRCS
+        "charm_board_muse.c"
     INCLUDE_DIRS
         "include"
     REQUIRES
@@ -8,5 +10,12 @@ idf_component_register(
         charm_cellular
         charm_display
         charm_fingerprint
+        esp_timer
+        mbedtls
+        muse
         json
 )
+
+target_link_options(${COMPONENT_LIB} INTERFACE
+    "-Wl,--wrap=muse_board_get"
+    "-Wl,-u,__wrap_muse_board_get")

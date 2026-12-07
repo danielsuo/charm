@@ -8,7 +8,10 @@
  */
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
+
+#include "charm_i2c_ops.h"
 
 #if defined(ESP_PLATFORM)
 #include "driver/gpio.h"
@@ -139,7 +142,7 @@ extern "C" {
 #define CHARM_I2C_PORT               0
 #define CHARM_I2C_FREQ_HZ            400000u
 #define CHARM_AUDIO_SAMPLE_RATE_HZ   16000u
-#define CHARM_CAM_MAX_FRAME_BYTES    65536u
+#define CHARM_CAM_MAX_FRAME_BYTES    153600u    /* 150 KB max JPEG */
 #define CHARM_I2C_ADDR_PCA9535       0x20u
 #define CHARM_I2C_ADDR_MAX17048      0x36u
 #define CHARM_I2C_ADDR_FT6336U       0x38u
@@ -168,9 +171,17 @@ extern "C" {
 #define CHARM_FP_BAUD                57600
 #define CHARM_FP_MIN_OFF_MS          2000u      /* R502-A >= 2.0 s off-to-on rule */
 
-#define CHARM_WIFI_OUTAGE_WAKE_MS    (120u * 1000u)  /* 2 min offline -> wake SIM7080G */
+#define CHARM_WIFI_OUTAGE_WAKE_MS    (120u * 1000u)  /* 2 min offline -> wake modem */
 #define CHARM_WIFI_STABLE_OFF_MS     (300u * 1000u)  /* 5 min Wi-Fi stable -> modem OFF */
 #define CHARM_BATTERY_SHUTDOWN_MV    3250
+
+esp_err_t board_charm_init(void);
+void board_charm_deinit(void);
+bool board_charm_usb_vbus_present(void);
+bool board_charm_pwr_btn_pressed(void);
+void *board_charm_expander(void);
+void *board_charm_audio(void);
+const void *board_charm_i2c_ops(void);
 
 #ifdef __cplusplus
 }

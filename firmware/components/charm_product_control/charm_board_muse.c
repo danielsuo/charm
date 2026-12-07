@@ -2,24 +2,61 @@
  * Copyright (c) 2026 Charm Contributors
  * SPDX-License-Identifier: Apache-2.0
  *
- * Implements muse_board_t (__wrap_muse_board_get) for Charm v5 without
- * modifying third_party/muse-gadget-sdk.
+ * Implements muse_board_t (__wrap_muse_board_get) and runtime wiring for
+ * Charm v5 without modifying third_party/muse-gadget-sdk.
  */
 
 #include "board_charm.h"
+#include "charm_auth.h"
+#include "charm_camera.h"
+#include "charm_cellular.h"
+#include "charm_display.h"
+#include "charm_fingerprint.h"
+#include "charm_product_runtime.h"
+#include "charm_sdcard_queue.h"
+
+static charm_product_runtime_t s_runtime = {0};
+
+const charm_product_runtime_t *charm_product_runtime_get(void)
+{
+    return &s_runtime;
+}
 
 #if defined(ESP_PLATFORM)
 #include "audio_charm.h"
 #include "eink/muse_eink.h"
+#include "esp_log.h"
+#include "esp_timer.h"
 #include "expander_pca9535.h"
 #include "i2c0_devices.h"
+#include "mbedtls/sha256.h"
 #include "muse_board.h"
 #include "power_policy.h"
+
+static const char *TAG = "charm.muse_board";
 
 static muse_gpio_button_t s_btn_talk;
 static muse_gpio_button_t s_btn_snap;
 static muse_gpio_button_t s_btn_power;
 static bool s_touch_down = false;
+
+static charm_fp_transport_t s_fp_tr;
+static charm_fp_t s_fp;
+static charm_auth_t s_auth;
+static charm_sdcard_queue_t s_queue;
+static charm_modem_transport_t s_modem_tr;
+static charm_cellular_t s_cellular;
+static charm_radio_hysteresis_t s_radio;
+
+static int64_t charm_esp_now_ms(void)
+{
+    return esp_timer_get_time() / 1000;
+}
+
+static bool charm_mbedtls_sha256(const uint8_t *data, size_t len, uint8_t out[32])
+{
+    return mbedtls_sha256(data, len, out, 0) == 0;
+}
 
 static esp_err_t charm_muse_init(void)
 {
@@ -27,9 +64,53 @@ static esp_err_t charm_muse_init(void)
     if (err != ESP_OK) {
         return err;
     }
+
+    /* Configure FreeInk pins BEFORE muse_ui_start() calls EInkDisplay::begin(). */
+    charm_display_freeink_configure_board();
+
     (void)muse_gpio_button_init(&s_btn_talk, CHARM_GPIO_BTN_TALK_N);
     (void)muse_gpio_button_init(&s_btn_snap, CHARM_GPIO_BTN_SNAP_N);
     (void)muse_gpio_button_init(&s_btn_power, CHARM_GPIO_BTN_POWER_N);
+
+    charm_exp_t *exp = (charm_exp_t *)board_charm_expander();
+    charm_audio_t *audio = (charm_audio_t *)board_charm_audio();
+
+    if (exp && exp->initialized) {
+        if (charm_fp_esp_transport_init(&s_fp_tr) == ESP_OK) {
+            (void)charm_fp_init(&s_fp, exp, &s_fp_tr);
+        }
+        (void)charm_auth_init(&s_auth, &s_fp, NULL, false,
+                              charm_esp_now_ms(), charm_mbedtls_sha256);
+
+        charm_privacy_policy_t pol = {0};
+        if (charm_privacy_poll(exp, &pol) == ESP_OK) {
+            charm_auth_apply_privacy(&s_auth, pol.mode);
+            if (audio) {
+                charm_audio_set_mic_muted(audio, !pol.mic_allowed);
+            }
+        }
+
+        if (charm_camera_register_muse(exp) != ESP_OK) {
+            ESP_LOGW(TAG, "HX6538 Muse camera registration unavailable");
+        }
+        (void)charm_sdcard_queue_init(&s_queue, "/sdcard/charm_q", 128u);
+
+        charm_radio_hysteresis_init(&s_radio);
+        if (charm_cellular_uart1_transport_init(&s_modem_tr, CHARM_MODEM_BAUD_INIT) == ESP_OK) {
+            (void)charm_cellular_init(&s_cellular, exp,
+                                      charm_modem_profile_default(),
+                                      &s_modem_tr,
+                                      CONFIG_CHARM_CELLULAR_DEFAULT_APN);
+        }
+        charm_cellular_bind_hysteresis(&s_radio);
+        charm_radio_bind_sdk_hook(&s_radio, &s_cellular);
+    }
+
+    s_runtime.radio = &s_radio;
+    s_runtime.auth = &s_auth;
+    s_runtime.queue = &s_queue;
+    s_runtime.cam = NULL; /* Registered via camera_register() / camera_sscma */
+    s_runtime.now_ms = charm_esp_now_ms;
     return ESP_OK;
 }
 
@@ -55,25 +136,42 @@ static bool charm_muse_touch_read(int16_t *x, int16_t *y)
     return true;
 }
 
+static esp_err_t charm_muse_audio_init(esp_codec_dev_handle_t *spk,
+                                       esp_codec_dev_handle_t *mic)
+{
+    charm_audio_t *audio = (charm_audio_t *)board_charm_audio();
+    return charm_audio_muse_codec_init(audio, spk, mic);
+}
+
+static void charm_muse_audio_power(bool on)
+{
+    charm_audio_t *audio = (charm_audio_t *)board_charm_audio();
+    if (audio && audio->initialized) {
+        (void)charm_audio_set_amp_enabled(audio, on);
+    }
+}
+
 static unsigned charm_muse_poll_buttons(void)
 {
     charm_exp_t *exp = (charm_exp_t *)board_charm_expander();
-    uint16_t inputs = 0xFFFFu;
-    if (exp && exp->initialized) {
-        (void)charm_exp_read_inputs(exp, &inputs);
+    charm_audio_t *audio = (charm_audio_t *)board_charm_audio();
+    charm_privacy_policy_t pol = charm_privacy_policy(CHARM_PRIVACY_LIVE);
+    if (exp && exp->initialized && charm_privacy_poll(exp, &pol) == ESP_OK) {
+        charm_auth_apply_privacy(&s_auth, pol.mode);
+        if (audio) {
+            charm_audio_set_mic_muted(audio, !pol.mic_allowed);
+        }
     }
-    bool sw3_lock = ((inputs & CHARM_EXP_SW3_LOCK_N) == 0u);
-    bool sw3_micoff = ((inputs & CHARM_EXP_SW3_MICOFF_N) == 0u);
 
     unsigned talk_edges = muse_gpio_button_poll(&s_btn_talk);
     unsigned snap_edges = muse_gpio_button_poll(&s_btn_snap);
     unsigned pwr_edges = muse_gpio_button_poll(&s_btn_power);
 
     unsigned out = 0;
-    if (!sw3_lock && !sw3_micoff) {
+    if (pol.talk_allowed) {
         out |= talk_edges;
     }
-    if (!sw3_lock) {
+    if (pol.snap_allowed) {
         if (snap_edges & MUSE_BTN_TALK_PRESS) {
             out |= MUSE_BTN_AUX_PRESS;
         }
@@ -108,7 +206,7 @@ static esp_err_t charm_muse_read_power(muse_power_t *out)
     if (err != ESP_OK) {
         return err;
     }
-    out->usb = st.usb_vbus_present;
+    out->usb = st.usb_vbus_present || st.chg_active;
     out->battery_mv = (int)st.vcell_mv;
     out->battery_pct = (int)st.soc_pct;
     out->charging = st.chg_active;
@@ -154,6 +252,11 @@ static const muse_board_t s_charm_board = {
     .safe_key = charm_muse_safe_key,
     .display_pause = muse_eink_display_pause,
     .touch_read = charm_muse_touch_read,
+    .audio_init = charm_muse_audio_init,
+    .set_mic_gain = charm_audio_muse_set_mic_gain,
+    .audio_power = charm_muse_audio_power,
+    .mic_slot = 0,
+    .i2s_ready_at_init = true,
     .poll_buttons = charm_muse_poll_buttons,
     .wait_buttons = charm_muse_wait_buttons,
     .read_power = charm_muse_read_power,

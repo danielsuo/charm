@@ -8,3 +8,9 @@
 
 static void charm_product_register_commands(cJSON *commands);
 #define PRODUCT_CONTROL_REGISTER_COMMANDS charm_product_register_commands
+
+static bool charm_product_invoke(const char *command,
+                                 cJSON *params,
+                                 noise_ctrl_session_generation_t generation,
+                                 const char *request_id);
+#define PRODUCT_CONTROL_INVOKE charm_product_invoke
