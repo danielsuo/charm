@@ -192,3 +192,28 @@ Resolved all hardware/BOM/RF/mechanical blockers identified during the `task-411
 - **Power tree, level shifting, privacy & BOM sync:** Replaced `U8` (`TPS62130`) and OOS `U7` (`TPS62840DLCR`) with **`TPS63020DSJR` buck-boosts** (`U8 EN` gated by `MODEM_EN` -> `0.1 µA` sleep) + **`U13` (`TPS22965DSGR` `4 A` switch, `VBIAS=+3V3`, `CT=1 nF`)** + **`CBULK` (`5 × TAJB107K006RNJ`)** + directional push-pull `Ioff` translators **`U17` (`TXU0204PWR`) & `U23` (`TXU0102DCUR`)** (`DTR` strapped to `GND`, zero divider loss on `GPIO45`). Fixed `SW3`/`Q1` privacy polarity (`LIVE` throw turns `Q1` ON; `MIC-OFF` and `LOCK` hardware-cut `MK1`), split `U18`/`U20`/`U21`/`U22` BOM rows, and fixed `J5` RefDes collision (`J5`=Touch, `J6`=Camera, `J7`=FP1, `J8`=nano-SIM, `J9`=Frontlight).
 - **Double-sided XY+Z envelope & fingerprint:** Partitioned the `53.0 × 98.0 mm` cavity into **upper double-sided electronics bay (`53.0 × 54.0 mm` = `2,862 mm²`, `60.6%` major footprint occupancy)** + **lower battery bay (`48.0 × 44.0 × 3.4 mm`, `~650–750 mAh` standard cell)**, replaced `15.5 mm`-tall `R503` with **`FP1` Grow `R502-A`** (`Ø 22.0 × 4.2 mm` on `J7`, `2 µA` `3.3VT` standby, power-gated via `Q5`/`Q6`), and swapped `SPK1` to **`Same Sky CMS-15118C-SP`** (`15.0 × 11.0 × 3.0 mm`, fits inside `3.4 mm` plane). Finish envelope: **`59.0 × 104.0 × 6.8 mm`** (`~6.4 mm` with `<= 2.6 mm` bare-FPC fingerprint alt).
 
+## v19 — Option B Tier 3 Square OLED + Cat-1 bis + L-Antenna (`board-spec-v6-square.md`, Dec 6)
+
+Explored `@dsuo`'s parallel **Option B Tier 3** form factor (`~48–50 × 48–50 × ~5.2–5.8 mm` target) alongside Option A (`v5`), verifying every part against live LCSC/JLCPCB stock and primary datasheets:
+
+- **True-square AMOLED (`2.16"` `480 × 480`, `CO5300` + `CST9220`):** Glass `OD = 43.30 × 43.30 × 1.40 mm` (`VA = 38.99 × 38.99 mm`), standard `24-pin 0.5 mm` ZIF FPC (`KH-FG0.5-H2.0-24PIN`, `C2797213` `1,570` stock) — beats `1.8"` `368×448` (`AXE534127` `C6863072` `0` stock). Integrated `CO5300` charge pump removes external `ELVDD/ELVSS` PMIC, `UC8253 DESPI-C02` boost, and `U14` frontlight.
+- **Honest square envelope (`54.0 × 54.0 × 6.20 mm`):** Adding a `>= 5.0 mm` (`6.70 mm` actual) L-shaped RF clear zone around the `43.30 × 43.30 mm` OLED along Top + Right edges forces a `50.0 × 50.0 mm` cavity (`54.0 mm` outer). Coplanar `[BT1 21×38×3.2 mm (~450–500 mAh, 798 mm²) || 0.6 mm 6L double-sided PCB (1,270 mm²)]` hits `5.80 mm` in the battery bay and **`6.20 mm`** in the PCB+`EG800Q-NA` (`2.40 mm`) zone (`5.80 mm` only with a stepped `0.4 mm` rear modem pocket + `1.25 mm` glass).
+- **LTE Cat-1 bis (`EG800Q-NA`, `C20068931`, `158` stock, `17.7 × 15.8 × 2.40 mm`):** North America `B2/B4/B5/B12/B13/B66` (`10/5 Mbps`), single antenna (`Ignion NN03-310` in Top-Right `12×39 mm` L-clearance), `U8` (`TPS63020`) + `U13` (`TPS22965`) + `CBULK` (`500 µF`) for `~2.0 A` TX bursts.
+- **Compute & soldered storage (`ESP32-S3-PICO-1-N8R8` + `32 GB eMMC`):** `ESP32-S3-PICO-1-N8R8` (`C7545129`, `7×7×0.9 mm`, `754` stock) leaves `33` free GPIOs (`GPIO33–37` internal OPI PSRAM); uses `partitions_muse_8mb.csv` while **`U_EMMC` (`KLMBG2JETD-B041`, `C2803245`, `32 GB`, `11.5 × 13.0 × 0.80 mm`, `596` stock)** replaces `J4` microSD on `1-bit` SDMMC (`GPIO21/38/39`), fitting cleanly on the front `<= 1.10 mm` PCB face.
+- **Top-edge `FP1` delta:** No stocked off-the-shelf UART module (`R502-A` `Ø 22 mm`, `R558-S` `Ø 21 mm`, `FPM383C` `20×20 mm`) fits a `<= 6.8 mm` vertical edge (`+13.2 to +15.2 mm` overflow); `v6` specifies a `FPC1540`/`GF3208`-class bare SPI side-strip (`~3.8 × 13.0 × 1.1 mm` on `J7` `C2856815`) and flags its custom-flex/matcher sourcing delta vs rear `R502-A`.
+
+### Option A (`v5` E-Ink Portrait) vs Option B (`v6` Square AMOLED) Side-by-Side
+
+| Dimension | Option A (`v5`, `docs/board-spec.md`) | Option B Tier 3 (`v6`, `docs/board-spec-v6-square.md`) |
+|---|---|---|
+| **Envelope (`W × H × T`)** | `59.0 × 104.0 × 6.80 mm` (portrait) | `54.0 × 54.0 × 6.20 mm` (`5.80 mm` batt zone) |
+| **Display & Touch** | `3.7"` `240×416` Frontlit E-Ink (`UC8253` + `FT6336U`) | `2.16"` `480×480` Square AMOLED (`CO5300` + `CST9220`) |
+| **Compute & Flash** | `WROOM-1-N16R8` (`16 MB` Flash, `partitions_muse.csv`) | `PICO-1-N8R8` (`8 MB` Flash, `partitions_muse_8mb.csv`) |
+| **Removable / Mass Storage** | `J4` microSD (`SDSPI`) | Soldered `32 GB` eMMC (`KLMBG2JETD-B041`, `1-bit` SDMMC) |
+| **Cellular & Antenna** | `SIM7080G` LTE-M/NB-IoT + Top-Left `NN03-310` | `EG800Q-NA` Cat-1 bis (`10/5 Mbps`) + Top-Right L-zone `NN03-310` |
+| **Battery & Standby** | `650–750 mAh` (`~78 µA` deep sleep, `~2–4 mA` eDRX) | `~450–500 mAh` (`~64 µA` deep sleep, `~2–4 mA` Cat-1 bis eDRX) |
+| **Fingerprint (`FP1`)** | Upper-rear `Grow R502-A` (`Ø 22×4.2 mm`, turnkey UART) | Top-edge `FPC1540`-class SPI strip (`3.8×13×1.1 mm`, custom flex) |
+| **Speaker (`SPK1`)** | `CMS-15118C-SP` (`15×11×3.0 mm`) | `HDK-150806ZA-1P` (`15×8×2.9 mm` IP67, `46` stock) |
+| **Core Peripherals** | `HX6538`+`CAM1`, `ICS-43434`+`SW3`/`Q1`, `MAX98357A`, `LSM6DS3TR-C`, `DRV2605L`, `ST25DV04K` | Retained (`BMI270` `0.8 mm` IMU; `0.15 mm` ferrite behind `ST25DV04K` coil) |
+
+

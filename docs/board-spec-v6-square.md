@@ -1,0 +1,194 @@
+# Charm Option B Tier 3 — Square OLED + Cat-1 bis (`board-spec-v6-square.md`)
+
+_Parallel architectural specification (`v19`, Dec 6, 2026) exploring `@dsuo`'s **Option B Tier 3** direction: compact square QSPI AMOLED, single-antenna LTE Cat-1 bis (`EG800Q-NA`), L-shaped perimeter RF clearance, top-edge fingerprint strip (`FP1`), bottom mid-mount USB-C (`J1`), coplanar `[LiPo || PCB]` layout, and soldered `32 GB` eMMC (`U_EMMC`) replacing `J4` microSD. Option A (`docs/board-spec.md` v5 + `hardware/bom.csv`) remains untouched until `@dsuo` decides between Option A (e-ink portrait) and Option B (square AMOLED)._
+
+---
+
+## 0. Executive Summary & Honest Envelope Delta
+
+| Parameter | Option B Target | Verified Option B (`v6`) Result | Root Physical Driver |
+|---|---|---|---|
+| **Outer Envelope** | `~48–50 × 48–50 × ~5.2–5.8 mm` | **`54.0 × 54.0 × 6.20 mm`** *(or `5.80 mm` w/ stepped `0.4 mm` rear modem pocket + `1.20 mm` panel)* | `2.16"` `480×480` OLED glass OD is `43.30 × 43.30 mm`; adding `>= 5.0 mm` (`6.70 mm` actual) L-antenna RF keepout along Top + Right edges sets `50.0 × 50.0 mm` inner cavity (`54.0 mm` outer w/ `2.0 mm` wall). Z-floor is `1.40` (OLED) + `0.15` (shield) + `1.10` (front thin ICs) + `0.60` (6L PCB) + `2.40` (`EG800Q-NA`) + `0.55` (rear wall) = **`6.20 mm`** (`5.80 mm` in battery bay). |
+| **Display** | `~1.8–2.1"` QSPI/SPI AMOLED + on-cell touch | **`2.16"` `480 × 480` Square QSPI AMOLED** (`CO5300` + `CST9220` touch, `43.30 × 43.30 mm` OD, `38.99 × 38.99 mm` VA) | True 1:1 square active area; standard `24-pin 0.5 mm` ZIF FPC (`J4`, `C2797213` `1,570` stock) vs `1.8"` `368×448` portrait (`AXE534127` `C6863072` `0` stock). Integrated COF charge pump runs from `3.3 V` (`VCI`+`VDDIO`), removing external `ELVDD`/`ELVSS` PMIC & `UC8253`/`U14` frontlight. |
+| **Compute** | `ESP32-S3-PICO-1-N8R8` (`7×7 mm`) | **`ESP32-S3-PICO-1-N8R8`** (`C7545129`, `754` stock, `7.0 × 7.0 × 0.90 mm`, `8 MB` Flash + `8 MB` Octal PSRAM) | Uses `muse-gadget-sdk` `partitions_muse_8mb.csv` (dual `3.875 MB` OTA); offline assets/clips move to `32 GB` soldered eMMC (`U_EMMC`). *(Swap note: `ESP32-S3FN8` `C2913196` + `W25Q128JVEIQ` `C2456297` restores `16 MB` `partitions_muse.csv` at `+48 mm²`.)* |
+| **Cellular** | LTE Cat-1 bis (`10/5 Mbps`, 1 antenna) | **Quectel `EG800Q-NA`** (`EG800QNALC-N03-SNNSA`, `C20068931`, `158` stock, `17.7 × 15.8 × 2.40 mm`) | North America `LTE-FDD B2/B4/B5/B12/B13/B66`, `10 Mbps DL / 5 Mbps UL`, single antenna, `3.3–4.3 V (typ 3.8 V)`, `50 µA` off / `0.06 mA` sleep / `~2.0 A` peak TX burst. *(Global multi-region bands require `24×24 mm` `A7670G`/`SIM7670G`, `+296 mm²` PCB penalty.)* |
+| **Storage** | Soldered `eMMC` (`<= 1.0 mm`) preferred over `SD-NAND` | **Samsung `KLMBG2JETD-B041` (`32 GB` eMMC 5.1)** (`C2803245`, `596` stock, `FBGA-153 11.5 × 13.0 × 0.80 mm`) | **Verified XY + Z + routing fit:** `149.5 mm²` at `0.80 mm` height fits cleanly on the front face of the `1,270 mm²` `0.6 mm` 6-layer PCB (`1-bit` SDMMC `CLK/CMD/D0`; outer-2-row BGA fanout without blind/buried vias). Fallback: `MKDV4GCL-ABB` (`4 Gbit / 512 MB` `LGA-8 6×8×0.8 mm`, `C7500178`, `3,556` stock). |
+| **Top-Edge `FP1`** | Smallest capacitive `FP1` on **TOP edge** (`<= 6.8 mm` / `7.4 × 15.0 mm` budget) | **Flagged Delta + Bare-Strip Design:** `FPC1540`/`GF3208`-class SPI edge strip (`~3.8 × 13.0 × 1.1 mm`) via `J7` (`C2856815`) | **Honest geometric audit:** Every stocked off-the-shelf UART module (`Grow R502-A` `Ø 22.0×4.2`, `R558-S` `Ø 21.0×6.2`, `HLK-ZW101` `Ø 21.0×5.0`, `HLK-FPM383C` `20×20×5.0`) overflows a `<= 6.8 mm` vertical edge by **`+13.2 to +15.2 mm`**. Only a smartphone-class bare SPI strip (`~3.8 × 13.0 mm`) fits on the `6.2 mm` top edge; requires distributor/flex sourcing + host/companion matching, or upper-rear `R502-A` fallback (`J7_ALT`). |
+| **Bottom Edge** | Mid-mount USB-C `J1` | **Hanbo `MC-109-C16-EP16`** (`C22374573`, `3,830` stock, `3.16 mm` body) | Sunk into a `1.6 mm` stepped bottom PCB tongue/cutout (`1.40 + 0.15 + 3.16 + 0.55 = 5.26 mm <= 6.20 mm`). |
+| **Speaker** | Ultra-thin `SPK1` | **Dragonstate `HDK-150806ZA-1P`** (`C19725765`, `46` stock, `15.0 × 8.0 × 2.5/2.9 mm`, `6 Ω`, `0.7 W`, `IP67` spring pads) | Fits inside PCB cutout (`5.10 mm` Z). Alt: `Same Sky CMS-150803-088S-X8` (`C20181964`, `8` stock, `15.0 × 8.0 × 3.0 mm`, `8 Ω`, `IPX8`). |
+
+---
+
+## 1. Mechanical Envelope, Coplanar XY Partitioning & Z-Stack Math
+
+### 1.1 Outer Slab & Inner Cavity (`54.0 × 54.0 × 6.20 mm`)
+- **Outer dimensions:** **`54.0 × 54.0 × 6.20 mm`** (`2.0 mm` CNC non-conductive FR4/G10 or PEEK/glass-filled nylon perimeter wall -> **`50.0 × 50.0 mm = 2,500 mm²`** inner cavity).
+- **Front face (`DISP1` alignment):** The `2.16"` `480×480` square AMOLED (`43.30 × 43.30 mm` outer glass, `38.99 × 38.99 mm` active area) is **biased to the Bottom-Left** of the `50.0 × 50.0 mm` cavity (`2.0 mm` left/bottom wall margin -> glass occupies `X = 2.0..45.3 mm`, `Y = 2.0..45.3 mm`). That leaves a contiguous **`6.70 mm` L-shaped RF clear zone** strictly outside the OLED's metallic cathode/shield along the **Top (`Y = 45.3..52.0 mm`)** and **Right (`X = 45.3..52.0 mm`)** perimeter! *(Note: cosmetic cover glass can extend symmetrically across the front bezel with black-mask print so the visual active window appears centered or subtly offset while keeping conductive ink/ITO clear of the L-antenna zone.)*
+
+### 1.2 Coplanar XY Zone Budget (`50.0 × 50.0 mm = 2,500 mm²` cavity)
+Unlike `v5`'s portrait upper-PCB / lower-battery split (`53 × 98 mm`), Option B uses a **coplanar `[BT1 || Windowed L-Shaped PCB]`** layer immediately behind `DISP1`'s `0.15 mm` Kapton/EMI barrier:
+
+| Cavity Zone | Footprint Geometry | Area (`mm²`) | Contents & Design Rules |
+|---|---|---|---|
+| **1. L-Antenna RF Keepout** | Top-Right & Right L-band (`30×6.7` + `30×6.7 - 6.7²`) | **`357 mm²`** | `ANT1` (`Ignion NN03-310`, `30.0 × 3.0 × 1.0 mm`) at Top-Right corner (`12.0 × 39.0 mm` total L-clearance envelope extending along Top + Right edges). **Zero ground plane, zero battery foil, zero OLED shield overlap.** |
+| **2. Top-Left `FP1` Pocket** | Top-Left edge (`X = 2.0..17.0 mm`, `Y = 46.5..52.0 mm`) | **`75 mm²`** | Top-edge capacitive strip (`~3.8 × 13.0 × 1.1 mm`) seated in non-conductive top wall (`>= 10.0 mm` lateral gap to `ANT1` left edge & feed). |
+| **3. Coplanar Battery (`BT1`)** | Bottom-Left bay (`21.0 × 38.0 × 3.20 mm`) | **`798 mm²`** | `~450–500 mAh` `3.7 V` pouch cell (`322138`-class, custom/semi-custom sheet LiPo), bounded away from `J1` bottom-center USB-C tongue and `ANT1` RF zone, with `0.40 mm` swell gap. |
+| **4. Main PCB (`0.60 mm` 6-layer FR4)** | Inverted-L / windowed board occupying Right + Upper-Center + Bottom-Right | **`1,270 mm²`** | Double-sided assembly with **strict height segregation**: **Front (display-facing) <= `1.10 mm` ICs only**; **Rear (back-facing) tall parts (`1.37–2.40 mm`) + cutouts** (`SPK1`, `M1`, `CAM1`, `J1`). |
+| **Total Cavity** | `50.0 × 50.0 mm` | **`2,500 mm²`** | **`100%` accounted (`357 + 75 + 798 + 1,270 = 2,500 mm²`)**. |
+
+### 1.3 Double-Sided PCB Occupancy Proof (`1,270 mm²` PCB)
+- **Rear-facing surface & cutouts (`948 mm²` / `1,270 mm²` = `74.6%`, leaving `322 mm²` (`25.4%`) margin):**
+  - `U3` (`EG800Q-NA`, `17.7 × 15.8 × 2.40 mm`): `280 mm²`
+  - `J8` (`NANO SIM 7P H1.37`, `13.0 × 13.0 × 1.37 mm`): `169 mm²`
+  - `CBULK` (`5 × TAJB107K006RNJ`, `3.5 × 2.8 × 2.10 mm`): `49 mm²`
+  - `SPK1` cutout (`15.0 × 8.0 mm` `HDK-150806ZA-1P`, `2.90 mm`): `120 mm²`
+  - `M1` cutout (`Ø 10.0 × 2.70 mm` coin ERM): `79 mm²`
+  - `CAM1` cutout (`8.5 × 8.5 mm` lens block): `72 mm²`
+  - `J1` bottom-center USB-C cutout (`9.0 × 7.0 mm` `MC-109-C16-EP16`, `3.16 mm`): `63 mm²`
+  - `J4` OLED FPC (`24P 0.5 mm`, `15.0 × 4.0 × 2.0 mm`): `60 mm²`
+  - `J6` CAM FPC (`22P 0.5 mm`, `14.0 × 4.0 × 2.0 mm`): `56 mm²`
+- **Front (display-facing) surface (`<= 1.10 mm` tall ICs = `420 mm²` / `1,270 mm²` = `33.1%`, leaving `66.9%` for decoupling, 6-layer BGA fanout, and `ANT1`/`ANT2` keepouts):**
+  - `U_EMMC` (`KLMBG2JETD-B041`, `11.5 × 13.0 × 0.80 mm`): `149.5 mm²` *(fits with zero cutout interference!)*
+  - `U1` (`ESP32-S3-PICO-1-N8R8`, `7.0 × 7.0 × 0.90 mm`): `49.0 mm²`
+  - `U15` (`PCA9535PW,118`, `4.4 × 7.8 × 1.10 mm`): `34.3 mm²`
+  - `U17` (`TXU0204PWR`, `4.4 × 5.0 × 1.05 mm`) + `U23` (`TXU0102DCUR`, `2.0 × 3.1 × 0.90 mm`): `28.2 mm²`
+  - `U11` (`ST25DV04K-IER6T3`, `3.0 × 6.4 × 1.10 mm`): `19.2 mm²`
+  - `U16` (`HX6538-A` WLCSP65 `2.3 × 5.6 × 0.60 mm`) + `U19` (`W25Q16JVUXIQ` USON-8 `2.0 × 3.0 × 0.60 mm`) + `Y2` (`3.2 × 2.5 × 0.80 mm`): `26.9 mm²`
+  - `U5` (`BQ24074` `3×3×0.9`), `U7` (`TPS63020` `3×4×1.0`), `U8` (`TPS63020` `3×4×1.0`), `U6` (`MAX17048` `2×2×0.8`), `U13` (`TPS22965` `2×2×0.55`), `U24` (`TPS22918` `2.9×2.8×1.1`), `U18/U20/U21/U22` (`~20 mm²`), `U9` (`MAX98357A` `3×3×0.8`), `MK1` (`ICS-43434` `3.5×2.65×0.98`), `U10` (`BMI270` `2.5×3.0×0.8`), `U12` (`DRV2605L` `3.0×4.9×1.1`), `J7` (`8P 0.5 mm` `~15 mm²`), `ANT2` (`2450AT42A100E` `5×2×1.1` on Left edge): `~113 mm²`
+
+### 1.4 Honest Zone-by-Zone Z-Stack Budget (`6.20 mm` slab)
+
+| Stack Layer | Battery Zone (`BT1`) | Double-Sided PCB + `EG800Q-NA` Zone | Cutout Zones (`SPK1` / `M1` / `CAM1` / `J1`) |
+|---|---|---|---|
+| **Front Display (`DISP1`)** | `1.40 mm` | `1.40 mm` | `1.40 mm` |
+| **Kapton / EMI Barrier** | `0.15 mm` | `0.15 mm` | `0.15 mm` |
+| **Front-Side SMT / Cutout** | — | `1.10 mm` max (`PCA9535`/`DRV2605L`/`ST25DV04K`) | *Cutout (`0 mm` PCB)* |
+| **6-Layer FR4 Core** | — | `0.60 mm` | *Cutout (`0 mm` PCB)* |
+| **Rear-Side Component / Cell** | `3.20 mm` (`BT1`) + `0.40 mm` (swell) | `2.40 mm` (`EG800Q-NA`) | `2.90 mm` (`SPK1`) / `2.70 mm` (`M1`) / `4.00 mm` (`CAM1`) / `3.16 mm` (`J1`) |
+| **Rear Wall / Bezel** | `0.65 mm` (+`0.15 mm` ferrite where NFC coil sits) | `0.55 mm` | `0.65 mm` (`SPK1`/`M1`) / `0.65 mm` (`CAM1` flush ring) |
+| **Zone Total** | **`5.80 mm`** (`5.95 mm` at NFC coil) | **`6.20 mm`** *(drops to `5.80 mm` w/ `0.4 mm` stepped rear pocket or `1.20 mm` panel)* | **`5.10 mm`** (`SPK1`), **`4.90 mm`** (`M1`), **`6.20 mm`** (`CAM1`), **`5.26 mm`** (`J1`) |
+
+> **Honest engineering verdict on `<= 5.8 mm` target:** At standard `0.60 mm` PCB + `1.40 mm` AMOLED + un-pocketed `2.40 mm` `EG800Q-NA`, the PCB zone sits at **`6.20 mm`** (`+0.40 mm` over `5.80 mm`). Reaching **`5.80 mm`** is strictly feasible only by stepping the rear housing pocket `0.40 mm` thinner over `EG800Q-NA` (to a `0.15 mm` stainless/PEEK RF-window cap, or milling a `0.40 mm` local PCB cavity under `U3`—note RF shield needs `0.15 mm` clearance) and using `<= 1.25 mm` cover glass.
+
+---
+
+## 2. Core Compute, Memory & Soldered eMMC (`U1`, `U_EMMC`)
+
+| Ref | Part | LCSC / Stock | Notes |
+|---|---|---|---|
+| `U1` | **`ESP32-S3-PICO-1-N8R8`** | `C7545129` (`754` stock, `$7.59`) | `LGA-56 7.0 × 7.0 × 0.90 mm` SiP integrating `40 MHz` crystal, **`8 MB` QSPI Flash + `8 MB` Octal (OPI) PSRAM**, and RF matching. **Critical datasheet pin constraint:** On `-N8R8`, `SPICS1` and `GPIO33–GPIO37` connect the internal Octal PSRAM and **cannot be assigned** — leaving **`33` usable GPIOs** (`GPIO0–21`, `GPIO38–48`). Native `GPIO19/20` USB-Serial/JTAG handles console + flashing (reclaiming `GPIO43/44`). |
+| `U_EMMC` | **Samsung `KLMBG2JETD-B041` (`32 GB` eMMC 5.1)** | `C2803245` (`596` stock, `$30.41`) | `FBGA-153 11.5 × 13.0 × 0.80 mm` (`<= 1.0 mm`!). Configured for `3.3 V VCC` & `3.3 V VCCQ` (zero level shifter) in **1-bit SDMMC** mode (`EMMC_CLK` `GPIO21`, `EMMC_CMD` `GPIO38`, `EMMC_D0` `GPIO39` -> `5 MB/s` @ `40 MHz`), using only outer-2-row BGA balls for clean 6-layer `0.10/0.10 mm` fanout. *(16 GB alt: `KLMAG1JETD-B041` `C499919`, `734` stock, `$19.42`; ultra-compact fallback if reverting to 4-layer PCB: `MKDV4GCL-ABB` `C7500178` `4 Gbit / 512 MB` `LGA-8 6.0 × 8.0 × 0.80 mm`, `3,556` stock, `$14.36`.)* |
+| `J1` | **Hanbo `MC-109-C16-EP16`** | `C22374573` (`3,830` stock) | Bottom-edge mid-mount 16-pin USB-C (`3.16 mm` height) in a stepped bottom PCB notch (`CC1/CC2` `5.1 kΩ` PD, `VBUS` -> `U5`, `D+/D-` -> `GPIO19/20`). |
+| `ESD_USB` | **`USBLC6-2SC6`** | `C7519` (`18,855` stock) | USB `D+/D-` & `VBUS` ESD (`SOT-23-6L`). |
+
+---
+
+## 3. Display & Touch (`DISP1`, `TP1`, `J4`, `U24`)
+
+| Ref | Part | LCSC / Stock | Notes |
+|---|---|---|---|
+| `DISP1` | **Waveshare `2.16"` `480 × 480` Square QSPI AMOLED + `CST9220` Touch** | Turnkey (`~1.40 mm` stack) | `43.30 × 43.30 mm` OD, `38.99 × 38.99 mm` VA (`222` PPI true 1:1 square), **`CO5300` QSPI display IC** + **`CST9220` capacitive touch IC** (I2C `0x5A`/`0x15` via `CST9217` driver). **OLED Bias Architecture:** `CO5300` COF integrates internal `ELVDD`/`ELVSS`/`AVDD` charge pumps — panel requires only **`VCC3V3` (`VCI` + `VDDIO`, `2 × 10 µF + 2 × 100 nF`)** on its `24-pin 0.5 mm` FPC tail, eliminating both `UC8253` `DESPI-C02` boost and `U14` frontlight! |
+| `J4` | **Kinghelm `KH-FG0.5-H2.0-24PIN`** | `C2797213` (`1,570` stock) | `24-pin 0.5 mm` bottom-contact right-angle ZIF FPC (`2.0 mm` tall) matching Waveshare `2.16"` `J4` pinout (`GPIO4–9` QSPI, `U15 P0.0` `LCD_RST`, `U15 P0.1` `TP_RST`, `U15 P1.3` `TP_INT`, `U15 P0.5` `DISP_PWR_EN` -> `U24`). |
+| `U24` | **`TPS22918DBVR`** | `C131941` (`37,350` stock) | High-side `3.3 V` load switch gating `DISP1` `VCI`/`VDDIO` via `U15 P0.5` (`DISP_PWR_EN`) so panel quiescent draw drops to `< 0.5 µA` in Always-Sleep / Pocket Lock. |
+
+---
+
+## 4. Cellular Cat-1 bis & L-Shaped Perimeter RF (`U3`, `ANT1`, `ANT2`, `J8`)
+
+| Ref | Part | LCSC / Stock | Notes |
+|---|---|---|---|
+| `U3` | **Quectel `EG800QNALC-N03-SNNSA` (`EG800Q-NA`)** | `C20068931` (`158` stock, `$15.18`) | `17.7 × 15.8 × 2.40 mm` LGA-109. North America **LTE Cat-1 bis** (`B2/B4/B5/B12/B13/B66`, **`10 Mbps DL / 5 Mbps UL`**, **single antenna**), `3.3–4.3 V (typ 3.8 V)`, `50 µA` off / `0.06 mA` sleep (`CFUN=0`) / `4.5 mA` idle, up to **`~2.0 A` TX burst**. `1.8 V` digital I/O domain (`VDD_EXT`). *(Multi-region global alternative: `A7670G` `C5846957` `57` stock or `SIM7670G-LNGV` `C45935408` `31` stock, `24 × 24 mm`, adds `+296 mm²` PCB penalty.)* |
+| `U17` | **`TXU0204PWR`** | `C4363888` (`1,182` stock) | `4-bit` fixed-direction push-pull `1.8 V <-> 3.3 V` translator for `UART1` (`TX/RX/RTS/CTS`). `OE` tied to `U3 VDD_EXT` w/ `10 kΩ` PD; enforces clean `GPIO45` boot strapping. |
+| `U23` | **`TXU0102DCUR`** | `C5217871` (`1,413` stock) | `2-bit` push-pull `1.8 V -> 3.3 V` translator for `MODEM_RI_N` & `MODEM_STATUS` (`OE` -> `U3 VDD_EXT` w/ `10 kΩ` PD). |
+| `Q3`, `Q4` | **`2N7002`** | `C8545` (`4.63M` stock) | Open-drain drivers for `U3 PWRKEY` (`GPIO46`, `100 kΩ` PD) & `U3 RESET_N` (`U15 P0.6`). |
+| `J8`, `ESD_SIM` | **`NANO SIM 7P H1.37`** (`C7529384`) + **`ESDA6V1W5`** (`C48677`) | `67,060` / `14,065` stock | Ultra-thin `1.37 mm` push-push nano-SIM socket (`13×13 mm`). `U4` (`MFF2` `DFN-8 5×6 mm`, DNP) remains reserved in parallel via `0 Ω` DNI straps. |
+| `ANT1` | **Ignion `NN03-310` (`TRIO mXTEND`)** | DigiKey `1446-NN03-310-ND` / `C5182408` | `30.0 × 3.0 × 1.0 mm` SMD antenna placed in the **Top-Right corner** with **`12.0 × 39.0 mm` L-shaped ground-clearance zone** wrapping along the **Top + Right edges** (`>= 6.7 mm` clear of `DISP1` shield, `>= 10.0 mm` clear of `FP1` metal bezel, `>= 25 mm` from bottom `J1` shield). Covers **`698–960 MHz` (`> 50%` eff, `B5/B12/B13`) & `1710–2690 MHz` (`> 60%` eff, `B2/B4/B66`)** via `50 Ω` CPWG + `π`-match + `J3` (`U.FL`, DNP). |
+| `ANT2` | **Johanson `2450AT42A100E`** | `C2917719` (`1,391` stock) | `5.0 × 2.0 × 1.1 mm` `2.4 GHz` Wi-Fi/BLE ceramic antenna placed along the **Left perimeter** (`>= 22 mm` from `ANT1`, `5.0 × 8.0 mm` ground clearance) fed from `U1 LNA_IN` via `50 Ω` CPWG + `π`-match. |
+
+---
+
+## 5. Top-Edge Fingerprint (`FP1`), Camera (`U16`/`CAM1`), Audio, Sensors & NFC
+
+- **Top-Edge `FP1` (`J7`):**
+  - **Primary Option B Design (fits `<= 6.2 mm` top edge within `7.4 × 15.0 mm` max budget):** **`FPC1540` / `Goodix GF3208`-class bare SPI side-button capacitive strip (`~3.8 × 13.0 × 1.1 mm`)** mounted on a custom flex tail into **`J7` (`8-pin 0.5 mm FPC`, `FPC-05F-8PH15`, `C2856815`, `20,745` stock, `1.5 mm` H)** on shared `SPI3` (`SPI3_MOSI/MISO/SCLK` + `FP_CS_N` + `FP_IRQ_N` -> `U15 P1.1` + `FP_PWR_EN` -> `U15 P0.7` / `Q5` `AO3401A`). **Flagged sourcing/firmware delta:** bare side-key strips are not stocked as turnkey UART modules on LCSC/DigiKey (sourced via distributor/mobile flex assembly) and output raw 8-bit grayscale frames (requiring host template matching or a tiny companion MCU).
+  - **Off-the-shelf UART fallback (`J7_ALT` `SH1.0-6P` `C7430448`, `28,570` stock):** `Grow R502-A` (`Ø 22.0 × 4.2 mm`) or `R558-S` (`Ø 21.0 × 6.2 mm`) — **cannot mount on a `6.2 mm` top edge (`+15.0 mm` width overflow)** and must mount on the upper rear face (`+0.3 mm` local pocket) if turnkey match-on-module is chosen over edge placement.
+- **Camera (`U16`, `U19`, `Y2`, `CAM1`, `J6`, `U18/U20/U21/U22`):** Unchanged functional `muse-gadget-sdk` `camera_sscma.c` pipeline (`HX6538-A` WLCSP65 `2.3×5.6×0.6 mm` + `Y2` `X322524MSB4SI` `C15643` + `OV5647` 22-pin `0.5 mm` MIPI CSI-2 flex in `J6` `C2856804`), with **`U19` swapped to `W25Q16JVUXIQ` (`C2843335`, `USON-8 2×3×0.60 mm`, `6,873` stock)** so the entire WiseEye2 bridge sits on the `<= 1.10 mm` front PCB face. Driven on **`SPI3_HOST`** at `12 MHz` (`GPIO44/47/48`, `CAM_CS_N = GPIO10`, `CAM_SYNC = U15 P1.2`).
+- **Audio (`MK1`, `U9`, `SPK1`, `Q1`):** `ICS-43434` (`C5656610`, `5,812` stock, `3.5×2.65×0.98 mm` I2S mic) hardware-cut by `Q1` (`AO3401A`) via `SW3` `LIVE` pole; `MAX98357AETE+T` (`C910544`, `31,730` stock, `3×3×0.8 mm`) driving **`SPK1` `Dragonstate HDK-150806ZA-1P` (`C19725765`, `46` stock, `15.0 × 8.0 × 2.5/2.9 mm`, `6 Ω`, `0.7 W`, `IP67` spring-contact)** in its PCB cutout (`Same Sky CMS-150803-088S-X8` `C20181964` drop-in `8 Ω` alt).
+- **Sensors & NFC (`U10`, `U11`, `U12`, `M1`):**
+  - `U10`: **Bosch `BMI270`** (`C2836813`, `23,205` stock, `2.5 × 3.0 × 0.80 mm`, I2C `0x68`, `INT1 -> GPIO13` WoM). *(Thinner `0.80 mm` & higher stock than `LSM6DS3TR-C`.)*
+  - `U12` + `M1`: `DRV2605LDGST` (`C425927`) + `VC1027` (`Ø 10.0 × 2.7 mm` ERM in PCB cutout).
+  - `U11`: `ST25DV04K-IER6T3` (`C2654816`, I2C `0x53/0x57`) + **`~20 × 32 mm` rear perimeter flex/PCB NFC coil over the Bottom-Left `BT1` zone backed by a `0.15 mm` MnZn ferrite absorber sheet** (`BT1` pouch foil otherwise detunes `13.56 MHz`; coil keeps `>= 15 mm` clear of `ANT1`).
+- **Edge Switches (`SW1–SW4`):** Right/Left perimeter `K2-1107ST-A4DW-06` (`C118141`) for `TALK` (`GPIO1`), `SNAP` (`GPIO2`), `POWER` (`GPIO3` strapping PU), and `SW3` `K3-1311S-F1` (`C2911497`) 3-pos privacy slider (`LOCK` / `LIVE` -> `Q1` gate / `MIC-OFF`).
+
+---
+
+## 6. Power Tree & Sleep Current Budget (`~450–500 mAh` cell)
+
+- `U5` **`BQ24074RGTR`** (`C54313`, `6,353` stock, `3×3×0.9 mm`, `500 mA` charge, `CHG# -> U15 P0.3`).
+- `U6` **`MAX17048G+T10`** (`C2682616`, `48,904` stock, `2×2×0.8 mm`, I2C `0x36`).
+- `U7` **`TPS63020DSJR`** (`C15483`, `10,598` stock, `3×4×1.0 mm`, `3.3 V` always-on buck-boost `25 µA` PSM `Iq`).
+- `U8` **`TPS63020DSJR`** (`C15483`) dedicated **`3.8 V` modem buck-boost (`EN = U15 P0.4 MODEM_EN`, `0.1 µA` sleep)** -> `U13` **`TPS22965DSGR`** (`C122837`, `4 A` / `6 A` peak load switch, `VBIAS=+3V3`, `CT=1 nF`) -> **`CBULK` (`5 × TAJB107K006RNJ`, `C16133`, `500 µF` total, `2.1 mm` tall)** -> `U3` `VBAT` (handles `EG800Q-NA` `~2.0 A` TX bursts cleanly).
+- **Deep sleep (`Pocket LOCK` / cellular off):** `U7` (`27.8 µA`) + `U6` (`3 µA`) + `U10` (`3.5 µA` `BMI270` low-power accel) + `U15` (`2 µA`) + `U1` (`15 µA`) + `U5` (`6.5 µA`) + `FP1` (`<= 5 µA` gated/standby) + shutdown rails (`U8` `0.1`, `U9` `0.6`, `U13`/`U18`/`U24` `< 0.3`, `U17`/`U23` `0.5`) = **`~64 µA`** (`~290 days` theoretical shelf on `450 mAh`; `~2–4 mA` LTE Cat-1 bis eDRX/PSM standby away from Wi-Fi).
+
+---
+
+## 7. Conflict-Free `ESP32-S3-PICO-1-N8R8` GPIO & `U15` Expander Map
+
+### 7.1 Native GPIOs (`33` usable: `GPIO0–21` + `GPIO38–48`; `GPIO33–37` & `SPICS1` reserved for Octal PSRAM)
+
+| GPIO | Net | Peripheral | Dir | Wake / Strapping Note |
+|---|---|---|---|---|
+| `GPIO0` | `BOOT_PAD` | Recovery pad | In | Strapping (`Boot`): internal PU = `1` |
+| `GPIO1` | `SW1_TALK_N` | `SW1` TALK | In | **RTC wake**, `10 kΩ` PU |
+| `GPIO2` | `SW2_SNAP_N` | `SW2` SNAP | In | **RTC wake**, `10 kΩ` PU |
+| `GPIO3` | `SW4_PWR_N` | `SW4` POWER | In | **RTC wake**, `10 kΩ` PU (JTAG strap = `1`) |
+| `GPIO4` | `OLED_D0` | `DISP1` QSPI SIO0 (`SPI2`) | I/O | `SPI2_HOST` |
+| `GPIO5` | `OLED_D1` | `DISP1` QSPI SIO1 (`SPI2`) | I/O | `SPI2_HOST` |
+| `GPIO6` | `OLED_D2` | `DISP1` QSPI SIO2 (`SPI2`) | I/O | `SPI2_HOST` |
+| `GPIO7` | `OLED_D3` | `DISP1` QSPI SIO3 (`SPI2`) | I/O | `SPI2_HOST` |
+| `GPIO8` | `OLED_CS_N` | `DISP1` QSPI CS (`SPI2`) | Out | `10 kΩ` PU |
+| `GPIO9` | `OLED_SCLK` | `DISP1` QSPI CLK (`SPI2`) | Out | `SPI2_HOST` |
+| `GPIO10` | `CAM_CS_N` | `U16` `HX6538-A` CS (`SPI3`) | Out | `10 kΩ` PU |
+| `GPIO11` | `EXP_INT_N` | `U15` `PCA9535` `INT#` | In | **RTC wake**, `10 kΩ` PU |
+| `GPIO12` | `FP_CS_N` | `J7` `FP1` SPI CS (`SPI3`) | Out | `10 kΩ` PU *(or `UART2 TX` w/ `R502-A` alt)* |
+| `GPIO13` | `IMU_INT1` | `U10` `BMI270` `INT1` | In | **RTC wake** (WoM) |
+| `GPIO14` | `I2C_SCL` | Shared `I2C0` (`400 kHz`) | Out | `4.7 kΩ` PU (`TP1`, `U6`, `U10`, `U11`, `U12`, `U15`) |
+| `GPIO15` | `I2C_SDA` | Shared `I2C0` (`400 kHz`) | I/O | `4.7 kΩ` PU |
+| `GPIO16` | `MODEM_TX` | `UART1` TX -> `U17` -> `U3` | Out | `3.3 V` side |
+| `GPIO17` | `MODEM_RX` | `UART1` RX <- `U17` <- `U3` | In | `3.3 V` side |
+| `GPIO18` | `MODEM_RTS` | `UART1` RTS -> `U17` -> `U3` | Out | HW flow control |
+| `GPIO19` | `USB_D_N` | `J1` USB-C `D-` | USB | Native USB-Serial/JTAG + OTG |
+| `GPIO20` | `USB_D_P` | `J1` USB-C `D+` | USB | Native USB-Serial/JTAG + OTG |
+| `GPIO21` | `EMMC_CLK` | `U_EMMC` 1-bit `SDMMC` CLK | Out | `40 MHz` (`5 MB/s`) |
+| `GPIO38` | `EMMC_CMD` | `U_EMMC` 1-bit `SDMMC` CMD | I/O | `10 kΩ` PU |
+| `GPIO39` | `EMMC_D0` | `U_EMMC` 1-bit `SDMMC` D0 | I/O | `10 kΩ` PU |
+| `GPIO40` | `I2S_BCLK` | `I2S0` (`MK1` + `U9`) | Out | Full-duplex `I2S0` |
+| `GPIO41` | `I2S_WS` | `I2S0` (`MK1` + `U9`) | Out | Full-duplex `I2S0` |
+| `GPIO42` | `I2S_DIN` | `I2S0` <- `MK1` (`ICS-43434`) | In | `10 kΩ` PD |
+| `GPIO43` | `I2S_DOUT` | `I2S0` -> `U9` (`MAX98357A`) | Out | Reclaimed `U0TXD` (USB-JTAG console used) |
+| `GPIO44` | `SPI3_MOSI` | Shared `SPI3` (`U16` + `FP1`) | Out | Reclaimed `U0RXD` *(or `UART2 RX` w/ `R502-A` alt)* |
+| `GPIO45` | `MODEM_CTS` | `UART1` CTS <- `U17` <- `U3` | In | Strapping (`VDD_SPI`): `10 kΩ` PD (`TXU0204` drives clean `3.3 V`) |
+| `GPIO46` | `MODEM_PWRKEY_CTL` | `Q3` -> `U3 PWRKEY` | Out | Strapping (`Boot`): `100 kΩ` PD |
+| `GPIO47` | `SPI3_MISO` | Shared `SPI3` (`U16` + `FP1`) | In | `10 kΩ` PU |
+| `GPIO48` | `SPI3_SCLK` | Shared `SPI3` (`U16` + `FP1`) | Out | Shared `SPI3_HOST` |
+
+### 7.2 `U15` (`PCA9535PW,118`, I2C `0x20`) 16-bit Expander Map
+
+| Pin | Net | Dir | Function | Safe Sleep State |
+|---|---|---|---|---|
+| `P0.0` | `LCD_RST_N` | Out | `DISP1` `CO5300` `RESET#` | `0` when `U24` off |
+| `P0.1` | `TP_RST_N` | Out | `TP1` `CST9220` `RESET#` | `0` when `U24` off |
+| `P0.2` | `CAM_PWR_EN` | Out | `U18`/`U20`/`U21` camera rails | `0` (`100 kΩ` PD) |
+| `P0.3` | `CHG_STAT_N` | In | `U5` (`BQ24074`) `CHG#` | `100 kΩ` PU |
+| `P0.4` | `MODEM_EN` | Out | `U8` (`TPS63020`) `EN` + `U13` `ON` | `0` (`100 kΩ` PD) |
+| `P0.5` | `DISP_PWR_EN` | Out | `U24` (`TPS22918`) `DISP1` `3.3 V` gate | `0` (`100 kΩ` PD -> `<0.5 µA`) |
+| `P0.6` | `MODEM_RST_CTL` | Out | `Q4` -> `U3 RESET_N` | `0` (`100 kΩ` PD) |
+| `P0.7` | `FP_PWR_EN` | Out | `Q5`/`Q6` -> `J7` `FP1` `VCC` | `0` (`100 kΩ` PD) |
+| `P1.0` | `AMP_SD_N` | Out | `U9` `MAX98357A` `SD_MODE#` | `0` (`100 kΩ` PD) |
+| `P1.1` | `FP_IRQ_N` | In | `J7` `FP1` finger detect / IRQ | `100 kΩ` PU -> `EXP_INT_N` |
+| `P1.2` | `CAM_SYNC` | In | `U16` `HX6538-A` `GPIO_INT` | Input |
+| `P1.3` | `TP_INT_N` | In | `TP1` `CST9220` `INT#` | `100 kΩ` PU -> `EXP_INT_N` |
+| `P1.4` | `SW3_LOCK_N` | In | `SW3` pos 1 (`LOCK`) | `100 kΩ` PU |
+| `P1.5` | `SW3_MICOFF_N` | In | `SW3` pos 3 (`MIC-OFF`) | `100 kΩ` PU |
+| `P1.6` | `MODEM_RI_N` | In | `U3` `RI` (via `U23`) | `EXP_INT_N` on eDRX wake |
+| `P1.7` | `MODEM_STATUS` | In | `U3` `STATUS` (via `U23`) | Dedicated boot/ready indicator |
