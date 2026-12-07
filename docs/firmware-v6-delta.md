@@ -7,9 +7,9 @@ _Defines the hardware-to-firmware seam deltas between Option A (`v5` `docs/firmw
 ## 1. Board Header (`board_charm_v6.h`)
 
 Key pin & driver changes vs `v5` (and `v19`):
-- **SoC & Quad PSRAM (`ESP32-S3FN8` + `APS6404L-3SQR-ZR`):** Replaces `ESP32-S3-PICO-1-N8R8` Octal PSRAM with `ESP32-S3FN8` (`8 MB` internal QSPI Flash, `partitions_muse_8mb.csv`) + external `8 MB` (`64 Mbit`) `3.3 V` Quad PSRAM (`CONFIG_SPIRAM_MODE_QUAD=y`, `CONFIG_SPIRAM_SPEED_80M=y`). Freeing `GPIO33–37` at `3.3 V` provides **`38` usable GPIOs** (`37` allocated + `1` spare native RTC-wake `GPIO2`).
-- **Display & Fingerprint Shared `SPI2_HOST`:** `DISP1` (`CO5300` QSPI `D0..D3` `GPIO4..7`, `CS` `GPIO8`, `SCLK` `GPIO9`) shares `SPI2_HOST` (`MOSI` `GPIO4`, `MISO` `GPIO5`, `SCLK` `GPIO9`) with top-edge `FP1` (`FP_CS_N` = `U26 P0.3` software-CS, or optional `0 Ω` DNI strap to spare `GPIO2`). **Power-gate invariant:** assert `CHARM_EXP_DISP_PWR_EN = 1` (`U24` ON, `GPIO8 = 1`) during any `FP1` SPI transfer so `CO5300` never sees active clocks while unpowered.
-- **Direct 8-Bit DVP Camera (`OV2640` via `LCD_CAM`, Zero `HX6538-A`):** Eliminates `camera_sscma.c` / `SPI3_HOST` / `HX6538-A` in favor of native `espressif/esp32-camera` (`OV2640`) on `LCD_CAM` (`D0..D7` on `GPIO3,10,12,33..36,46`, `XCLK` `GPIO48`, `PCLK` `GPIO47`, `VSYNC` `GPIO37`, `HREF` `GPIO44`) with `CAM_PWDN` (`U26 P0.4`) & `CAM_RST_N` (`U26 P0.5`). `SCCB` (`0x30`) sits behind **`U25` `TCA9548APWR` Channel 1 (`0x70` -> write `0x02`)** so unpowered `OV2640` (`CAM_PWR_EN = 0`) never back-powers or clamps `I2C0`.
+- **SoC & Quad PSRAM (`ESP32-S3FN8` + `APS6404L-3SQR-ZR`):** Replaces `ESP32-S3-PICO-1-N8R8` Octal PSRAM with `ESP32-S3FN8` (`8 MB` internal QSPI Flash, `partitions_muse_8mb.csv`) + external `8 MB` (`64 Mbit`) `3.3 V` Quad PSRAM (`CONFIG_SPIRAM_MODE_QUAD=y`, `CONFIG_SPIRAM_SPEED_80M=y`). Freeing `GPIO33–37` at `3.3 V` plus dropping `UART1 RTS/CTS` (`2-wire` `TX/RX`) provides **`38` usable GPIOs**: `GPIO1 = SW4_PWR_N` (dedicated native RTC wake), `12` `OV2640` DVP pins, and dedicated `SPI3_HOST` (`GPIO2` `MOSI`, `GPIO18` `MISO`, `GPIO45` `SCLK` `10 kΩ` PD) for `FP1` with zero `SPI2` bus sharing!
+- **Display `SPI2_HOST` (`CO5300` QSPI):** Dedicated `SPI2_HOST` (`D0..D3` `GPIO4..7`, `CS` `GPIO8`, `SCLK` `GPIO9`), completely isolated from `FP1`.
+- **Direct 8-Bit DVP Camera (`OV2640` via `LCD_CAM`, Zero `HX6538-A`):** Eliminates `camera_sscma.c` / `HX6538-A` in favor of native `espressif/esp32-camera` (`OV2640`) on `LCD_CAM` (`D0..D7` on `GPIO3,10,12,33..36,46`, `XCLK` `GPIO48`, `PCLK` `GPIO47`, `VSYNC` `GPIO37`, `HREF` `GPIO44`) with `CAM_PWDN` (`U26 P0.4`) & `CAM_RST_N` (`U26 P0.5`). `SCCB` (`0x30`) sits behind **`U25` `TCA9548APWR` Channel 1 (`0x70` -> write `0x02`)** so unpowered `OV2640` (`CAM_PWR_EN = 0`) never back-powers or clamps `I2C0`.
 - **Storage (`SDMMC_HOST_SLOT_1` 1-bit):** Replaces `SDSPI` microSD (`J4`) with soldered **`32 GB` eMMC (`U_EMMC` `KLMBG2JETD-B041`)** on `GPIO21` (`CLK`), `GPIO38` (`CMD`), `GPIO39` (`D0`) at `40 MHz` (`5 MB/s`).
 - **Native USB-Serial/JTAG console:** `GPIO19/20` handles console & flashing; `GPIO43/44` are reclaimed for `I2S_DOUT` and `CAM_HREF`.
 - **Dual I2C Expanders (`U15 @ 0x20` + `U26 @ 0x21`, wired-OR `INT# -> GPIO11`):**
@@ -20,24 +20,28 @@ Key pin & driver changes vs `v5` (and `v19`):
 // board_charm_v6.h — ESP32-S3FN8 + APS6404L-3SQR-ZR (Quad PSRAM; GPIO33-37 free @ 3.3V)
 #pragma once
 
-// Buttons & Wake (GPIO1 dedicated Power RTC wake; GPIO2 spare native RTC wake; GPIO11 wired-OR U15+U26 INT#)
+// Buttons & Wake (GPIO1 dedicated Power RTC wake; GPIO11 wired-OR U15+U26 INT#)
 #define CHARM_GPIO_BOOT_PAD          0
-#define CHARM_GPIO_SW4_PWR_N         1   // Native RTC wake (POWER)
-#define CHARM_GPIO_SPARE_RTC2        2   // 1 spare native RTC-wake GPIO (test pad / opt 0R FP_CS_N)
+#define CHARM_GPIO_SW4_PWR_N         1   // Dedicated native RTC wake (POWER)
 #define CHARM_GPIO_EXP_INT_N         11  // Wired-OR open-drain U15 (0x20) + U26 (0x21) INT#
 #define CHARM_GPIO_IMU_INT1          13  // U10 BMI270 WoM RTC wake
 
-// Display QSPI + Shared FP1 SPI2_HOST (CO5300 480x480 AMOLED + FP1 1-bit SPI)
+// Display QSPI (Dedicated SPI2_HOST — CO5300 480x480 AMOLED)
 #define CHARM_OLED_SPI_HOST          SPI2_HOST
-#define CHARM_FP_SPI_HOST            SPI2_HOST
-#define CHARM_GPIO_OLED_D0           4   // Also FP1 SPI2 MOSI
-#define CHARM_GPIO_OLED_D1           5   // Also FP1 SPI2 MISO
+#define CHARM_GPIO_OLED_D0           4
+#define CHARM_GPIO_OLED_D1           5
 #define CHARM_GPIO_OLED_D2           6
 #define CHARM_GPIO_OLED_D3           7
-#define CHARM_GPIO_OLED_CS_N         8   // 10k PU; FP1 uses U26 P0.3 (or optional 0R GPIO2)
-#define CHARM_GPIO_OLED_SCLK         9   // Also FP1 SPI2 SCLK
+#define CHARM_GPIO_OLED_CS_N         8   // 10k PU
+#define CHARM_GPIO_OLED_SCLK         9
 #define CHARM_OLED_H_RES             480
 #define CHARM_OLED_V_RES             480
+
+// Top-edge FP1 (Dedicated SPI3_HOST; FP_CS_N on U26 P0.3)
+#define CHARM_FP_SPI_HOST            SPI3_HOST
+#define CHARM_GPIO_SPI3_MOSI         2
+#define CHARM_GPIO_SPI3_MISO         18  // 10k PU (freed by dropping UART1 RTS/CTS)
+#define CHARM_GPIO_SPI3_SCLK         45  // 10k PD strapping pin (VDD_SPI = 3.3V; Mode 0 idles 0)
 
 // Direct 8-bit DVP Camera (J6 OV2640 via ESP32-S3 LCD_CAM; SCCB behind U25 Ch1)
 #define CHARM_GPIO_CAM_D0            3   // Y2 (JTAG strap safe: OV2640 off at boot)
@@ -68,12 +72,10 @@ Key pin & driver changes vs `v5` (and `v19`):
 #define CHARM_I2C_ADDR_HAPTIC        0x5A  // U12 DRV2605L behind U25 SD0/SC0 (ch 0 = 0x01)
 #define CHARM_I2C_ADDR_OV2640        0x30  // J6 OV2640 SCCB behind U25 SD1/SC1 (ch 1 = 0x02)
 
-// Cellular Cat-1 bis UART1 (Quectel EG800Q-NA via TXU0204/TXU0102)
+// Cellular Cat-1 bis 2-wire UART1 (Quectel EG800Q-NA via U17 TXU0204PWR; RTS/CTS dropped)
 #define CHARM_MODEM_UART_NUM         UART_NUM_1
 #define CHARM_GPIO_MODEM_TX          16
 #define CHARM_GPIO_MODEM_RX          17
-#define CHARM_GPIO_MODEM_RTS         18
-#define CHARM_GPIO_MODEM_CTS         45  // 10k PD strapping pin (VDD_SPI = 3.3V)
 
 // Native USB-C
 #define CHARM_GPIO_USB_DN            19
@@ -144,11 +146,11 @@ Key pin & driver changes vs `v5` (and `v19`):
 
 ## 3. Cellular Cat-1 bis Profile (`EG800Q-NA` + `esp_modem`)
 
-- **Driver:** `esp_modem` DCE configured for **Quectel generic/EG800Q (`ESP_MODEM_DEVICE_CUSTOM` or `BG96`/`EC20` AT superset, `UART1` @ `115200 -> 921600 bps`, 4-wire RTS/CTS)**.
+- **Driver:** `esp_modem` DCE configured for **Quectel generic/EG800Q (`ESP_MODEM_DEVICE_CUSTOM` or `BG96`/`EC20` AT superset, `2-wire` `UART1` `TX/RX` @ `115200–460800 bps`; `RTS/CTS` dropped in Opt 2D to free `GPIO18` & `GPIO45` for `FP1` `SPI3_HOST`)**.
 - **Power-On Sequence (`EG800Q-NA`):**
   1. Drive `CHARM_EXP1_MODEM_EN = 1` (`U8` `3.8 V` + `U13` `TPS22965` slew-limited turn-on).
   2. Hold `CHARM_EXP2_MODEM_PWRKEY_CTL = 1` (`U26 P0.2` -> `Q3` pulls `PWRKEY` low) for `500–800 ms`, release, and poll `CHARM_EXP1_MODEM_STATUS == 1` (`~2.5 s`).
-- **Radio & Coexistence Policy:** Retain Option A's **cellular hard-OFF on stable Wi-Fi** (`2 min` absent hysteresis to boot `EG800Q-NA`, `5 min` stable Wi-Fi to issue `AT+QPOWD` + drop `MODEM_EN`). When away from Wi-Fi, use `AT+QSCLK=1` light sleep (`4.5 mA` idle / `0.06 mA` `CFUN=0`) with `MODEM_RI_N` (`U15 P1.6`) waking ESP32-S3 on incoming PPPoS/MQTT traffic; `4-wire` RTS/CTS prevents `921.6 kbps` UART overruns during `10/5 Mbps` bursts.
+- **Radio & Coexistence Policy:** Retain Option A's **cellular hard-OFF on stable Wi-Fi** (`2 min` absent hysteresis to boot `EG800Q-NA`, `5 min` stable Wi-Fi to issue `AT+QPOWD` + drop `MODEM_EN`). When away from Wi-Fi, use `AT+QSCLK=1` light sleep (`4.5 mA` idle / `0.06 mA` `CFUN=0`) with `MODEM_RI_N` (`U15 P1.6`) waking ESP32-S3 on incoming PPPoS/MQTT traffic; `460.8 kbps` `2-wire` UART1 with DMA RX ring handles Cat-1 bis bursts cleanly.
 
 ---
 

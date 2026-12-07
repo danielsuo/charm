@@ -14,7 +14,7 @@ _Parallel architectural specification (`v20 / Option 2D Rev A Baseline`, Dec 7, 
 | **Camera (`CAM1`)** | Compact rear fixed-focus camera | **`OV2640` 2 MP 24-pin `0.5 mm` DVP flex module** (`8.5 × 8.5 × 4.0 mm`) in rear **`J6` (`FPC-05F-24PH15`, `C2856821`, `844` stock, `1.50 mm` H)** | **Eliminates `U16` (`HX6538-A` WLCSP65 `0.4 mm` BGA, `0` stock), `U19` (`W25Q16`), `Y2` (`24 MHz`), and `U20` (`1.8 V` LDO)** — zero `0.4 mm` WLCSP assembly risk and zero Global Sourcing wait. `SCCB` (`0x30`) sits behind `U25` `Ch1` (`4.7 kΩ` PU to switched `+3V3_CAM`) so unpowered `OV2640` never clamps `I2C0`. `U21` (`2.8 V` `AVDD`) + `U27` (`XC6206P122MR` `C2827649` `1.2 V` `DVDD`). |
 | **Cellular & RF** | LTE Cat-1 bis (`10/5 Mbps`, 1 antenna) | **Quectel `EG800Q-NA`** (`EG800QNALC-N03-SNNSA`, `C20068931`, `181` stock, `17.7 × 15.8 × 2.40 mm`) + **`B2` `ZIISOR TX4G-FPC-4015`** (`C454896`, `517` stock) into **`J3` (`U.FL`, `C88373`)** | North America `LTE-FDD B2/B4/B5/B12/B13/B66`, `10 Mbps DL / 5 Mbps UL`, single antenna, `3.3–4.3 V (typ 3.8 V)`, `50 µA` off / `0.06 mA` sleep / `4.5 mA` idle, up to **`~2.0 A` peak TX burst**. `TX4G-FPC-4015` (`40×15 mm` peel-and-stick FPC + IPEX coax) snaps into `J3` inside the shell's L-RF pocket for **100% in-stock LCSC sourcing** (`0` Global Sourcing wait). *(`Ignion NN03-310` `C5182408` SMD pad remains on-board as `DNP` for `Opt 1A/2A`.)* |
 | **Storage** | Soldered `eMMC` (`<= 1.0 mm`) preferred over `SD-NAND` | **Samsung `KLMBG2JETD-B041` (`32 GB` eMMC 5.1)** (`C2803245`, `596` stock, `FBGA-153 11.5 × 13.0 × 0.80 mm`) | **Verified XY + Z + routing fit:** `149.5 mm²` at `0.80 mm` height fits cleanly on the front face of the `1,268.7 mm²` 6-layer PCB (`1-bit` SDMMC `CLK/CMD/D0`; outer-2-row BGA fanout without blind/buried vias). Fallback: `MKDV4GCL-ABB` (`4 Gbit / 512 MB` `LGA-8 6×8×0.8 mm`, `C7500178`, `3,556` stock). |
-| **Top-Edge `FP1`** | Smallest capacitive `FP1` on **TOP edge** (`<= 6.8 mm` / `7.4 × 15.0 mm` budget) | **Flagged Delta + Bare-Strip Design:** `FPC1540`/`GF3208`-class SPI edge strip (`~3.8 × 13.0 × 1.1 mm`) via rear `J7` (`C2856815`) | Shares `SPI2_HOST` (`GPIO4` `MOSI`, `GPIO5` `MISO`, `GPIO9` `SCLK`) with `FP_CS_N` on `U26 P0.3` (`DISP_PWR_EN=1` during FP SPI transfers). Every stocked off-the-shelf UART module (`R502-A` `Ø 22 mm`, `R558-S` `Ø 21 mm`) overflows a `<= 6.8 mm` edge (`+13.2..+15.2 mm`); bare SPI strip fits `6.1–6.3 mm` top edge (or rear `J7_ALT` `R502-A` fallback). |
+| **Top-Edge `FP1`** | Smallest capacitive `FP1` on **TOP edge** (`<= 6.8 mm` / `7.4 × 15.0 mm` budget) | **Flagged Delta + Bare-Strip Design:** `FPC1540`/`GF3208`-class SPI edge strip (`~3.8 × 13.0 × 1.1 mm`) via rear `J7` (`C2856815`) | Dedicated **`SPI3_HOST`** (`GPIO2` `MOSI`, `GPIO18` `MISO`, `GPIO45` `SCLK` `10 kΩ` PD, `FP_CS_N` on `U26 P0.3`) freed by dropping `UART1 RTS/CTS`. Every stocked off-the-shelf UART module (`R502-A` `Ø 22 mm`, `R558-S` `Ø 21 mm`) overflows a `<= 6.8 mm` edge (`+13.2..+15.2 mm`); bare SPI strip fits `6.1–6.3 mm` top edge (or rear `J7_ALT` `R502-A` fallback). |
 | **Bottom Edge** | Mid-mount USB-C `J1` | **Hanbo `MC-109-C16-EP16`** (`C22374573`, `3,833` stock, `3.16 mm` body) | Sunk into a stepped bottom PCB notch (`1.40 + 0.15 + 3.16 + 0.55 = 5.26 mm <= 6.30 mm`). |
 | **Speaker** | Ultra-thin `SPK1` | **Dragonstate `HDK-150806ZA-1P`** (`C19725765`, `46` stock, `15.0 × 8.0 × 2.5/2.9 mm`, `6 Ω`, `0.7 W`, `IP67` spring pads) | Fits inside PCB cutout (`5.10 mm` Z). Alt: `Same Sky CMS-150803-088S-X8` (`C20181964`, `8` stock, `15.0 × 8.0 × 3.0 mm`, `8 Ω`, `IPX8`). |
 
@@ -118,7 +118,7 @@ Unlike `v5`'s portrait upper-PCB / lower-battery split (`53 × 98 mm`), Option B
 | Ref | Part | LCSC / Stock | Notes |
 |---|---|---|---|
 | `U3` | **Quectel `EG800QNALC-N03-SNNSA` (`EG800Q-NA`)** | `C20068931` (`158` stock, `$15.18`) | `17.7 × 15.8 × 2.40 mm` LGA-109. North America **LTE Cat-1 bis** (`B2/B4/B5/B12/B13/B66`, **`10 Mbps DL / 5 Mbps UL`**, **single antenna**), `3.3–4.3 V (typ 3.8 V)`, `50 µA` off / `0.06 mA` sleep (`CFUN=0`) / `4.5 mA` idle, up to **`~2.0 A` TX burst**. `1.8 V` digital I/O domain (`VDD_EXT`). *(Multi-region global alternative: `A7670G` `C5846957` `57` stock or `SIM7670G-LNGV` `C45935408` `31` stock, `24 × 24 mm`, adds `+296 mm²` PCB penalty.)* |
-| `U17` | **`TXU0204PWR`** | `C4363888` (`1,182` stock) | `4-bit` fixed-direction push-pull `1.8 V <-> 3.3 V` translator (`TSSOP-14`, `1.20 mm` max -> rear-mounted) for `UART1` (`TX/RX/RTS/CTS`). `OE` tied to `U3 VDD_EXT` w/ `10 kΩ` PD; enforces clean `GPIO45` boot strapping. |
+| `U17` | **`TXU0204PWR`** | `C4363888` (`1,182` stock) | `4-bit` fixed-direction push-pull `1.8 V <-> 3.3 V` translator (`TSSOP-14`, `1.20 mm` max -> rear-mounted) for **2-wire `UART1` (`TX/RX`; `RTS/CTS` dropped in Opt 2D)** — unused translator inputs tied to `GND`. `OE` tied to `U3 VDD_EXT` w/ `10 kΩ` PD. |
 | `U23` | **`TXU0102DCUR`** | `C5217871` (`1,413` stock) | `2-bit` push-pull `1.8 V -> 3.3 V` translator (`VSSOP-8`, `0.90 mm` -> front-mounted) for `MODEM_RI_N` & `MODEM_STATUS` (`OE` -> `U3 VDD_EXT` w/ `10 kΩ` PD). |
 | `Q3`, `Q4` | **`2N7002KN`** | `C49009905` (`14,547` stock) | `DFN1006-3L` (`1.0 × 0.6 × 0.50 mm`) low-side drivers for `U3 PWRKEY` (`U26 P0.2`, `100 kΩ` PD) & `U3 RESET_N` (`U15 P0.6`). |
 | `J8`, `ESD_SIM` | **`NANO SIM 7P H1.37`** (`C7529384`) + **`ESDA6V1W5`** (`C48677`) | `68,360` / `14,065` stock | Ultra-thin `1.37 mm` push-push nano-SIM socket (`13×13 mm`). `U4` (`MFF2` `DFN-8 5×6 mm`, DNP) remains reserved in parallel via `0 Ω` DNI straps. |
@@ -130,7 +130,7 @@ Unlike `v5`'s portrait upper-PCB / lower-battery split (`53 × 98 mm`), Option B
 ## 5. Top-Edge Fingerprint (`FP1`), Direct `OV2640` Camera (`CAM1`), Audio, Sensors & NFC
 
 - **Top-Edge `FP1` (`J7`):**
-  - **Primary Option B Design (fits `<= 6.3 mm` top edge within `7.4 × 15.0 mm` max budget):** **`FPC1540` / `Goodix GF3208`-class bare SPI side-button capacitive strip (`~3.8 × 13.0 × 1.1 mm`)** mounted on a custom flex tail into rear-mounted **`J7` (`8-pin 0.5 mm FPC`, `FPC-05F-8PH15`, `C2856815`, `20,739` stock, `1.50 mm` H)**. Shares **`SPI2_HOST`** (`GPIO4` `MOSI/D0`, `GPIO5` `MISO/D1`, `GPIO9` `SCLK`) with **`FP_CS_N` on `U26 P0.3`** (`10 kΩ` PU, optional `0 Ω` DNI strap to spare `GPIO2` if HW CS is desired), `FP_IRQ_N` -> `U15 P1.1`, and `FP_PWR_EN` -> `U15 P0.7` / `Q5` `AO3401A`. **Power-gate invariant:** keep `DISP_PWR_EN = 1` (`U24` ON, `OLED_CS_N = 1`) during any `SPI2` `FP1` transfer so `CO5300` never sees active `SCLK/MOSI` while unpowered. **Flagged sourcing/firmware delta:** bare side-key strips are not stocked as turnkey UART modules on LCSC/DigiKey (sourced via distributor/mobile flex assembly) and output raw 8-bit grayscale frames (requiring host template matching or a tiny companion MCU).
+  - **Primary Option B Design (fits `<= 6.3 mm` top edge within `7.4 × 15.0 mm` max budget):** **`FPC1540` / `Goodix GF3208`-class bare SPI side-button capacitive strip (`~3.8 × 13.0 × 1.1 mm`)** mounted on a custom flex tail into rear-mounted **`J7` (`8-pin 0.5 mm FPC`, `FPC-05F-8PH15`, `C2856815`, `20,739` stock, `1.50 mm` H)**. Runs on its own **dedicated `SPI3_HOST`** (`GPIO2` `MOSI`, `GPIO18` `MISO`, `GPIO45` `SCLK` `10 kΩ` PD Mode 0 idle-LOW) freed by dropping `UART1 RTS/CTS`, with **`FP_CS_N` on `U26 P0.3`** (`10 kΩ` PU), `FP_IRQ_N` -> `U15 P1.1`, and `FP_PWR_EN` -> `U15 P0.7` / `Q5` `AO3401A` — zero `SPI2` sharing with `CO5300`. **Flagged sourcing/firmware delta:** bare side-key strips are not stocked as turnkey UART modules on LCSC/DigiKey (sourced via distributor/mobile flex assembly) and output raw 8-bit grayscale frames (requiring host template matching or a tiny companion MCU).
   - **Off-the-shelf UART fallback (`J7_ALT` `SH1.0-6P` `C7430448`, `28,570` stock):** `Grow R502-A` (`Ø 22.0 × 4.2 mm`) or `R558-S` (`Ø 21.0 × 6.2 mm`) — **cannot mount on a `6.1–6.3 mm` top edge (`+15.0 mm` width overflow)** and must mount on the upper rear face (`+0.3 mm` local pocket) if turnkey match-on-module is chosen over edge placement.
 - **Direct 8-Bit DVP Camera (`CAM1`, `J6`, `U18`, `U21`, `U27` — Zero `HX6538-A` / Zero WLCSP):**
   - Replaces `U16` (`HX6538-A` WLCSP65 `0.4 mm` BGA, `0` LCSC stock), `U19` (`W25Q16`), `Y2` (`24 MHz`), and `U20` (`1.8 V` LDO) with a standard **`OV2640` 2 MP 24-pin `0.5 mm` DVP flex module (`8.5 × 8.5 × 4.0 mm`)** plugged into rear-mounted **`J6` (`FPC-05F-24PH15`, `C2856821`, `844` stock, `1.50 mm` H, bottom-contact)**.
@@ -163,23 +163,23 @@ Unlike `v5`'s portrait upper-PCB / lower-battery split (`53 × 98 mm`), Option B
 |---|---|---|---|---|
 | `GPIO0` | `BOOT_PAD` | Recovery pad | In | Strapping (`Boot`): internal PU = `1` |
 | `GPIO1` | `SW4_PWR_N` | `SW4` POWER | In | **Dedicated native RTC wake**, `10 kΩ` PU |
-| `GPIO2` | `SPARE_RTC_GPIO2` | Test pad `TP_GPIO2` | — | **1 spare native RTC-wake GPIO** *(optional `0 Ω` DNI strap to `FP_CS_N`)* |
+| `GPIO2` | `SPI3_MOSI` | `J7` `FP1` MOSI (`SPI3`) | Out | Dedicated `SPI3_HOST` |
 | `GPIO3` | `CAM_D0` | `J6` `OV2640` Y2 | In | JTAG strap (`1` floating / `OV2640` off at boot) |
-| `GPIO4` | `OLED_D0_SPI2_MOSI` | `DISP1` D0 / `FP1` MOSI (`SPI2`) | I/O | Shared `SPI2_HOST` (`DISP_PWR_EN=1` during FP xfer) |
-| `GPIO5` | `OLED_D1_SPI2_MISO` | `DISP1` D1 / `FP1` MISO (`SPI2`) | I/O | Shared `SPI2_HOST` |
-| `GPIO6` | `OLED_D2` | `DISP1` QSPI SIO2 (`SPI2`) | I/O | `SPI2_HOST` |
-| `GPIO7` | `OLED_D3` | `DISP1` QSPI SIO3 (`SPI2`) | I/O | `SPI2_HOST` |
+| `GPIO4` | `OLED_D0` | `DISP1` QSPI SIO0 (`SPI2`) | I/O | Dedicated `SPI2_HOST` |
+| `GPIO5` | `OLED_D1` | `DISP1` QSPI SIO1 (`SPI2`) | I/O | Dedicated `SPI2_HOST` |
+| `GPIO6` | `OLED_D2` | `DISP1` QSPI SIO2 (`SPI2`) | I/O | Dedicated `SPI2_HOST` |
+| `GPIO7` | `OLED_D3` | `DISP1` QSPI SIO3 (`SPI2`) | I/O | Dedicated `SPI2_HOST` |
 | `GPIO8` | `OLED_CS_N` | `DISP1` QSPI CS (`SPI2`) | Out | `10 kΩ` PU |
-| `GPIO9` | `OLED_SCLK` | `DISP1` QSPI CLK / `FP1` SCLK (`SPI2`) | Out | Shared `SPI2_HOST` |
+| `GPIO9` | `OLED_SCLK` | `DISP1` QSPI CLK (`SPI2`) | Out | Dedicated `SPI2_HOST` |
 | `GPIO10` | `CAM_D1` | `J6` `OV2640` Y3 (`LCD_CAM`) | In | DVP 8-bit data |
 | `GPIO11` | `EXP_INT_N` | Wired-OR `U15 INT#` + `U26 INT#` | In | **RTC wake**, `10 kΩ` PU (open-drain INTs) |
 | `GPIO12` | `CAM_D2` | `J6` `OV2640` Y4 (`LCD_CAM`) | In | DVP 8-bit data |
 | `GPIO13` | `IMU_INT1` | `U10` `BMI270` `INT1` | In | **RTC wake** (WoM) |
 | `GPIO14` | `I2C_SCL` | Shared `I2C0` (`400 kHz`) | Out | `4.7 kΩ` PU (`U15 0x20`, `U26 0x21`, `U6 0x36`, `U11 0x53/57`, `TP1 0x5A`, `U10 0x68`, `U25 0x70`) |
 | `GPIO15` | `I2C_SDA` | Shared `I2C0` (`400 kHz`) | I/O | `4.7 kΩ` PU |
-| `GPIO16` | `MODEM_TX` | `UART1` TX -> `U17` -> `U3` | Out | `3.3 V` side |
-| `GPIO17` | `MODEM_RX` | `UART1` RX <- `U17` <- `U3` | In | `3.3 V` side |
-| `GPIO18` | `MODEM_RTS` | `UART1` RTS -> `U17` -> `U3` | Out | HW flow control |
+| `GPIO16` | `MODEM_TX` | `UART1` TX -> `U17` -> `U3` | Out | 2-wire `UART1` (`3.3 V` side) |
+| `GPIO17` | `MODEM_RX` | `UART1` RX <- `U17` <- `U3` | In | 2-wire `UART1` (`3.3 V` side) |
+| `GPIO18` | `SPI3_MISO` | `J7` `FP1` MISO (`SPI3`) | In | Dedicated `SPI3_HOST` (`10 kΩ` PU; freed by dropping RTS/CTS) |
 | `GPIO19` | `USB_D_N` | `J1` USB-C `D-` | USB | Native USB-Serial/JTAG + OTG |
 | `GPIO20` | `USB_D_P` | `J1` USB-C `D+` | USB | Native USB-Serial/JTAG + OTG |
 | `GPIO21` | `EMMC_CLK` | `U_EMMC` 1-bit `SDMMC` CLK | Out | `40 MHz` (`5 MB/s`) |
@@ -195,7 +195,7 @@ Unlike `v5`'s portrait upper-PCB / lower-battery split (`53 × 98 mm`), Option B
 | `GPIO42` | `I2S_DIN` | `I2S0` <- `MK1` (`ICS-43434`) | In | `10 kΩ` PD |
 | `GPIO43` | `I2S_DOUT` | `I2S0` -> `U9` (`MAX98357A`) | Out | Reclaimed `U0TXD` (USB-JTAG console used) |
 | `GPIO44` | `CAM_HREF` | `J6` `OV2640` HREF (`LCD_CAM`) | In | Reclaimed `U0RXD` |
-| `GPIO45` | `MODEM_CTS` | `UART1` CTS <- `U17` <- `U3` | In | Strapping (`VDD_SPI = 3.3 V`): `10 kΩ` PD (`TXU0204` drives clean `3.3 V`) |
+| `GPIO45` | `SPI3_SCLK` | `J7` `FP1` SCLK (`SPI3`) | Out | Strapping (`VDD_SPI = 3.3 V`): `10 kΩ` PD (SPI Mode 0 idles `0`) |
 | `GPIO46` | `CAM_D7` | `J6` `OV2640` Y9 (`LCD_CAM`) | In | Strapping (`Boot`): `10 kΩ` PD (`OV2640` off at boot -> `0`) |
 | `GPIO47` | `CAM_PCLK` | `J6` `OV2640` PCLK (`LCD_CAM`) | In | `3.3 V` on `ESP32-S3FN8` |
 | `GPIO48` | `CAM_XCLK` | `J6` `OV2640` XCLK (`LEDC 20 MHz`) | Out | `3.3 V` on `ESP32-S3FN8` |
@@ -225,7 +225,7 @@ Unlike `v5`'s portrait upper-PCB / lower-battery split (`53 × 98 mm`), Option B
 | **`U26 P0.0`** | `SW1_TALK_N` | In | `SW1` TALK button | `10 kΩ` PU -> `U26 INT# -> EXP_INT_N` |
 | **`U26 P0.1`** | `SW2_SNAP_N` | In | `SW2` SNAP button | `10 kΩ` PU -> `U26 INT# -> EXP_INT_N` |
 | **`U26 P0.2`** | `MODEM_PWRKEY_CTL` | Out | `Q3` -> `U3 PWRKEY` | `0` (`100 kΩ` PD) |
-| **`U26 P0.3`** | `FP_CS_N` | Out | `J7` `FP1` SPI CS (`SPI2`) | `10 kΩ` PU *(opt `0 Ω` DNI to `GPIO2`)* |
+| **`U26 P0.3`** | `FP_CS_N` | Out | `J7` `FP1` SPI CS (`SPI3`) | `10 kΩ` PU |
 | **`U26 P0.4`** | `CAM_PWDN` | Out | `J6` `OV2640` `PWDN` (`0=Norm, 1=Sleep`) | `0` (`10 kΩ` PD) |
 | **`U26 P0.5`** | `CAM_RST_N` | Out | `J6` `OV2640` `RESET#` (`0=Reset, 1=Norm`) | `0` (`10 kΩ` PD) |
 | **`U26 P0.6..P1.7`** | `U26_SPARE` | — | `10` spare expander pins (`A2=0,A1=0,A0=1` -> `0x21`) | Unconnected |
