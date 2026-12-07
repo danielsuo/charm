@@ -1,0 +1,14 @@
+# Charm 16 MB QSPI flash partition table (ESP32-S3-WROOM-1-N16R8)
+# Matches upstream muse-gadget-sdk/esp32/partitions_muse.csv geometry at 0x10000
+# so dual-OTA slots, LittleFS apps/files, and offline mg_queue fit cleanly.
+# Name,    Type, SubType,  Offset,    Size,     Flags
+nvs,       data, nvs,      0x11000,   0xC000,
+otadata,   data, ota,      0x1D000,   0x2000,
+phy_init,  data, phy,      0x1F000,   0x1000,
+ota_0,     app,  ota_0,    0x20000,   4M,
+ota_1,     app,  ota_1,    0x420000,  4M,
+prod_data, data, 0x40,     0x820000,  0x1000,
+prod_bak,  data, 0x41,     0x821000,  0x1000,
+apps,      data, littlefs, 0x830000,  2M,
+files,     data, littlefs, 0xA30000,  4M,
+mg_queue,  data, 0x4D,     0xE30000,  0x1D0000,

@@ -1,0 +1,9 @@
+idf_component_register(
+    SRCS
+        "charm_fingerprint.c"
+    INCLUDE_DIRS
+        "include"
+    REQUIRES
+        board_charm_v5
+        driver
+)

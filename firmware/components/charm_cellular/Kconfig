@@ -1,0 +1,22 @@
+menu "Charm Cellular Modem"
+
+    choice CHARM_MODEM_DEFAULT_PROFILE
+        prompt "Default cellular modem profile"
+        default CHARM_MODEM_CAT1BIS
+        help
+            Select the default cellular modem profile compiled into charm_cellular.
+            Cat-1 bis is preferred; SIM7080G (LTE-M) remains supported via the
+            modular charm_modem_profile_t vtable.
+
+        config CHARM_MODEM_CAT1BIS
+            bool "LTE Cat-1 bis (default, standard 3GPP AT/PPPoS)"
+
+        config CHARM_MODEM_SIM7080G
+            bool "SIMCom SIM7080G (LTE-M / NB-IoT)"
+    endchoice
+
+    config CHARM_CELLULAR_DEFAULT_APN
+        string "Default cellular APN"
+        default "hologram"
+
+endmenu

@@ -1,0 +1,12 @@
+idf_component_register(
+    INCLUDE_DIRS
+        "include"
+    REQUIRES
+        board_charm_v5
+        charm_auth
+        charm_camera
+        charm_cellular
+        charm_display
+        charm_fingerprint
+        json
+)

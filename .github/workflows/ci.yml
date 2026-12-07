@@ -1,0 +1,46 @@
+name: Charm CI
+
+on:
+  push:
+    branches: [main, step3-firmware]
+  pull_request:
+
+jobs:
+  host-tests:
+    name: Host C/C++ (ASan/UBSan) & Contract Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Configure & build host tests
+        run: |
+          cmake -S firmware/tests -B build-host
+          cmake --build build-host -j
+
+      - name: Run CTest (ASan/UBSan + Python contracts)
+        run: ctest --test-dir build-host --output-on-failure -V
+
+  esp-idf-build:
+    name: ESP-IDF v6.0.3 Firmware Build (esp32s3)
+    runs-on: ubuntu-latest
+    container:
+      image: espressif/idf:v6.0.3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Verify device_guide.md length
+        run: |
+          cmake -DGUIDE_OUT=/tmp/muse_device_guide.md \
+                -DCONFIG_MUSE_DEVICE_GUIDE=firmware/device_guide.md \
+                -P firmware/third_party/muse-gadget-sdk/esp32/cmake/device_guide.cmake
+
+      - name: Build Charm firmware for ESP32-S3
+        run: |
+          . /opt/esp/idf/export.sh
+          cd firmware
+          idf.py set-target esp32s3
+          idf.py build

@@ -1,0 +1,16 @@
+Charm Firmware & Hardware Project
+Copyright (c) 2026 Daniel Suo and Charm Contributors
+
+This repository integrates unmodified upstream open-source components:
+
+1. Meta Muse Gadget SDK (https://github.com/facebookincubator/muse-gadget-sdk)
+   Pinned commit: 1ed2f5a2947c51bb40540c769efc6a43d0131081
+   Copyright (c) Meta Platforms, Inc. and affiliates.
+   Licensed under the Apache License, Version 2.0
+   (See firmware/third_party/muse-gadget-sdk/LICENSE and README.md for
+   bundled third-party attributions including HACL*, minimp3, tinyh264,
+   libvpx, liblc3, and micro-ecc.)
+
+2. FreeInk SDK / FreeInkDisplay (https://github.com/Free-Ink/freeink-sdk)
+   Pinned commit: 2c047df7792cedece1191503793f18f5d8f1c695
+   Licensed under the MIT License (resolved via ESP-IDF component manager).

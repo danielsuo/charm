@@ -1,0 +1,363 @@
+/*
+ * Copyright (c) 2026 Charm Contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#include "charm_cellular.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#if defined(ESP_PLATFORM)
+#include "driver/gpio.h"
+#include "driver/uart.h"
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
+static const char *TAG = "charm.cellular";
+static bool s_uart1_ready = false;
+
+static void esp_delay_ms(void *ctx, uint32_t ms)
+{
+    (void)ctx;
+    vTaskDelay(pdMS_TO_TICKS(ms));
+}
+
+static void esp_set_pwrkey(void *ctx, bool active)
+{
+    (void)ctx;
+    gpio_set_level(CHARM_GPIO_MODEM_PWRKEY_CTL, active ? 1 : 0);
+}
+
+static esp_err_t esp_send_at(void *ctx, const char *cmd, char *resp_buf,
+                             size_t resp_cap, uint32_t timeout_ms)
+{
+    (void)ctx;
+    if (!s_uart1_ready || !cmd || !resp_buf || resp_cap == 0) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    uart_flush_input(CHARM_MODEM_UART_PORT);
+    uart_write_bytes(CHARM_MODEM_UART_PORT, cmd, strlen(cmd));
+    uart_write_bytes(CHARM_MODEM_UART_PORT, "\r\n", 2);
+
+    size_t total = 0;
+    TickType_t deadline = xTaskGetTickCount() + pdMS_TO_TICKS(timeout_ms);
+    resp_buf[0] = '\0';
+    while (xTaskGetTickCount() < deadline && total + 1 < resp_cap) {
+        int n = uart_read_bytes(CHARM_MODEM_UART_PORT,
+                                (uint8_t *)(resp_buf + total),
+                                resp_cap - 1 - total,
+                                pdMS_TO_TICKS(50));
+        if (n > 0) {
+            total += (size_t)n;
+            resp_buf[total] = '\0';
+            if (strstr(resp_buf, "\nOK") || strstr(resp_buf, "OK\r") ||
+                strstr(resp_buf, "CONNECT") || strstr(resp_buf, "ERROR")) {
+                break;
+            }
+        }
+    }
+    if (total == 0) {
+        return ESP_ERR_TIMEOUT;
+    }
+    if (strstr(resp_buf, "ERROR")) {
+        return ESP_FAIL;
+    }
+    return ESP_OK;
+}
+#endif
+
+esp_err_t charm_cellular_uart1_transport_init(charm_modem_transport_t *out_transport,
+                                              uint32_t baud_rate)
+{
+    if (!out_transport) {
+        return ESP_ERR_INVALID_ARG;
+    }
+#if defined(ESP_PLATFORM)
+    if (!s_uart1_ready) {
+        const gpio_config_t pwr_cfg = {
+            .pin_bit_mask = (1ULL << CHARM_GPIO_MODEM_PWRKEY_CTL),
+            .mode = GPIO_MODE_OUTPUT,
+            .pull_up_en = GPIO_PULLUP_DISABLE,
+            .pull_down_en = GPIO_PULLDOWN_ENABLE,
+            .intr_type = GPIO_INTR_DISABLE,
+        };
+        gpio_config(&pwr_cfg);
+        gpio_set_level(CHARM_GPIO_MODEM_PWRKEY_CTL, 0);
+
+        const uart_config_t ucfg = {
+            .baud_rate = (int)(baud_rate ? baud_rate : CHARM_MODEM_BAUD_INIT),
+            .data_bits = UART_DATA_8_BITS,
+            .parity = UART_PARITY_DISABLE,
+            .stop_bits = UART_STOP_BITS_1,
+            .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
+            .source_clk = UART_SCLK_DEFAULT,
+        };
+        esp_err_t err = uart_driver_install(CHARM_MODEM_UART_PORT, 2048, 512, 0, NULL, 0);
+        if (err != ESP_OK) {
+            return err;
+        }
+        err = uart_param_config(CHARM_MODEM_UART_PORT, &ucfg);
+        if (err == ESP_OK) {
+            err = uart_set_pin(CHARM_MODEM_UART_PORT, CHARM_GPIO_MODEM_TX,
+                               CHARM_GPIO_MODEM_RX, CHARM_GPIO_MODEM_RTS, CHARM_GPIO_MODEM_CTS);
+        }
+        if (err != ESP_OK) {
+            uart_driver_delete(CHARM_MODEM_UART_PORT);
+            return err;
+        }
+        s_uart1_ready = true;
+    }
+    out_transport->send_at = esp_send_at;
+    out_transport->set_pwrkey = esp_set_pwrkey;
+    out_transport->delay_ms = esp_delay_ms;
+    out_transport->ctx = NULL;
+    return ESP_OK;
+#else
+    (void)baud_rate;
+    memset(out_transport, 0, sizeof(*out_transport));
+    return ESP_ERR_NOT_SUPPORTED;
+#endif
+}
+
+void charm_cellular_uart1_transport_deinit(void)
+{
+#if defined(ESP_PLATFORM)
+    if (s_uart1_ready) {
+        uart_driver_delete(CHARM_MODEM_UART_PORT);
+        s_uart1_ready = false;
+    }
+#endif
+}
+
+static void transport_delay(const charm_cellular_t *ctx, uint32_t ms)
+{
+    if (ctx->transport.delay_ms) {
+        ctx->transport.delay_ms(ctx->transport.ctx, ms);
+    }
+}
+
+esp_err_t charm_cellular_init(charm_cellular_t *ctx,
+                              charm_exp_t *exp,
+                              const charm_modem_profile_t *profile,
+                              const charm_modem_transport_t *transport,
+                              const char *apn)
+{
+    if (!ctx || !exp || !exp->initialized || !transport || !transport->send_at) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    memset(ctx, 0, sizeof(*ctx));
+    ctx->exp = exp;
+    ctx->profile = profile ? profile : charm_modem_profile_default();
+    ctx->transport = *transport;
+    if (apn && apn[0]) {
+        snprintf(ctx->apn, sizeof(ctx->apn), "%s", apn);
+    } else {
+        snprintf(ctx->apn, sizeof(ctx->apn), "%s", "internet");
+    }
+    ctx->state = CHARM_MODEM_STATE_OFF;
+    ctx->initialized = true;
+    return ESP_OK;
+}
+
+void charm_cellular_deinit(charm_cellular_t *ctx)
+{
+    if (!ctx) {
+        return;
+    }
+    if (ctx->initialized && ctx->state != CHARM_MODEM_STATE_OFF) {
+        (void)charm_cellular_power_off(ctx);
+    }
+    ctx->initialized = false;
+    ctx->state = CHARM_MODEM_STATE_OFF;
+}
+
+esp_err_t charm_cellular_power_on(charm_cellular_t *ctx)
+{
+    if (!ctx || !ctx->initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    ctx->state = CHARM_MODEM_STATE_POWERING_ON;
+    esp_err_t err = charm_exp_update_outputs(ctx->exp, CHARM_EXP_MODEM_EN, CHARM_EXP_MODEM_RST_CTL);
+    if (err != ESP_OK) {
+        ctx->state = CHARM_MODEM_STATE_ERROR;
+        return err;
+    }
+    transport_delay(ctx, ctx->profile->timings.rail_settle_ms);
+    if (ctx->transport.set_pwrkey) {
+        ctx->transport.set_pwrkey(ctx->transport.ctx, true);
+        transport_delay(ctx, ctx->profile->timings.pwrkey_on_ms);
+        ctx->transport.set_pwrkey(ctx->transport.ctx, false);
+    }
+    transport_delay(ctx, ctx->profile->timings.boot_wait_ms);
+    ctx->state = CHARM_MODEM_STATE_AT_READY;
+    return ESP_OK;
+}
+
+esp_err_t charm_cellular_power_off(charm_cellular_t *ctx)
+{
+    if (!ctx || !ctx->initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    char resp[128] = {0};
+    if (ctx->profile->shutdown_cmd) {
+        (void)ctx->transport.send_at(ctx->transport.ctx,
+                                     ctx->profile->shutdown_cmd,
+                                     resp, sizeof(resp), 1500);
+        transport_delay(ctx, ctx->profile->timings.pwrkey_off_ms);
+    }
+    esp_err_t err = charm_exp_update_outputs(ctx->exp, 0u,
+                                             CHARM_EXP_MODEM_EN | CHARM_EXP_MODEM_RST_CTL);
+    ctx->state = (err == ESP_OK) ? CHARM_MODEM_STATE_OFF : CHARM_MODEM_STATE_ERROR;
+    return err;
+}
+
+esp_err_t charm_cellular_hard_reset(charm_cellular_t *ctx)
+{
+    if (!ctx || !ctx->initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    esp_err_t err = charm_exp_set_pin(ctx->exp, CHARM_EXP_MODEM_RST_CTL, true);
+    if (err != ESP_OK) {
+        return err;
+    }
+    transport_delay(ctx, ctx->profile->timings.reset_pulse_ms);
+    err = charm_exp_set_pin(ctx->exp, CHARM_EXP_MODEM_RST_CTL, false);
+    if (err != ESP_OK) {
+        return err;
+    }
+    transport_delay(ctx, ctx->profile->timings.boot_wait_ms);
+    ctx->state = CHARM_MODEM_STATE_AT_READY;
+    return ESP_OK;
+}
+
+esp_err_t charm_cellular_connect_at(charm_cellular_t *ctx, bool enter_ppp)
+{
+    if (!ctx || !ctx->initialized || !ctx->profile->build_init_cmds) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (ctx->state == CHARM_MODEM_STATE_OFF) {
+        esp_err_t pwr_err = charm_cellular_power_on(ctx);
+        if (pwr_err != ESP_OK) {
+            return pwr_err;
+        }
+    }
+
+    const char *cmds[16] = {0};
+    char apn_buf[128] = {0};
+    size_t n_cmds = 0;
+    esp_err_t err = ctx->profile->build_init_cmds(ctx->profile, ctx->apn,
+                                                  cmds, apn_buf, sizeof(apn_buf), &n_cmds);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    char resp[256] = {0};
+    for (size_t i = 0; i < n_cmds; i++) {
+        err = ctx->transport.send_at(ctx->transport.ctx, cmds[i], resp, sizeof(resp), 2000);
+        if (err != ESP_OK) {
+#if defined(ESP_PLATFORM)
+            ESP_LOGW(TAG, "[%s] cmd '%s' failed: %s", ctx->profile->name, cmds[i], resp);
+#endif
+            ctx->state = CHARM_MODEM_STATE_ERROR;
+            return err;
+        }
+    }
+
+    ctx->state = CHARM_MODEM_STATE_REGISTERED;
+    if (enter_ppp) {
+        err = ctx->transport.send_at(ctx->transport.ctx, "ATD*99#", resp, sizeof(resp), 5000);
+        if (err != ESP_OK) {
+            ctx->state = CHARM_MODEM_STATE_ERROR;
+            return err;
+        }
+        ctx->state = CHARM_MODEM_STATE_PPP_UP;
+    }
+    return ESP_OK;
+}
+
+bool charm_cellular_parse_csq(const char *resp, uint8_t *out_rssi, int16_t *out_dbm)
+{
+    if (!resp) {
+        return false;
+    }
+    const char *p = strstr(resp, "+CSQ:");
+    if (!p) {
+        return false;
+    }
+    p += 5;
+    while (*p == ' ' || *p == '\t') {
+        p++;
+    }
+    char *endptr = NULL;
+    long rssi = strtol(p, &endptr, 10);
+    if (endptr == p || rssi < 0 || rssi > 99) {
+        return false;
+    }
+    if (out_rssi) {
+        *out_rssi = (uint8_t)rssi;
+    }
+    if (out_dbm) {
+        *out_dbm = (rssi <= 31) ? (int16_t)(-113 + 2 * (int16_t)rssi) : 0;
+    }
+    return true;
+}
+
+bool charm_cellular_parse_cereg(const char *resp, uint8_t *out_stat)
+{
+    if (!resp) {
+        return false;
+    }
+    const char *p = strstr(resp, "+CEREG:");
+    if (!p) {
+        p = strstr(resp, "+CREG:");
+        if (!p) {
+            return false;
+        }
+        p += 6;
+    } else {
+        p += 7;
+    }
+    const char *comma = strchr(p, ',');
+    const char *num_start = comma ? (comma + 1) : p;
+    while (*num_start == ' ' || *num_start == '\t') {
+        num_start++;
+    }
+    char *endptr = NULL;
+    long stat = strtol(num_start, &endptr, 10);
+    if (endptr == num_start || stat < 0 || stat > 15) {
+        return false;
+    }
+    if (out_stat) {
+        *out_stat = (uint8_t)stat;
+    }
+    return true;
+}
+
+esp_err_t charm_cellular_query_status(charm_cellular_t *ctx, charm_cellular_status_t *out)
+{
+    if (!ctx || !ctx->initialized || !out) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    memset(out, 0, sizeof(*out));
+    out->kind = ctx->profile->kind;
+    out->state = ctx->state;
+    out->csq_rssi = 99;
+
+    char resp[192] = {0};
+    if (ctx->transport.send_at(ctx->transport.ctx, "AT+CPIN?", resp, sizeof(resp), 1000) == ESP_OK &&
+        strstr(resp, "READY") != NULL) {
+        out->sim_ready = true;
+    }
+    if (ctx->transport.send_at(ctx->transport.ctx, "AT+CSQ", resp, sizeof(resp), 1000) == ESP_OK) {
+        (void)charm_cellular_parse_csq(resp, &out->csq_rssi, &out->rssi_dbm);
+    }
+    if (ctx->transport.send_at(ctx->transport.ctx, "AT+CEREG?", resp, sizeof(resp), 1000) == ESP_OK) {
+        if (charm_cellular_parse_cereg(resp, &out->cereg_stat)) {
+            out->network_registered = (out->cereg_stat == 1u || out->cereg_stat == 5u);
+        }
+    }
+    return ESP_OK;
+}

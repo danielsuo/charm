@@ -1,0 +1,59 @@
+/*
+ * Copyright (c) 2026 Charm Contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * U15 PCA9535PW (0x20) 16-bit I2C GPIO expander driver.
+ * Guarantees all power-rail outputs initialize to 0 before Configuration
+ * direction registers switch outputs out of Hi-Z POR state.
+ */
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "board_charm.h"
+#include "charm_i2c_ops.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* PCA9535PW register addresses */
+#define PCA9535_REG_INPUT0   0x00u
+#define PCA9535_REG_INPUT1   0x01u
+#define PCA9535_REG_OUTPUT0  0x02u
+#define PCA9535_REG_OUTPUT1  0x03u
+#define PCA9535_REG_POL0     0x04u
+#define PCA9535_REG_POL1     0x05u
+#define PCA9535_REG_CONFIG0  0x06u
+#define PCA9535_REG_CONFIG1  0x07u
+
+typedef struct {
+    charm_i2c_ops_t i2c;
+    uint8_t addr7;
+    uint16_t out_shadow;
+    uint16_t last_inputs;
+    bool initialized;
+    bool inputs_valid;
+    void *lock;
+} charm_exp_t;
+
+esp_err_t charm_exp_init(charm_exp_t *exp, const charm_i2c_ops_t *i2c, uint8_t addr7);
+void charm_exp_deinit(charm_exp_t *exp);
+
+/* Atomically set and clear output bits (restricted to CHARM_EXP_OUTPUT_MASK). */
+esp_err_t charm_exp_update_outputs(charm_exp_t *exp, uint16_t set_mask, uint16_t clear_mask);
+esp_err_t charm_exp_set_pin(charm_exp_t *exp, uint16_t mask, bool high);
+uint16_t charm_exp_get_output_shadow(const charm_exp_t *exp);
+
+/* Read all 16 input/port bits and optionally return rising/falling edge masks. */
+esp_err_t charm_exp_read_inputs(charm_exp_t *exp, uint16_t *out_inputs);
+esp_err_t charm_exp_poll_changes(charm_exp_t *exp, uint16_t *out_inputs,
+                                 uint16_t *out_rising, uint16_t *out_falling);
+
+/* Safe pre-sleep mask shutdown (drops all switched rails & amp). */
+esp_err_t charm_exp_prepare_sleep(charm_exp_t *exp, bool keep_touch_rst);
+
+#ifdef __cplusplus
+}
+#endif

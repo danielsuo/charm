@@ -1,0 +1,470 @@
+/*
+ * Copyright (c) 2026 Charm Contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Host unit tests for:
+ *  - SW3 3-position privacy lock state machine + R502-A >= 2s cooldown invariant
+ *  - Unified charm_auth (real SDK muse_passcode_core.c + FP1 + 5-failure PIN fallback)
+ *  - Non-forking product_control_extension.{h,inc} command registration & dispatch
+ */
+
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <unistd.h>
+#include <vector>
+
+extern "C" {
+#include "charm_auth.h"
+#include "charm_cellular.h"
+#include "charm_fingerprint.h"
+#include "charm_sdcard_queue.h"
+#include "expander_pca9535.h"
+#include "muse_passcode_core.h"
+}
+
+/* Minimal host cJSON implementation matching noise_control.cpp calls. */
+struct cJSON {
+    enum Kind { OBJ, STR, BOOL, NUM } kind = OBJ;
+    std::string key;
+    std::string val_str;
+    const char *valuestring = nullptr;
+    bool val_bool = false;
+    double valuedouble = 0.0;
+    std::vector<cJSON *> children;
+};
+
+static cJSON *cJSON_CreateObject()
+{
+    auto *o = new cJSON();
+    o->kind = cJSON::OBJ;
+    return o;
+}
+
+static void cJSON_Delete(cJSON *item)
+{
+    if (!item) {
+        return;
+    }
+    for (cJSON *c : item->children) {
+        cJSON_Delete(c);
+    }
+    delete item;
+}
+
+static void cJSON_AddItemToObject(cJSON *obj, const char *name, cJSON *item)
+{
+    if (!obj || !item || !name) {
+        return;
+    }
+    item->key = name;
+    obj->children.push_back(item);
+}
+
+static cJSON *cJSON_AddStringToObject(cJSON *obj, const char *name, const char *s)
+{
+    auto *item = new cJSON();
+    item->kind = cJSON::STR;
+    item->val_str = s ? s : "";
+    item->valuestring = item->val_str.c_str();
+    cJSON_AddItemToObject(obj, name, item);
+    return item;
+}
+
+static cJSON *cJSON_AddBoolToObject(cJSON *obj, const char *name, bool b)
+{
+    auto *item = new cJSON();
+    item->kind = cJSON::BOOL;
+    item->val_bool = b;
+    cJSON_AddItemToObject(obj, name, item);
+    return item;
+}
+
+static cJSON *cJSON_AddNumberToObject(cJSON *obj, const char *name, double n)
+{
+    auto *item = new cJSON();
+    item->kind = cJSON::NUM;
+    item->valuedouble = n;
+    cJSON_AddItemToObject(obj, name, item);
+    return item;
+}
+
+static cJSON *cJSON_GetObjectItem(const cJSON *obj, const char *name)
+{
+    if (!obj || !name) {
+        return nullptr;
+    }
+    for (cJSON *c : obj->children) {
+        if (c->key == name) {
+            return c;
+        }
+    }
+    return nullptr;
+}
+
+static bool cJSON_IsString(const cJSON *item)
+{
+    return item && item->kind == cJSON::STR;
+}
+
+static bool cJSON_IsTrue(const cJSON *item)
+{
+    return item && item->kind == cJSON::BOOL && item->val_bool;
+}
+
+typedef uint64_t noise_ctrl_session_generation_t;
+
+static cJSON *s_last_result = nullptr;
+static std::string s_last_req_id;
+
+static cJSON *string_param(const char *description)
+{
+    cJSON *param = cJSON_CreateObject();
+    cJSON_AddStringToObject(param, "type", "string");
+    if (description) {
+        cJSON_AddStringToObject(param, "description", description);
+    }
+    return param;
+}
+
+static void add_command(cJSON *commands, const char *name,
+                        const char *description,
+                        cJSON *required, cJSON *optional)
+{
+    cJSON *command = cJSON_CreateObject();
+    cJSON_AddStringToObject(command, "description", description);
+    cJSON_AddItemToObject(command, "required",
+                          required ? required : cJSON_CreateObject());
+    cJSON_AddItemToObject(command, "optional",
+                          optional ? optional : cJSON_CreateObject());
+    cJSON_AddItemToObject(commands, name, command);
+}
+
+static void queue_result(noise_ctrl_session_generation_t gen,
+                         const char *request_id, cJSON *result)
+{
+    (void)gen;
+    if (s_last_result) {
+        cJSON_Delete(s_last_result);
+    }
+    s_last_result = result;
+    s_last_req_id = request_id ? request_id : "";
+}
+
+#include "product_control_extension.h"
+#include "product_control_extension.inc"
+
+/* --- PCA9535 I2C Mock --- */
+struct AuthPcaMock {
+    uint8_t regs[8] = {0};
+};
+
+static esp_err_t pca_write(void *ctx, uint8_t addr, const uint8_t *data, size_t len)
+{
+    (void)addr;
+    auto *m = static_cast<AuthPcaMock *>(ctx);
+    if (len >= 3 && data[0] < 8) {
+        m->regs[data[0]] = data[1];
+        if (data[0] + 1 < 8) {
+            m->regs[data[0] + 1] = data[2];
+        }
+    }
+    return ESP_OK;
+}
+
+static esp_err_t pca_write_read(void *ctx, uint8_t addr,
+                                const uint8_t *tx, size_t tx_len,
+                                uint8_t *rx, size_t rx_len)
+{
+    (void)addr;
+    auto *m = static_cast<AuthPcaMock *>(ctx);
+    if (tx_len >= 1 && tx[0] < 8) {
+        for (size_t i = 0; i < rx_len; i++) {
+            rx[i] = (tx[0] + i < 8) ? m->regs[tx[0] + i] : 0;
+        }
+    }
+    return ESP_OK;
+}
+
+/* Deterministic 32-byte test hash for muse_passcode_core host tests. */
+static bool test_sha256(const uint8_t *data, size_t len, uint8_t out[32])
+{
+    uint64_t h[4] = {
+        0x243f6a8885a308d3ULL,
+        0x13198a2e03707344ULL,
+        0xa4093822299f31d0ULL,
+        0x082efa98ec4e6c89ULL,
+    };
+    for (size_t i = 0; i < len; i++) {
+        for (int k = 0; k < 4; k++) {
+            h[k] ^= (uint64_t)(data[i] + (uint8_t)(k * 31));
+            h[k] *= 0x100000001b3ULL;
+            h[k] ^= h[k] >> 27;
+        }
+    }
+    memcpy(out, h, 32);
+    return true;
+}
+
+/* --- R502-A / R503S Fingerprint UART Mock --- */
+struct FpMock {
+    uint8_t rx_queue[512] = {0};
+    size_t rx_len = 0;
+    size_t rx_off = 0;
+    int tx_low_calls = 0;
+    uint32_t total_delay_ms = 0;
+};
+
+static void fp_queue_ack(FpMock *m, const uint8_t *payload, uint16_t len)
+{
+    size_t written = 0;
+    assert(charm_fp_encode_packet(CHARM_FP_DEFAULT_ADDR, CHARM_FP_PID_ACK,
+                                  payload, len,
+                                  m->rx_queue + m->rx_len,
+                                  sizeof(m->rx_queue) - m->rx_len,
+                                  &written) == ESP_OK);
+    m->rx_len += written;
+}
+
+static void fp_queue_verify_result(FpMock *m, bool matched)
+{
+    const uint8_t ok0[1] = {0x00u};
+    const uint8_t search_ok[5] = {0x00u, 0x00u, 0x02u, 0x00u, 0xC8u};
+    const uint8_t search_fail[5] = {0x09u, 0x00u, 0x00u, 0x00u, 0x00u};
+    fp_queue_ack(m, ok0, 1);
+    fp_queue_ack(m, ok0, 1);
+    fp_queue_ack(m, matched ? search_ok : search_fail, 5);
+}
+
+static esp_err_t fp_uart_write(void *ctx, const uint8_t *data, size_t len)
+{
+    (void)ctx;
+    (void)data;
+    (void)len;
+    return ESP_OK;
+}
+
+static esp_err_t fp_uart_read(void *ctx, uint8_t *rx, size_t len, uint32_t timeout_ms)
+{
+    (void)timeout_ms;
+    auto *m = static_cast<FpMock *>(ctx);
+    if (m->rx_off + len > m->rx_len) {
+        return ESP_ERR_TIMEOUT;
+    }
+    memcpy(rx, m->rx_queue + m->rx_off, len);
+    m->rx_off += len;
+    return ESP_OK;
+}
+
+static void fp_tx_force_low(void *ctx, bool force_low)
+{
+    auto *m = static_cast<FpMock *>(ctx);
+    if (force_low) {
+        m->tx_low_calls++;
+    }
+}
+
+static int64_t s_now_ms = 10000;
+static int64_t fp_now_ms(void *ctx)
+{
+    (void)ctx;
+    return s_now_ms;
+}
+
+static void fp_delay_ms(void *ctx, uint32_t ms)
+{
+    auto *m = static_cast<FpMock *>(ctx);
+    m->total_delay_ms += ms;
+    s_now_ms += ms;
+}
+
+static void init_enrolled_record(muse_pass_rec_t *rec, const char *digits)
+{
+    muse_pass_t tmp;
+    muse_pass_init(&tmp, nullptr, 0);
+    uint8_t salt[MUSE_PASS_SALT_LEN] = {
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16
+    };
+    assert(muse_pass_set(&tmp, digits, salt, test_sha256));
+    *rec = tmp.rec;
+}
+
+static void test_privacy_lock_and_auth()
+{
+    /* 1. SW3 state decode (active-LOW poles P1.4=LOCK_N, P1.5=MICOFF_N) */
+    uint16_t live_in = CHARM_EXP_SW3_LOCK_N | CHARM_EXP_SW3_MICOFF_N;
+    uint16_t mic_off_in = CHARM_EXP_SW3_LOCK_N;
+    uint16_t lock_in = CHARM_EXP_SW3_MICOFF_N;
+    assert(charm_privacy_decode_inputs(live_in) == CHARM_PRIVACY_LIVE);
+    assert(charm_privacy_decode_inputs(mic_off_in) == CHARM_PRIVACY_MIC_OFF);
+    assert(charm_privacy_decode_inputs(lock_in) == CHARM_PRIVACY_LOCK);
+    assert(charm_privacy_decode_inputs(0u) == CHARM_PRIVACY_LOCK);
+
+    charm_privacy_policy_t pol_lock = charm_privacy_policy(CHARM_PRIVACY_LOCK);
+    assert(!pol_lock.mic_allowed && !pol_lock.talk_allowed && !pol_lock.snap_allowed && pol_lock.force_locked);
+    charm_privacy_policy_t pol_mic = charm_privacy_policy(CHARM_PRIVACY_MIC_OFF);
+    assert(!pol_mic.mic_allowed && !pol_mic.talk_allowed && pol_mic.snap_allowed && !pol_mic.force_locked);
+    charm_privacy_policy_t pol_live = charm_privacy_policy(CHARM_PRIVACY_LIVE);
+    assert(pol_live.mic_allowed && pol_live.talk_allowed && pol_live.snap_allowed && !pol_live.force_locked);
+
+    /* 2. Init PCA9535 + R502-A FP1 + unified auth */
+    AuthPcaMock pca;
+    charm_i2c_ops_t ops = { pca_write, pca_write_read, &pca };
+    charm_exp_t exp;
+    assert(charm_exp_init(&exp, &ops, CHARM_I2C_ADDR_PCA9535) == ESP_OK);
+
+    FpMock fp_mock;
+    charm_fp_transport_t fp_tr = {
+        fp_uart_write,
+        fp_uart_read,
+        fp_tx_force_low,
+        fp_now_ms,
+        fp_delay_ms,
+        &fp_mock,
+    };
+    charm_fp_t fp;
+    assert(charm_fp_init(&fp, &exp, &fp_tr) == ESP_OK);
+
+    muse_pass_rec_t rec;
+    init_enrolled_record(&rec, "1357");
+
+    charm_auth_t auth;
+    assert(charm_auth_init(&auth, &fp, &rec, false, 1000, test_sha256) == ESP_OK);
+    assert(charm_auth_is_locked(&auth));
+
+    /* SW3 = LOCK blocks FP1 and keeps session locked */
+    charm_auth_apply_privacy(&auth, CHARM_PRIVACY_LOCK);
+    assert(charm_auth_is_locked(&auth));
+    assert(!charm_auth_fp_allowed(&auth));
+    charm_fp_match_t match = {};
+    assert(charm_auth_try_fingerprint(&auth, &match, 500) == ESP_ERR_NOT_SUPPORTED);
+
+    /* SW3 = MIC_OFF allows FP1 unlock & exercises >= 2s power-off cooldown */
+    charm_auth_apply_privacy(&auth, CHARM_PRIVACY_MIC_OFF);
+    assert(charm_auth_fp_allowed(&auth));
+    fp_queue_verify_result(&fp_mock, true);
+    assert(charm_auth_try_fingerprint(&auth, &match, 500) == ESP_OK);
+    assert(match.matched && !charm_auth_is_locked(&auth));
+    assert(fp_mock.tx_low_calls >= 1);
+
+    /* 3. Five wrong PIN attempts -> MUSE_PASS_WAIT backoff from real muse_passcode_core.c */
+    muse_pass_lock_now(&auth.pass);
+    assert(charm_auth_is_locked(&auth));
+    for (int i = 0; i < 4; i++) {
+        assert(charm_auth_try_pin(&auth, "0000", 100000 + (int64_t)i * 1000) == MUSE_PASS_WRONG);
+    }
+    assert(charm_auth_try_pin(&auth, "0000", 105000) == MUSE_PASS_WAIT);
+    assert(charm_auth_try_pin(&auth, "1357", 106000) == MUSE_PASS_WAITING);
+    /* Wait 30 s for backoff to expire */
+    assert(charm_auth_try_pin(&auth, "1357", 136000) == MUSE_PASS_RIGHT);
+    assert(!charm_auth_is_locked(&auth));
+
+    /* 4. Five failed FP1 touches -> require PIN fallback */
+    muse_pass_lock_now(&auth.pass);
+    for (unsigned i = 0; i < CHARM_FP_MAX_FAILS_BEFORE_PIN; i++) {
+        fp_queue_verify_result(&fp_mock, false);
+        assert(charm_auth_try_fingerprint(&auth, &match, 500) == ESP_ERR_NOT_FOUND);
+    }
+    assert(auth.fp_fallback_pin_required);
+    assert(fp_mock.total_delay_ms >= 5u * 2000u);
+    assert(!charm_auth_fp_allowed(&auth));
+    assert(charm_auth_try_fingerprint(&auth, &match, 500) == ESP_ERR_NOT_SUPPORTED);
+    /* Valid PIN clears fp_fallback_pin_required */
+    assert(charm_auth_try_pin(&auth, "1357", 206000) == MUSE_PASS_RIGHT);
+    assert(!auth.fp_fallback_pin_required);
+
+    /* 5. Sensitive reset (charm.wipe) requires valid PIN */
+    assert(charm_auth_authorize_sensitive_reset(&auth, "9999", 210000) == ESP_ERR_INVALID_STATE);
+    assert(charm_auth_authorize_sensitive_reset(&auth, "1357", 211000) == ESP_OK);
+
+    charm_fp_deinit(&fp);
+    charm_exp_deinit(&exp);
+}
+
+static void test_product_control_extension()
+{
+    AuthPcaMock pca;
+    charm_i2c_ops_t ops = { pca_write, pca_write_read, &pca };
+    charm_exp_t exp;
+    assert(charm_exp_init(&exp, &ops, CHARM_I2C_ADDR_PCA9535) == ESP_OK);
+
+    charm_radio_hysteresis_t radio;
+    charm_radio_hysteresis_init(&radio);
+
+    muse_pass_rec_t rec;
+    init_enrolled_record(&rec, "2468");
+
+    charm_auth_t auth;
+    assert(charm_auth_init(&auth, nullptr, &rec, false, 1000, test_sha256) == ESP_OK);
+
+    char tmpl[] = "/tmp/charm_pc_q_XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    assert(dir != nullptr);
+    charm_sdcard_queue_t q;
+    assert(charm_sdcard_queue_init(&q, dir, 4) == ESP_OK);
+
+    charm_product_control_bind(&radio, &auth, &q);
+
+    cJSON *cmds = cJSON_CreateObject();
+    PRODUCT_CONTROL_REGISTER_COMMANDS(cmds);
+    assert(cJSON_GetObjectItem(cmds, "charm.status") != nullptr);
+    assert(cJSON_GetObjectItem(cmds, "charm.locate") != nullptr);
+    assert(cJSON_GetObjectItem(cmds, "charm.wipe") != nullptr);
+    assert(cJSON_GetObjectItem(cmds, "charm.photo_note") != nullptr);
+    assert(cJSON_GetObjectItem(cmds, "camera.capture") != nullptr);
+    cJSON_Delete(cmds);
+
+    /* charm.locate */
+    cJSON *loc_p = cJSON_CreateObject();
+    cJSON_AddBoolToObject(loc_p, "active", true);
+    assert(PRODUCT_CONTROL_INVOKE("charm.locate", loc_p, 1, "req-1"));
+    assert(cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "ok")));
+    assert(radio.locate_active);
+    cJSON_Delete(loc_p);
+
+    /* charm.status */
+    assert(PRODUCT_CONTROL_INVOKE("charm.status", nullptr, 1, "req-2"));
+    assert(cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "locked")));
+    assert(cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "locate_active")));
+
+    /* charm.photo_note rejected while locked */
+    assert(PRODUCT_CONTROL_INVOKE("charm.photo_note", nullptr, 1, "req-3"));
+    assert(!cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "ok")));
+
+    /* charm.wipe wrong PIN -> rejected; right PIN -> armed */
+    cJSON *bad_wipe = cJSON_CreateObject();
+    cJSON_AddStringToObject(bad_wipe, "pin", "0000");
+    assert(PRODUCT_CONTROL_INVOKE("charm.wipe", bad_wipe, 1, "req-4"));
+    assert(!cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "ok")));
+    assert(!radio.wipe_pending);
+    cJSON_Delete(bad_wipe);
+
+    cJSON *ok_wipe = cJSON_CreateObject();
+    cJSON_AddStringToObject(ok_wipe, "pin", "2468");
+    assert(PRODUCT_CONTROL_INVOKE("charm.wipe", ok_wipe, 1, "req-5"));
+    assert(cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "ok")));
+    assert(cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "wipe_armed")));
+    assert(radio.wipe_pending);
+    cJSON_Delete(ok_wipe);
+
+    /* Unknown command falls through to Muse Gadget SDK */
+    assert(!PRODUCT_CONTROL_INVOKE("device.health", nullptr, 1, "req-6"));
+
+    if (s_last_result) {
+        cJSON_Delete(s_last_result);
+        s_last_result = nullptr;
+    }
+    assert(rmdir(dir) == 0);
+    charm_exp_deinit(&exp);
+}
+
+int main()
+{
+    test_privacy_lock_and_auth();
+    test_product_control_extension();
+    printf("test_auth_and_product: ALL PASS\n");
+    return 0;
+}

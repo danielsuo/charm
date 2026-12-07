@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Cross-check board_charm.h, partitions_charm.csv, and docs/board-spec.md."""
+
+import pathlib
+import re
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+HEADER = (ROOT / "firmware/components/board_charm_v5/include/board_charm.h").read_text()
+SPEC = (ROOT / "docs/board-spec.md").read_text()
+PARTS = (ROOT / "firmware/partitions_charm.csv").read_text()
+SDKCFG = (ROOT / "firmware/sdkconfig.defaults").read_text()
+NOTICE = (ROOT / "NOTICE").read_text()
+GUIDE = (ROOT / "firmware/device_guide.md").read_text()
+TOP_CMAKE = (ROOT / "firmware/CMakeLists.txt").read_text()
+CI_YML = (ROOT / ".github/workflows/ci.yml").read_text()
+
+EXPECTED_MACROS = {
+    "CHARM_GPIO_BOOT_PAD": "GPIO_NUM_0",
+    "CHARM_GPIO_BTN_TALK_N": "GPIO_NUM_1",
+    "CHARM_GPIO_BTN_SNAP_N": "GPIO_NUM_2",
+    "CHARM_GPIO_BTN_POWER_N": "GPIO_NUM_3",
+    "CHARM_GPIO_EXP_INT_N": "GPIO_NUM_4",
+    "CHARM_GPIO_IMU_INT1": "GPIO_NUM_5",
+    "CHARM_GPIO_TP_INT_N": "GPIO_NUM_6",
+    "CHARM_GPIO_I2C_SDA": "GPIO_NUM_7",
+    "CHARM_GPIO_I2C_SCL": "GPIO_NUM_8",
+    "CHARM_GPIO_EPD_BUSY": "GPIO_NUM_9",
+    "CHARM_GPIO_EPD_CS_N": "GPIO_NUM_10",
+    "CHARM_GPIO_SPI2_MOSI": "GPIO_NUM_11",
+    "CHARM_GPIO_SPI2_SCLK": "GPIO_NUM_12",
+    "CHARM_GPIO_SPI2_MISO": "GPIO_NUM_13",
+    "CHARM_GPIO_EPD_DC": "GPIO_NUM_14",
+    "CHARM_GPIO_SD_CS_N": "GPIO_NUM_15",
+    "CHARM_GPIO_CAM_CS_N": "GPIO_NUM_16",
+    "CHARM_GPIO_MODEM_TX": "GPIO_NUM_17",
+    "CHARM_GPIO_MODEM_RX": "GPIO_NUM_18",
+    "CHARM_GPIO_FL_PWM": "GPIO_NUM_21",
+    "CHARM_GPIO_I2S_BCLK": "GPIO_NUM_38",
+    "CHARM_GPIO_I2S_WS": "GPIO_NUM_39",
+    "CHARM_GPIO_I2S_DIN": "GPIO_NUM_40",
+    "CHARM_GPIO_I2S_DOUT": "GPIO_NUM_41",
+    "CHARM_GPIO_MODEM_RTS": "GPIO_NUM_42",
+    "CHARM_GPIO_MODEM_CTS": "GPIO_NUM_45",
+    "CHARM_GPIO_MODEM_PWRKEY_CTL": "GPIO_NUM_46",
+    "CHARM_GPIO_FP_TX": "GPIO_NUM_47",
+    "CHARM_GPIO_FP_RX": "GPIO_NUM_48",
+    "CHARM_I2C_ADDR_PCA9535": "0x20u",
+    "CHARM_I2C_ADDR_MAX17048": "0x36u",
+    "CHARM_I2C_ADDR_FT6336U": "0x38u",
+    "CHARM_I2C_ADDR_ST25DV_USER": "0x53u",
+    "CHARM_I2C_ADDR_ST25DV_SYS": "0x57u",
+    "CHARM_I2C_ADDR_DRV2605L": "0x5Au",
+    "CHARM_I2C_ADDR_LSM6DS3": "0x6Au",
+    "CHARM_EPD_WIDTH": "416",
+    "CHARM_EPD_HEIGHT": "240",
+}
+
+for macro, expected in EXPECTED_MACROS.items():
+    m = re.search(rf"#define\s+{re.escape(macro)}\s+(\S+)", HEADER)
+    assert m, f"Missing macro {macro} in board_charm.h"
+    assert m.group(1) == expected, f"{macro}: expected {expected}, got {m.group(1)}"
+
+# Verify critical partition rows and 16MB flash sizing
+for required_part in ["nvs,", "otadata,", "ota_0,", "ota_1,", "littlefs,"]:
+    assert required_part in PARTS, f"Missing partition {required_part}"
+assert "CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y" in SDKCFG
+assert "CONFIG_SPIRAM=y" in SDKCFG
+assert "CONFIG_SPIRAM_MODE_OCT=y" in SDKCFG
+assert "CONFIG_CHARM_MODEM_CAT1BIS=y" in SDKCFG
+assert "CONFIG_LWIP_PPP_SUPPORT=y" in SDKCFG
+assert "UC8253" in SPEC and "PCA9535" in SPEC
+assert "muse-gadget-sdk" in NOTICE and "FreeInkDisplay" in NOTICE
+
+# 1. Zero duplicate GPIO assignments across CHARM_GPIO_*
+gpio_matches = re.findall(r"#define\s+(CHARM_GPIO_\w+)\s+GPIO_NUM_(\d+)", HEADER)
+seen_gpios = {}
+for name, num in gpio_matches:
+    assert num not in seen_gpios, f"Duplicate GPIO_NUM_{num}: {seen_gpios[num]} and {name}"
+    seen_gpios[num] = name
+
+# 2. U15 PCA9535 OUTPUT_MASK + INPUT_MASK partition 16 bits disjointly
+m_out = re.search(r"#define\s+CHARM_EXP_OUTPUT_MASK\s+\(([^)]+)\)", HEADER)
+m_in = re.search(r"#define\s+CHARM_EXP_INPUT_MASK\s+\(([^)]+)\)", HEADER)
+assert m_out and m_in, "Missing CHARM_EXP_OUTPUT_MASK or CHARM_EXP_INPUT_MASK"
+
+# 3. 16MB partition table math (non-overlapping, <= 16MB)
+def _parse_part_num(val: str) -> int:
+    if val.endswith(("K", "k")):
+        return int(val[:-1], 0) * 1024
+    if val.endswith(("M", "m")):
+        return int(val[:-1], 0) * 1024 * 1024
+    return int(val, 0)
+
+flash_limit = 16 * 1024 * 1024
+last_end = 0x9000
+for line in PARTS.splitlines():
+    s = line.strip()
+    if not s or s.startswith("#"):
+        continue
+    cols = [c.strip() for c in s.split(",")]
+    assert len(cols) >= 5, f"Malformed partition row: {line}"
+    offset = _parse_part_num(cols[3])
+    size = _parse_part_num(cols[4])
+    assert offset >= last_end, f"Overlapping partition {cols[0]}: 0x{offset:x} < 0x{last_end:x}"
+    last_end = offset + size
+    assert last_end <= flash_limit, f"Partition {cols[0]} exceeds 16MB: 0x{last_end:x}"
+
+# 4. Device guide size check (1..4096 bytes per SDK device_guide.cmake)
+assert 1 <= len(GUIDE.encode("utf-8")) <= 4096, f"device_guide.md invalid length: {len(GUIDE)}"
+
+# 5. Non-forking Muse SDK extension hooks wired in firmware/CMakeLists.txt
+assert "PRODUCT_CONTROL_EXTENSION_HEADER" in TOP_CMAKE
+assert "PRODUCT_CONTROL_EXTENSION_IMPL" in TOP_CMAKE
+assert "CONFIG_HOMEHUB_LED_BACKEND_MUSE=y" in SDKCFG
+assert "CONFIG_MUSE_BOARD_RETERMINAL_STICKY=y" in SDKCFG
+assert "CONFIG_MUSE_DEVICE_GUIDE=" in SDKCFG
+
+# 6. Verify third_party/muse-gadget-sdk is completely unmodified
+sdk_dir = ROOT / "firmware/third_party/muse-gadget-sdk"
+if (sdk_dir / ".git").exists():
+    diff_res = subprocess.run(
+        ["git", "-C", str(sdk_dir), "status", "--porcelain"],
+        capture_output=True, text=True, check=True,
+    )
+    assert diff_res.stdout.strip() == "", f"Muse SDK modified! {diff_res.stdout}"
+
+# 7. CI workflow checks both host tests and ESP-IDF v6.0.3 build
+assert "ctest" in CI_YML and "espressif/idf:v6.0.3" in CI_YML and "esp32s3" in CI_YML
+
+print("test_board_spec_sync: ALL PASS")

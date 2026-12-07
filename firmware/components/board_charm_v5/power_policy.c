@@ -1,0 +1,122 @@
+/*
+ * Copyright (c) 2026 Charm Contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#include "power_policy.h"
+
+#include <string.h>
+
+#if defined(ESP_PLATFORM)
+#include "driver/gpio.h"
+#include "esp_log.h"
+#include "esp_sleep.h"
+
+static const char *TAG = "charm.power";
+#endif
+
+#define CHARM_BAT_LOW_MV       3400u
+#define CHARM_BAT_LOW_SOC_PCT  5u
+#define CHARM_BAT_CRIT_MV      CHARM_BATTERY_SHUTDOWN_MV
+
+bool charm_power_is_low_bat(uint16_t vcell_mv, uint8_t soc_pct)
+{
+    return (vcell_mv > 0u && vcell_mv <= CHARM_BAT_LOW_MV) || (soc_pct <= CHARM_BAT_LOW_SOC_PCT);
+}
+
+bool charm_power_is_critical_bat(uint16_t vcell_mv)
+{
+    return (vcell_mv > 0u && vcell_mv <= CHARM_BAT_CRIT_MV);
+}
+
+esp_err_t charm_power_sample_status(charm_exp_t *exp, const charm_i2c_ops_t *i2c,
+                                    bool vbus_level, charm_power_status_t *out)
+{
+    if (!exp || !i2c || !out) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    memset(out, 0, sizeof(*out));
+    out->usb_vbus_present = vbus_level;
+
+    uint16_t exp_in = 0;
+    esp_err_t err = charm_exp_read_inputs(exp, &exp_in);
+    if (err != ESP_OK) {
+        return err;
+    }
+    /* CHG_STAT_N is active-low open-drain on P1.1. */
+    out->chg_active = ((exp_in & CHARM_EXP_CHG_STAT_N) == 0u);
+
+    charm_fg_reading_t fg = {0};
+    err = charm_fg_read(i2c, &fg);
+    if (err != ESP_OK) {
+        return err;
+    }
+    out->vcell_mv = fg.vcell_mv;
+    out->soc_pct = fg.soc_pct;
+    out->low_battery = charm_power_is_low_bat(fg.vcell_mv, fg.soc_pct);
+    out->critical_battery = charm_power_is_critical_bat(fg.vcell_mv);
+    return ESP_OK;
+}
+
+esp_err_t charm_power_prepare_deep_sleep(charm_exp_t *exp, const charm_i2c_ops_t *i2c,
+                                         bool enable_imu_wake, bool keep_touch_wake)
+{
+    if (!exp || !i2c) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    (void)charm_haptics_standby(i2c);
+    (void)charm_imu_sleep(i2c, enable_imu_wake);
+    return charm_exp_prepare_sleep(exp, keep_touch_wake);
+}
+
+esp_err_t charm_power_enter_deep_sleep(uint32_t timer_wakeup_sec, bool keep_touch_wake)
+{
+#if defined(ESP_PLATFORM)
+    uint64_t ext1_mask = CHARM_RTC_WAKE_BASE_MASK;
+    if (keep_touch_wake) {
+        ext1_mask |= CHARM_RTC_WAKE_TOUCH_MASK;
+    }
+    esp_err_t err = esp_sleep_enable_ext1_wakeup(ext1_mask, ESP_EXT1_WAKEUP_ANY_LOW);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "ext1 wakeup config failed: %s", esp_err_to_name(err));
+        return err;
+    }
+    if (timer_wakeup_sec > 0u) {
+        err = esp_sleep_enable_timer_wakeup((uint64_t)timer_wakeup_sec * 1000000ULL);
+        if (err != ESP_OK) {
+            return err;
+        }
+    }
+    esp_deep_sleep_start();
+    return ESP_OK;
+#else
+    (void)timer_wakeup_sec;
+    (void)keep_touch_wake;
+    return ESP_OK;
+#endif
+}
+
+charm_wake_reason_t charm_power_get_wake_reason(void)
+{
+#if defined(ESP_PLATFORM)
+    esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
+    if (cause == ESP_SLEEP_WAKEUP_TIMER) {
+        return CHARM_WAKE_TIMER;
+    }
+    if (cause == ESP_SLEEP_WAKEUP_EXT1) {
+        uint64_t status = esp_sleep_get_ext1_wakeup_status();
+        if (status & (1ULL << CHARM_GPIO_BTN_POWER_N)) {
+            return CHARM_WAKE_PWR_BTN;
+        }
+        if (status & CHARM_RTC_WAKE_TOUCH_MASK) {
+            return CHARM_WAKE_TOUCH;
+        }
+        if (status & (1ULL << CHARM_GPIO_EXP_INT_N)) {
+            return CHARM_WAKE_EXPANDER_OR_MODEM;
+        }
+    }
+    return CHARM_WAKE_COLD_BOOT;
+#else
+    return CHARM_WAKE_COLD_BOOT;
+#endif
+}

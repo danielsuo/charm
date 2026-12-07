@@ -1,0 +1,65 @@
+/*
+ * Copyright (c) 2026 Charm Contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Bridges U16 HX6538 WE2 into upstream muse-gadget-sdk camera_sscma.h +
+ * camera_register() without modifying third_party/muse-gadget-sdk.
+ */
+
+#include "charm_camera.h"
+
+#if defined(ESP_PLATFORM)
+#include "camera.h"
+#include "camera_sscma.h"
+#include "esp_log.h"
+
+static const char *TAG = "charm.cam_muse";
+static charm_exp_t *s_cam_exp = NULL;
+
+static esp_err_t sscma_power(bool on)
+{
+    if (!s_cam_exp || !s_cam_exp->initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    return charm_exp_set_pin(s_cam_exp, CHARM_EXP_CAM_PWR_EN, on);
+}
+
+static bool sscma_has_data(void)
+{
+    if (!s_cam_exp || !s_cam_exp->initialized) {
+        return false;
+    }
+    uint16_t inputs = 0;
+    if (charm_exp_read_inputs(s_cam_exp, &inputs) != ESP_OK) {
+        return false;
+    }
+    return (inputs & CHARM_EXP_CAM_SYNC) != 0u;
+}
+
+esp_err_t charm_camera_register_muse(charm_exp_t *exp)
+{
+    if (!exp || !exp->initialized) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    s_cam_exp = exp;
+    const camera_sscma_config_t cfg = {
+        .name = "hx6538-sscma",
+        .host = SPI2_HOST,
+        .sclk = CHARM_GPIO_SPI2_SCLK,
+        .mosi = CHARM_GPIO_SPI2_MOSI,
+        .miso = CHARM_GPIO_SPI2_MISO,
+        .cs = CHARM_GPIO_CAM_CS_N,
+        .power = sscma_power,
+        .reset = NULL, /* Power-up RC POR on U16 */
+        .has_data = sscma_has_data,
+        .resolution = 3,        /* 640x480 stills */
+        .stream_resolution = 1, /* 416x416 */
+    };
+    const camera_driver_t *drv = camera_sscma(&cfg);
+    if (!drv) {
+        ESP_LOGE(TAG, "camera_sscma() returned NULL");
+        return ESP_FAIL;
+    }
+    return camera_register(drv);
+}
+#endif

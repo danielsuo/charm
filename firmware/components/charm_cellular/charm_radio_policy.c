@@ -1,0 +1,122 @@
+/*
+ * Copyright (c) 2026 Charm Contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#include "charm_cellular.h"
+
+#include <string.h>
+
+void charm_radio_hysteresis_init(charm_radio_hysteresis_t *h)
+{
+    if (!h) {
+        return;
+    }
+    memset(h, 0, sizeof(*h));
+    h->state = CHARM_RADIO_WIFI_ONLY;
+}
+
+charm_radio_state_t charm_radio_hysteresis_tick(charm_radio_hysteresis_t *h,
+                                                bool wifi_up,
+                                                int64_t now_ms,
+                                                charm_cellular_t *cell)
+{
+    if (!h) {
+        return CHARM_RADIO_WIFI_ONLY;
+    }
+    h->wifi_connected = wifi_up;
+    h->cellular_wake_requested = false;
+    h->cellular_shutdown_requested = false;
+
+    switch (h->state) {
+    case CHARM_RADIO_WIFI_ONLY:
+        if (!wifi_up) {
+            h->state = CHARM_RADIO_WIFI_OUTAGE_PENDING;
+            h->transition_start_ms = now_ms;
+        }
+        break;
+
+    case CHARM_RADIO_WIFI_OUTAGE_PENDING:
+        if (wifi_up) {
+            h->state = CHARM_RADIO_WIFI_ONLY;
+            h->transition_start_ms = 0;
+        } else if ((now_ms - h->transition_start_ms) >= (int64_t)CHARM_WIFI_OUTAGE_WAKE_MS) {
+            h->state = CHARM_RADIO_CELLULAR_ACTIVE;
+            h->transition_start_ms = now_ms;
+            h->cellular_wake_requested = true;
+            if (cell && cell->initialized) {
+                (void)charm_cellular_connect_at(cell, true);
+            }
+        }
+        break;
+
+    case CHARM_RADIO_CELLULAR_ACTIVE:
+        if (wifi_up) {
+            h->state = CHARM_RADIO_WIFI_RECOVERING;
+            h->transition_start_ms = now_ms;
+        }
+        break;
+
+    case CHARM_RADIO_WIFI_RECOVERING:
+        if (!wifi_up) {
+            h->state = CHARM_RADIO_CELLULAR_ACTIVE;
+            h->transition_start_ms = now_ms;
+        } else if ((now_ms - h->transition_start_ms) >= (int64_t)CHARM_WIFI_STABLE_OFF_MS) {
+            h->state = CHARM_RADIO_WIFI_ONLY;
+            h->transition_start_ms = 0;
+            h->cellular_shutdown_requested = true;
+            if (cell && cell->initialized) {
+                (void)charm_cellular_power_off(cell);
+            }
+        }
+        break;
+    }
+    return h->state;
+}
+
+bool charm_radio_has_connectivity(const charm_radio_hysteresis_t *h,
+                                  const charm_cellular_t *cell)
+{
+    if (h && h->wifi_connected) {
+        return true;
+    }
+    if (cell && cell->initialized &&
+        (cell->state == CHARM_MODEM_STATE_PPP_UP || cell->state == CHARM_MODEM_STATE_REGISTERED)) {
+        return true;
+    }
+    return false;
+}
+
+void charm_radio_handle_remote_command(charm_radio_hysteresis_t *h,
+                                       bool locate_on,
+                                       bool wipe_arm)
+{
+    if (!h) {
+        return;
+    }
+    h->locate_active = locate_on;
+    if (wipe_arm) {
+        h->wipe_pending = true;
+    }
+}
+
+#if defined(ESP_PLATFORM)
+bool __real_muse_wifi_connected(void);
+
+static charm_radio_hysteresis_t *s_bound_hyst = NULL;
+static charm_cellular_t *s_bound_cell = NULL;
+
+void charm_radio_bind_sdk_hook(charm_radio_hysteresis_t *h, charm_cellular_t *cell)
+{
+    s_bound_hyst = h;
+    s_bound_cell = cell;
+}
+
+bool __wrap_muse_wifi_connected(void)
+{
+    if (__real_muse_wifi_connected()) {
+        return true;
+    }
+    return charm_radio_has_connectivity(s_bound_hyst, s_bound_cell);
+}
+#endif
