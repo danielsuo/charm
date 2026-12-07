@@ -11,7 +11,7 @@ Key pin changes vs `v5`:
 - **Storage (`SDMMC_HOST_SLOT_1` 1-bit):** Replaces `SDSPI` microSD (`J4`) with soldered **`32 GB` eMMC (`U_EMMC` `KLMBG2JETD-B041`)** on `GPIO21` (`CLK`), `GPIO38` (`CMD`), `GPIO39` (`D0`) at `40 MHz` (`5 MB/s`), freeing `SPI2_HOST` exclusively for `DISP1` QSPI DMA.
 - **Vision & Fingerprint (`SPI3_HOST`):** `HX6538-A` camera bridge (`camera_sscma.c`) + top-edge `FP1` SPI strip share `SPI3_HOST` (`MOSI` `GPIO44`, `MISO` `GPIO47`, `SCLK` `GPIO48`, `CAM_CS_N` `GPIO10`, `FP_CS_N` `GPIO12`). *(Default `v6` uses the bare SPI edge strip on shared `SPI3`; substituting an off-the-shelf UART module requires dedicating two non-SPI GPIOs to `UART2`.)*
 - **Native USB-Serial/JTAG console:** `GPIO19/20` handles console & flashing; `GPIO43/44` are reclaimed for `I2S_DOUT` and `SPI3_MOSI`.
-- **Expander (`U15` `PCA9535PW,118` @ `0x20`, `INT# -> GPIO11`):** `P0.5` becomes `DISP_PWR_EN` (`U24 TPS22918`), `P1.3` becomes `TP_INT_N` (`CST9220`), `P1.1` becomes `FP_IRQ_N`.
+- **Expander (`U15` `PCA9535AHF,128` @ `0x20`, `INT# -> GPIO11`):** `P0.5` becomes `DISP_PWR_EN` (`U24 TPS22916BYFPR`), `P1.3` becomes `TP_INT_N` (`CST9220`), `P1.1` becomes `FP_IRQ_N`.
 
 ```c
 // board_charm_v6.h — ESP32-S3-PICO-1-N8R8 (GPIO33-37 reserved for Octal PSRAM)
@@ -74,7 +74,7 @@ Key pin changes vs `v5`:
 #define CHARM_GPIO_I2S_DIN           42
 #define CHARM_GPIO_I2S_DOUT          43
 
-// U15 PCA9535PW (0x20) bit masks
+// U15 PCA9535AHF,128 (0x20) bit masks
 #define CHARM_EXP_LCD_RST_N          (1U << 0)   // P0.0
 #define CHARM_EXP_TP_RST_N           (1U << 1)   // P0.1
 #define CHARM_EXP_CAM_PWR_EN         (1U << 2)   // P0.2
