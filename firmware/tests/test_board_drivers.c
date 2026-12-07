@@ -63,18 +63,19 @@ static esp_err_t fake_i2c_write(void *ctx, uint8_t addr7, const uint8_t *tx, siz
         }
         return ESP_OK;
     }
-    /* Shared 0x5A: mux Ch0 (0x01) routes to U12 DRV2605L; Ch0 OFF (0x00) leaves TP1 CST9220. */
+    /* Disjoint 0x5A on U25: Ch0 (0x01) = DRV2605L, Ch1 (0x02) = CST9220; 0x00 or 0x03 invalid! */
     if (addr7 == CHARM_I2C_ADDR_HAPTIC && tx_len >= 2) {
-        if ((bus->mux_mask & CHARM_I2C_MUX_CH_HAPTIC) != 0u) {
+        if (bus->mux_mask == CHARM_I2C_MUX_CH_HAPTIC) {
             uint8_t reg = tx[0];
             for (size_t i = 1; i < tx_len && (reg + i - 1) < 32; i++) {
                 bus->drv_regs[reg + i - 1] = tx[i];
             }
             return ESP_OK;
         }
-        if (tx[0] == 0xD0u && tx[1] == 0x00u) {
+        if (bus->mux_mask == CHARM_I2C_MUX_CH_TOUCH && tx[0] == 0xD0u && tx[1] == 0x00u) {
             return ESP_OK;
         }
+        return ESP_ERR_INVALID_STATE;
     }
     return ESP_ERR_NOT_FOUND;
 }
@@ -106,16 +107,16 @@ static esp_err_t fake_i2c_write_read(void *ctx, uint8_t addr7,
         return ESP_OK;
     }
     if (addr7 == CHARM_I2C_ADDR_HAPTIC) {
-        /* Behind mux Ch0 -> DRV2605L (1-byte register) */
-        if ((bus->mux_mask & CHARM_I2C_MUX_CH_HAPTIC) != 0u && tx_len == 1) {
+        /* Behind U25 Ch0 (0x01 only) -> DRV2605L (1-byte register) */
+        if (bus->mux_mask == CHARM_I2C_MUX_CH_HAPTIC && tx_len == 1) {
             uint8_t reg = tx[0];
             for (size_t i = 0; i < rx_len && (reg + i) < 32; i++) {
                 rx[i] = bus->drv_regs[reg + i];
             }
             return ESP_OK;
         }
-        /* Direct on I2C0 -> TP1 CST9220 (2-byte 0xD000 read) */
-        if (bus->mux_mask == CHARM_I2C_MUX_CH_NONE && tx_len == 2 && tx[0] == 0xD0u && tx[1] == 0x00u) {
+        /* Behind U25 Ch1 (0x02 only) -> TP1 CST9220 (2-byte 0xD000 read) */
+        if (bus->mux_mask == CHARM_I2C_MUX_CH_TOUCH && tx_len == 2 && tx[0] == 0xD0u && tx[1] == 0x00u) {
             for (size_t i = 0; i < rx_len && i < sizeof(bus->cst_regs); i++) {
                 rx[i] = bus->cst_regs[i];
             }
@@ -191,6 +192,19 @@ static void test_pca9535_boot_and_masks(void)
     assert(rising == CHARM_EXP_FP_IRQ_N);
     assert(falling == 0u);
 
+    /* P1 #4: keep_touch_rst=true must keep DISP_PWR_EN + LCD_RST_N + TP_RST_N together (no ESD back-power). */
+    assert(charm_exp_update_outputs(&exp,
+                                    CHARM_EXP_DISP_PWR_EN | CHARM_EXP_LCD_RST_N | CHARM_EXP_TP_RST_N |
+                                    CHARM_EXP_CAM_PWR_EN | CHARM_EXP_AMP_SD_N,
+                                    0u) == ESP_OK);
+    assert(charm_exp_prepare_sleep(&exp, true) == ESP_OK);
+    uint16_t keep_shadow = charm_exp_get_output_shadow(&exp);
+    assert((keep_shadow & CHARM_EXP_DISP_PWR_EN) != 0u);
+    assert((keep_shadow & CHARM_EXP_LCD_RST_N) != 0u);
+    assert((keep_shadow & CHARM_EXP_TP_RST_N) != 0u);
+    assert((keep_shadow & (CHARM_EXP_CAM_PWR_EN | CHARM_EXP_AMP_SD_N)) == 0u);
+
+    /* keep_touch_rst=false drops DISP_PWR_EN, LCD_RST_N, and TP_RST_N together. */
     assert(charm_exp_prepare_sleep(&exp, false) == ESP_OK);
     assert(charm_exp_get_output_shadow(&exp) == 0x0000u);
     charm_exp_deinit(&exp);
@@ -252,16 +266,29 @@ static void test_i2c0_sensors_and_power(void)
     assert(charm_power_is_low_bat(3390u, 15u));
     assert(charm_power_is_critical_bat(3100u));
 
-    /* BMI270 IMU + U25-isolated DRV2605L haptics + CST9220 touch + ST25DV NFC */
+    /* BMI270 IMU + U25-isolated DRV2605L (Ch0 ERM) + CST9220 (Ch1) + ST25DV NFC */
     assert(charm_imu_init(&ops) == ESP_OK);
     assert(bus.bmi_regs[0x7Du] == 0x0Eu);
+
+    /* Simulate active display session: default U25 mask is Ch1 (CST9220). */
+    charm_i2c0_set_default_mux_mask(CHARM_I2C_MUX_CH_TOUCH);
     assert(charm_haptics_init(&ops, false) == ESP_OK);
-    assert(bus.mux_mask == CHARM_I2C_MUX_CH_NONE);
+    assert(bus.drv_regs[0x1Au] == 0x36u); /* P1 #3: VC1027 ERM feedback (not LRA 0xB6) */
+    assert(bus.drv_regs[0x03u] == 0x01u); /* P1 #3: ERM ROM library 1 (not LRA 0x06) */
+    assert(bus.mux_mask == CHARM_I2C_MUX_CH_TOUCH); /* Restored back to active touch channel */
     assert(charm_haptics_play_effect(&ops, 14u) == ESP_OK);
     assert(bus.drv_regs[0x04u] == 14u && bus.drv_regs[0x0Cu] == 1u);
-    assert(bus.mux_mask == CHARM_I2C_MUX_CH_NONE);
+    assert(bus.mux_mask == CHARM_I2C_MUX_CH_TOUCH);
 
-    /* CST9220 7-byte report for (x=320, y=245) */
+    /* Negative 0x5A collision check: unrouted (0x00) or dual-open (0x03) must fail cleanly. */
+    const uint8_t cst_reg16[2] = {0xD0u, 0x00u};
+    uint8_t dummy_rx[7] = {0};
+    assert(charm_i2c_mux_select(&ops, CHARM_I2C_MUX_CH_NONE) == ESP_OK);
+    assert(ops.write_read(ops.ctx, CHARM_I2C_ADDR_TOUCH, cst_reg16, 2, dummy_rx, 1) == ESP_ERR_INVALID_STATE);
+    assert(charm_i2c_mux_select(&ops, CHARM_I2C_MUX_CH_HAPTIC | CHARM_I2C_MUX_CH_TOUCH) == ESP_OK);
+    assert(ops.write_read(ops.ctx, CHARM_I2C_ADDR_TOUCH, cst_reg16, 2, dummy_rx, 1) == ESP_ERR_INVALID_STATE);
+
+    /* CST9220 7-byte report for (x=320, y=245) selects Ch1 and restores default mask. */
     bus.cst_regs[0] = 0x06u;
     bus.cst_regs[1] = 0x14u;
     bus.cst_regs[2] = 0x0Fu;
@@ -270,6 +297,7 @@ static void test_i2c0_sensors_and_power(void)
     charm_touch_point_t pt;
     assert(charm_touch_read(&ops, &pt) == ESP_OK);
     assert(pt.touched && pt.points == 1u && pt.x == 320u && pt.y == 245u);
+    assert(bus.mux_mask == CHARM_I2C_MUX_CH_TOUCH);
 
     uint8_t uid[8] = {0};
     assert(charm_nfc_read_uid(&ops, uid) == ESP_OK);
@@ -284,10 +312,24 @@ static void test_i2c0_sensors_and_power(void)
     charm_audio_deinit(&audio);
     assert((charm_exp_get_output_shadow(&exp) & CHARM_EXP_AMP_SD_N) == 0u);
 
+    /* P0 #2: BMI270 INT1 must be active-LOW ((val & 0x02) == 0) to match EXT1 ANY_LOW. */
     assert(charm_power_prepare_deep_sleep(&exp, &ops, true, false) == ESP_OK);
     assert(bus.drv_regs[0x01u] == 0x40u); /* DRV2605L standby */
     assert(bus.bmi_regs[0x7Cu] == 0x03u); /* BMI270 low-power sleep */
+    assert((bus.bmi_regs[0x53u] & 0x02u) == 0u); /* Active-LOW polarity */
+    assert((bus.bmi_regs[0x53u] & 0x08u) != 0u); /* Output driver enabled */
     assert(bus.mux_mask == CHARM_I2C_MUX_CH_NONE);
+
+    /* When keep_touch_wake=true, deep sleep preserves Ch1 touch mux and display/touch rails. */
+    assert(charm_exp_update_outputs(&exp,
+                                    CHARM_EXP_DISP_PWR_EN | CHARM_EXP_LCD_RST_N | CHARM_EXP_TP_RST_N,
+                                    0u) == ESP_OK);
+    assert(charm_power_prepare_deep_sleep(&exp, &ops, true, true) == ESP_OK);
+    assert(bus.mux_mask == CHARM_I2C_MUX_CH_TOUCH);
+    assert((charm_exp_get_output_shadow(&exp) &
+            (CHARM_EXP_DISP_PWR_EN | CHARM_EXP_LCD_RST_N | CHARM_EXP_TP_RST_N)) ==
+           (CHARM_EXP_DISP_PWR_EN | CHARM_EXP_LCD_RST_N | CHARM_EXP_TP_RST_N));
+    charm_i2c0_set_default_mux_mask(CHARM_I2C_MUX_CH_NONE);
     charm_exp_deinit(&exp);
 }
 

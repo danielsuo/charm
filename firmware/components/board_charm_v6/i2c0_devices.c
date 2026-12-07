@@ -7,6 +7,8 @@
 
 #include <string.h>
 
+static uint8_t s_default_mux_mask = CHARM_I2C_MUX_CH_NONE;
+
 #if defined(ESP_PLATFORM)
 #include "driver/i2c_master.h"
 #include "esp_log.h"
@@ -53,18 +55,43 @@ static esp_err_t get_or_add_dev(uint8_t addr7, i2c_master_dev_handle_t *out)
     return ESP_ERR_NO_MEM;
 }
 
-static esp_err_t esp_i2c0_write(void *ctx, uint8_t addr7, const uint8_t *tx, size_t tx_len)
+static esp_err_t i2c0_raw_write(void *ctx, uint8_t addr7, const uint8_t *tx, size_t tx_len)
 {
     (void)ctx;
     if (!s_i2c0.initialized || !tx || tx_len == 0) {
         return ESP_ERR_INVALID_STATE;
     }
-    xSemaphoreTake(s_i2c0.lock, portMAX_DELAY);
     i2c_master_dev_handle_t dev = NULL;
     esp_err_t err = get_or_add_dev(addr7, &dev);
     if (err == ESP_OK) {
         err = i2c_master_transmit(dev, tx, tx_len, 100);
     }
+    return err;
+}
+
+static esp_err_t i2c0_raw_write_read(void *ctx, uint8_t addr7,
+                                     const uint8_t *tx, size_t tx_len,
+                                     uint8_t *rx, size_t rx_len)
+{
+    (void)ctx;
+    if (!s_i2c0.initialized || !tx || tx_len == 0 || !rx || rx_len == 0) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    i2c_master_dev_handle_t dev = NULL;
+    esp_err_t err = get_or_add_dev(addr7, &dev);
+    if (err == ESP_OK) {
+        err = i2c_master_transmit_receive(dev, tx, tx_len, rx, rx_len, 100);
+    }
+    return err;
+}
+
+static esp_err_t esp_i2c0_write(void *ctx, uint8_t addr7, const uint8_t *tx, size_t tx_len)
+{
+    if (!s_i2c0.initialized || !tx || tx_len == 0) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    xSemaphoreTake(s_i2c0.lock, portMAX_DELAY);
+    esp_err_t err = i2c0_raw_write(ctx, addr7, tx, tx_len);
     xSemaphoreGive(s_i2c0.lock);
     return err;
 }
@@ -73,19 +100,20 @@ static esp_err_t esp_i2c0_write_read(void *ctx, uint8_t addr7,
                                      const uint8_t *tx, size_t tx_len,
                                      uint8_t *rx, size_t rx_len)
 {
-    (void)ctx;
     if (!s_i2c0.initialized || !tx || tx_len == 0 || !rx || rx_len == 0) {
         return ESP_ERR_INVALID_STATE;
     }
     xSemaphoreTake(s_i2c0.lock, portMAX_DELAY);
-    i2c_master_dev_handle_t dev = NULL;
-    esp_err_t err = get_or_add_dev(addr7, &dev);
-    if (err == ESP_OK) {
-        err = i2c_master_transmit_receive(dev, tx, tx_len, rx, rx_len, 100);
-    }
+    esp_err_t err = i2c0_raw_write_read(ctx, addr7, tx, tx_len, rx, rx_len);
     xSemaphoreGive(s_i2c0.lock);
     return err;
 }
+
+static const charm_i2c_ops_t s_i2c0_raw_ops = {
+    .write = i2c0_raw_write,
+    .write_read = i2c0_raw_write_read,
+    .ctx = NULL,
+};
 
 i2c_master_bus_handle_t board_charm_i2c0_bus_handle(void)
 {
@@ -127,6 +155,7 @@ esp_err_t charm_i2c0_bus_init(void)
 
 void charm_i2c0_bus_deinit(void)
 {
+    s_default_mux_mask = CHARM_I2C_MUX_CH_NONE;
 #if defined(ESP_PLATFORM)
     if (!s_i2c0.initialized) {
         return;
@@ -176,6 +205,93 @@ esp_err_t charm_i2c_mux_select(const charm_i2c_ops_t *i2c, uint8_t ch_mask)
     return i2c->write(i2c->ctx, CHARM_I2C_ADDR_MUX, &ch_mask, 1);
 }
 
+void charm_i2c0_set_default_mux_mask(uint8_t ch_mask)
+{
+#if defined(ESP_PLATFORM)
+    if (s_i2c0.initialized && s_i2c0.lock) {
+        xSemaphoreTake(s_i2c0.lock, portMAX_DELAY);
+        s_default_mux_mask = ch_mask;
+        xSemaphoreGive(s_i2c0.lock);
+        return;
+    }
+#endif
+    s_default_mux_mask = ch_mask;
+}
+
+uint8_t charm_i2c0_get_default_mux_mask(void)
+{
+    return s_default_mux_mask;
+}
+
+typedef esp_err_t (*mux_i2c_op_fn)(const charm_i2c_ops_t *i2c, void *arg);
+
+static esp_err_t run_mux_bracketed(const charm_i2c_ops_t *i2c, uint8_t ch_mask,
+                                   mux_i2c_op_fn fn, void *arg)
+{
+    if (!i2c || !i2c->write || !fn) {
+        return ESP_ERR_INVALID_ARG;
+    }
+#if defined(ESP_PLATFORM)
+    if (i2c->write == esp_i2c0_write) {
+        if (!s_i2c0.initialized || !s_i2c0.lock) {
+            return ESP_ERR_INVALID_STATE;
+        }
+        xSemaphoreTake(s_i2c0.lock, portMAX_DELAY);
+        esp_err_t err = i2c0_raw_write(NULL, CHARM_I2C_ADDR_MUX, &ch_mask, 1);
+        if (err == ESP_OK) {
+            err = fn(&s_i2c0_raw_ops, arg);
+            esp_err_t restore_err = ESP_OK;
+            if (s_default_mux_mask != ch_mask) {
+                restore_err = i2c0_raw_write(NULL, CHARM_I2C_ADDR_MUX, &s_default_mux_mask, 1);
+            }
+            if (err == ESP_OK) {
+                err = restore_err;
+            }
+        }
+        xSemaphoreGive(s_i2c0.lock);
+        return err;
+    }
+#endif
+    esp_err_t err = charm_i2c_mux_select(i2c, ch_mask);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = fn(i2c, arg);
+    esp_err_t close_err = (s_default_mux_mask != ch_mask)
+                              ? charm_i2c_mux_select(i2c, s_default_mux_mask)
+                              : ESP_OK;
+    return (err != ESP_OK) ? err : close_err;
+}
+
+esp_err_t charm_i2c0_run_with_mux(uint8_t ch_mask, charm_i2c0_mux_cb_t cb, void *ctx)
+{
+    if (!cb) {
+        return ESP_ERR_INVALID_ARG;
+    }
+#if defined(ESP_PLATFORM)
+    if (!s_i2c0.initialized || !s_i2c0.lock) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    xSemaphoreTake(s_i2c0.lock, portMAX_DELAY);
+    esp_err_t err = i2c0_raw_write(NULL, CHARM_I2C_ADDR_MUX, &ch_mask, 1);
+    if (err == ESP_OK) {
+        err = cb(ctx);
+        esp_err_t restore_err = ESP_OK;
+        if (s_default_mux_mask != ch_mask) {
+            restore_err = i2c0_raw_write(NULL, CHARM_I2C_ADDR_MUX, &s_default_mux_mask, 1);
+        }
+        if (err == ESP_OK) {
+            err = restore_err;
+        }
+    }
+    xSemaphoreGive(s_i2c0.lock);
+    return err;
+#else
+    (void)ch_mask;
+    return cb(ctx);
+#endif
+}
+
 static bool probe_addr(const charm_i2c_ops_t *i2c, uint8_t addr7, uint8_t reg, uint8_t *out_val)
 {
     uint8_t dummy = 0;
@@ -186,14 +302,8 @@ static bool probe_addr(const charm_i2c_ops_t *i2c, uint8_t addr7, uint8_t reg, u
     return err == ESP_OK;
 }
 
-esp_err_t charm_i2c0_scan(const charm_i2c_ops_t *i2c, charm_i2c0_inventory_t *out_inv)
+static esp_err_t i2c0_scan_unlocked(const charm_i2c_ops_t *i2c, charm_i2c0_inventory_t *out_inv)
 {
-    if (!i2c || !i2c->write_read || !out_inv) {
-        return ESP_ERR_INVALID_ARG;
-    }
-    memset(out_inv, 0, sizeof(*out_inv));
-
-    /* Isolate mux channels before probing 0x5A so CST9220 and DRV2605L never collide. */
     if (i2c->write) {
         out_inv->tca9548 = (charm_i2c_mux_select(i2c, CHARM_I2C_MUX_CH_NONE) == ESP_OK);
     }
@@ -205,20 +315,43 @@ esp_err_t charm_i2c0_scan(const charm_i2c_ops_t *i2c, charm_i2c0_inventory_t *ou
     out_inv->bmi270 = probe_addr(i2c, CHARM_I2C_ADDR_BMI270, CHARM_BMI270_CHIP_ID_REG, &chip_id) &&
                       (chip_id == CHARM_BMI270_CHIP_ID_VAL);
 
-    const uint8_t cst_reg16[2] = {0xD0u, 0x00u};
-    uint8_t cst_rx[7] = {0};
-    out_inv->cst9220 = (i2c->write_read(i2c->ctx, CHARM_I2C_ADDR_TOUCH, cst_reg16, 2, cst_rx, 1) == ESP_OK);
-
     const uint8_t reg16[2] = {0x00u, 0x00u};
     uint8_t rx = 0;
     out_inv->st25dv_user = (i2c->write_read(i2c->ctx, CHARM_I2C_ADDR_ST25DV_USER, reg16, 2, &rx, 1) == ESP_OK);
     out_inv->st25dv_sys = (i2c->write_read(i2c->ctx, CHARM_I2C_ADDR_ST25DV_SYS, reg16, 2, &rx, 1) == ESP_OK);
 
-    if (out_inv->tca9548 && charm_i2c_mux_select(i2c, CHARM_I2C_MUX_CH_HAPTIC) == ESP_OK) {
-        out_inv->drv2605 = probe_addr(i2c, CHARM_I2C_ADDR_DRV2605L, 0x00u, NULL);
-        (void)charm_i2c_mux_select(i2c, CHARM_I2C_MUX_CH_NONE);
+    if (out_inv->tca9548) {
+        if (charm_i2c_mux_select(i2c, CHARM_I2C_MUX_CH_TOUCH) == ESP_OK) {
+            const uint8_t cst_reg16[2] = {0xD0u, 0x00u};
+            uint8_t cst_rx[7] = {0};
+            out_inv->cst9220 = (i2c->write_read(i2c->ctx, CHARM_I2C_ADDR_TOUCH, cst_reg16, 2, cst_rx, 1) == ESP_OK);
+        }
+        if (charm_i2c_mux_select(i2c, CHARM_I2C_MUX_CH_HAPTIC) == ESP_OK) {
+            out_inv->drv2605 = probe_addr(i2c, CHARM_I2C_ADDR_DRV2605L, 0x00u, NULL);
+        }
+        (void)charm_i2c_mux_select(i2c, s_default_mux_mask);
     }
     return ESP_OK;
+}
+
+esp_err_t charm_i2c0_scan(const charm_i2c_ops_t *i2c, charm_i2c0_inventory_t *out_inv)
+{
+    if (!i2c || !i2c->write_read || !out_inv) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    memset(out_inv, 0, sizeof(*out_inv));
+#if defined(ESP_PLATFORM)
+    if (i2c->write == esp_i2c0_write) {
+        if (!s_i2c0.initialized || !s_i2c0.lock) {
+            return ESP_ERR_INVALID_STATE;
+        }
+        xSemaphoreTake(s_i2c0.lock, portMAX_DELAY);
+        esp_err_t err = i2c0_scan_unlocked(&s_i2c0_raw_ops, out_inv);
+        xSemaphoreGive(s_i2c0.lock);
+        return err;
+    }
+#endif
+    return i2c0_scan_unlocked(i2c, out_inv);
 }
 
 /* --- U7 MAX17048G+T10 (0x36) --- */
@@ -353,10 +486,10 @@ esp_err_t charm_imu_sleep(const charm_i2c_ops_t *i2c, bool enable_wake_irq)
         }
         return err;
     }
-    /* Low-power accel only (0x04) + any-motion wake interrupt on INT1 */
+    /* Low-power accel only (0x04) + any-motion wake interrupt on INT1 (push-pull active-LOW) */
     esp_err_t err = write_reg8(i2c, CHARM_I2C_ADDR_BMI270, BMI270_REG_ACC_CONF, 0x16u);
     if (err == ESP_OK) {
-        err = write_reg8(i2c, CHARM_I2C_ADDR_BMI270, BMI270_REG_INT1_IO_CTRL, 0x0Au);
+        err = write_reg8(i2c, CHARM_I2C_ADDR_BMI270, BMI270_REG_INT1_IO_CTRL, 0x08u);
     }
     if (err == ESP_OK) {
         err = write_reg8(i2c, CHARM_I2C_ADDR_BMI270, BMI270_REG_INT_MAP_FEAT, 0x40u);
@@ -378,24 +511,38 @@ esp_err_t charm_imu_sleep(const charm_i2c_ops_t *i2c, bool enable_wake_irq)
 #define DRV2605_REG_GO       0x0Cu
 #define DRV2605_REG_FEEDBACK 0x1Au
 
-esp_err_t charm_haptics_init(const charm_i2c_ops_t *i2c, bool lra_mode)
+static esp_err_t haptics_init_op(const charm_i2c_ops_t *i2c, void *arg)
 {
-    if (!i2c || !i2c->write) {
-        return ESP_ERR_INVALID_ARG;
-    }
-    esp_err_t err = charm_i2c_mux_select(i2c, CHARM_I2C_MUX_CH_HAPTIC);
-    if (err != ESP_OK) {
-        return err;
-    }
-    err = write_reg8(i2c, CHARM_I2C_ADDR_DRV2605L, DRV2605_REG_MODE, 0x00u);
+    bool lra_mode = *(const bool *)arg;
+    esp_err_t err = write_reg8(i2c, CHARM_I2C_ADDR_DRV2605L, DRV2605_REG_MODE, 0x00u);
     if (err == ESP_OK) {
         err = write_reg8(i2c, CHARM_I2C_ADDR_DRV2605L, DRV2605_REG_FEEDBACK, lra_mode ? 0xB6u : 0x36u);
     }
     if (err == ESP_OK) {
         err = write_reg8(i2c, CHARM_I2C_ADDR_DRV2605L, DRV2605_REG_LIB, lra_mode ? 0x06u : 0x01u);
     }
-    esp_err_t close_err = charm_i2c_mux_select(i2c, CHARM_I2C_MUX_CH_NONE);
-    return (err != ESP_OK) ? err : close_err;
+    return err;
+}
+
+esp_err_t charm_haptics_init(const charm_i2c_ops_t *i2c, bool lra_mode)
+{
+    if (!i2c || !i2c->write) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    return run_mux_bracketed(i2c, CHARM_I2C_MUX_CH_HAPTIC, haptics_init_op, &lra_mode);
+}
+
+static esp_err_t haptics_play_op(const charm_i2c_ops_t *i2c, void *arg)
+{
+    uint8_t waveform_id = *(const uint8_t *)arg;
+    esp_err_t err = write_reg8(i2c, CHARM_I2C_ADDR_DRV2605L, DRV2605_REG_WAVESEQ1, waveform_id);
+    if (err == ESP_OK) {
+        err = write_reg8(i2c, CHARM_I2C_ADDR_DRV2605L, DRV2605_REG_WAVESEQ2, 0x00u);
+    }
+    if (err == ESP_OK) {
+        err = write_reg8(i2c, CHARM_I2C_ADDR_DRV2605L, DRV2605_REG_GO, 0x01u);
+    }
+    return err;
 }
 
 esp_err_t charm_haptics_play_effect(const charm_i2c_ops_t *i2c, uint8_t waveform_id)
@@ -403,19 +550,13 @@ esp_err_t charm_haptics_play_effect(const charm_i2c_ops_t *i2c, uint8_t waveform
     if (!i2c || !i2c->write) {
         return ESP_ERR_INVALID_ARG;
     }
-    esp_err_t err = charm_i2c_mux_select(i2c, CHARM_I2C_MUX_CH_HAPTIC);
-    if (err != ESP_OK) {
-        return err;
-    }
-    err = write_reg8(i2c, CHARM_I2C_ADDR_DRV2605L, DRV2605_REG_WAVESEQ1, waveform_id);
-    if (err == ESP_OK) {
-        err = write_reg8(i2c, CHARM_I2C_ADDR_DRV2605L, DRV2605_REG_WAVESEQ2, 0x00u);
-    }
-    if (err == ESP_OK) {
-        err = write_reg8(i2c, CHARM_I2C_ADDR_DRV2605L, DRV2605_REG_GO, 0x01u);
-    }
-    esp_err_t close_err = charm_i2c_mux_select(i2c, CHARM_I2C_MUX_CH_NONE);
-    return (err != ESP_OK) ? err : close_err;
+    return run_mux_bracketed(i2c, CHARM_I2C_MUX_CH_HAPTIC, haptics_play_op, &waveform_id);
+}
+
+static esp_err_t haptics_standby_op(const charm_i2c_ops_t *i2c, void *arg)
+{
+    (void)arg;
+    return write_reg8(i2c, CHARM_I2C_ADDR_DRV2605L, DRV2605_REG_MODE, 0x40u);
 }
 
 esp_err_t charm_haptics_standby(const charm_i2c_ops_t *i2c)
@@ -423,22 +564,13 @@ esp_err_t charm_haptics_standby(const charm_i2c_ops_t *i2c)
     if (!i2c || !i2c->write) {
         return ESP_ERR_INVALID_ARG;
     }
-    esp_err_t err = charm_i2c_mux_select(i2c, CHARM_I2C_MUX_CH_HAPTIC);
-    if (err != ESP_OK) {
-        return err;
-    }
-    err = write_reg8(i2c, CHARM_I2C_ADDR_DRV2605L, DRV2605_REG_MODE, 0x40u);
-    esp_err_t close_err = charm_i2c_mux_select(i2c, CHARM_I2C_MUX_CH_NONE);
-    return (err != ESP_OK) ? err : close_err;
+    return run_mux_bracketed(i2c, CHARM_I2C_MUX_CH_HAPTIC, haptics_standby_op, NULL);
 }
 
-/* --- TP1 CST9220 (0x5A direct on I2C0) --- */
-esp_err_t charm_touch_read(const charm_i2c_ops_t *i2c, charm_touch_point_t *out)
+/* --- TP1 CST9220 (0x5A behind U25 TCA9548APWR Ch1) --- */
+static esp_err_t touch_read_op(const charm_i2c_ops_t *i2c, void *arg)
 {
-    if (!i2c || !i2c->write_read || !out) {
-        return ESP_ERR_INVALID_ARG;
-    }
-    memset(out, 0, sizeof(*out));
+    charm_touch_point_t *out = (charm_touch_point_t *)arg;
     const uint8_t reg16[2] = {0xD0u, 0x00u};
     uint8_t buf[7] = {0};
     esp_err_t err = i2c->write_read(i2c->ctx, CHARM_I2C_ADDR_TOUCH, reg16, 2, buf, sizeof(buf));
@@ -461,6 +593,15 @@ esp_err_t charm_touch_read(const charm_i2c_ops_t *i2c, charm_touch_point_t *out)
     out->x = (uint16_t)(((uint16_t)buf[1] << 4) | ((buf[3] >> 4) & 0x0Fu));
     out->y = (uint16_t)(((uint16_t)buf[2] << 4) | (buf[3] & 0x0Fu));
     return ESP_OK;
+}
+
+esp_err_t charm_touch_read(const charm_i2c_ops_t *i2c, charm_touch_point_t *out)
+{
+    if (!i2c || !i2c->write || !i2c->write_read || !out) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    memset(out, 0, sizeof(*out));
+    return run_mux_bracketed(i2c, CHARM_I2C_MUX_CH_TOUCH, touch_read_op, out);
 }
 
 /* --- U17 ST25DV04K (0x57 sys UID @ 0x0018..0x001F) --- */

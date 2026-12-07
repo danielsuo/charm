@@ -38,7 +38,7 @@ firmware/
     │   ├── board_charm_v6.c        # Pin init, SPI3_HOST init, I2C0 init, U15 shadow reg
     │   ├── expander_pca9535.c      # Atomic bitmask R/W + EXP_INT_N (GPIO11) demux
     │   ├── spi3_bus.c              # Recursive mutex arbitrating HX6538 CAM1 (GPIO10) & FP1 (GPIO12)
-    │   ├── i2c0_devices.c          # MAX17048, BMI270, ST25DV04KC, U25 TCA9548A -> DRV2605L (0x5A)
+    │   ├── i2c0_devices.c          # MAX17048, BMI270, ST25DV04KC, U25 TCA9548A (Ch0 DRV2605L / Ch1 CST9220 @ 0x5A)
     │   ├── storage_emmc.c          # 1-bit SDMMC_HOST_SLOT_1 mount at /sdcard for 32 GB KLMBG2JETD-B041
     │   └── power_policy.c          # Rail gating, VBUS/fuel gauge, deep sleep EXT1 wakeup
     ├── charm_display/              # CO5300 QSPI (SPI2_HOST) + CST9220/9217 + muse_lcd_bands_register
@@ -126,8 +126,8 @@ firmware/
 - **`SDMMC_HOST_SLOT_1` (`1-bit`, `GPIO21/38/39`):** Dedicated to `U_EMMC` (`KLMBG2JETD-B041`, `32 GB`, `40 MHz`) mounted at `/sdcard` for offline voice/photo spooling (`charm_sdcard_queue.c`).
 
 ### 3.2 `I2C0` (`400 kHz`, `GPIO14/15`), `U25 TCA9548APWR` Mux & `U15` Interrupt Demux
-- Direct `I2C0` hosts `TP1` (`CST9220` `0x5A`), `U6` (`MAX17048G` `0x36`), `U10` (`BMI270` `0x68`), `U11` (`ST25DV04KC` `0x53/0x57`), `U15` (`PCA9535AHF,128` `0x20`), and `U25` (`TCA9548APWR` `0x70`).
-- **Address `0x5A` isolation:** `U12` (`DRV2605LDGST` ERM haptic driver, `0x5A`) sits behind `U25` channel 0 (`SD0`/`SC0`). All `U12` reads/writes bracket `mux_select(0x01)` -> `DRV2605L` -> `mux_select(0x00)` under the shared `I2C0` mutex so `TP1` (`0x5A`) never collides with `U12`.
+- Direct `I2C0` hosts `U6` (`MAX17048G` `0x36`), `U10` (`BMI270` `0x68`), `U11` (`ST25DV04KC` `0x53/0x57`), `U15` (`PCA9535AHF,128` `0x20`), and `U25` (`TCA9548APWR` `0x70`).
+- **Address `0x5A` disjoint-channel isolation & serialization:** `U12` (`DRV2605LDGST` ERM haptic driver, `0x5A`) sits behind `U25` channel 0 (`SD0`/`SC0`, `0x01`), and `TP1` (`CST9220`, `0x5A`) sits behind `U25` channel 1 (`SD1`/`SC1`, `0x02`). Because `TCA9548APWR` is a bidirectional pass-FET bus switch, only one channel is ever closed at a time: `charm_i2c0_run_with_mux()` holds `s_i2c0.lock` across `{mux_select(ch) -> device ops -> mux_select(default_mask)}`, and `charm_display.c` wraps `s_tp->read_data` through `charm_i2c0_run_with_mux(CHARM_I2C_MUX_CH_TOUCH, ...)` so LVGL touch polling and haptic bursts never race or collide.
 - **`U15` (`PCA9535AHF,128`, true Hi-Z POR)** aggregates `CHG_STAT_N`, `FP_IRQ_N`, `TP_INT_N`, `SW3_LOCK_N`, `SW3_MICOFF_N`, and `MODEM_RI_N` onto `GPIO11` (`EXP_INT_N`).
 
 ## 4. Power, Radio (`EG800Q-NA`), Fingerprint (`FP1`) & Privacy State Machines
@@ -135,7 +135,7 @@ firmware/
 - **Cellular Radio Hysteresis (`charm_cellular` + `charm_radio_policy.c`):** `U8` (`TPS63020` `3.8 V`) + `U13` (`TPS22965` `4 A`) + `U3` (`EG800Q-NA` Cat-1 bis) stay **hard-OFF (`U15 P0.4 = 0`) while Wi-Fi is associated**. After `120 s` offline, assert `MODEM_EN = 1`, pulse `GPIO46` (`PWRKEY` `600 ms`), poll `MODEM_STATUS` (`P1.7`), and attach `esp_modem` PPPoS (`115200 -> 921600 bps`, 4-wire RTS/CTS). After `300 s` stable Wi-Fi, drain `/sdcard` spool, send `AT+QPOWD` (`SIM7080G` fallback uses `AT+CPOWD=1`), and drop `MODEM_EN = 0`.
 - **Fingerprint (`charm_fingerprint`):** Top-edge bare SPI strip on `SPI3_HOST` (`GPIO12`), power-gated via `U15 P0.7 FP_PWR_EN` (`Q5`/`Q6`, `>= 2.0 s` off-to-on cooldown guard) with `FP_IRQ_N` on `P1.1`; drives `charm_auth` unified unlock alongside `muse_passcode_core.c` 4-digit touch PIN fallback.
 - **Privacy (`SW3` + `charm_privacy_lock.c`):** `MIC-OFF` (`P1.5 = 0`) and `LOCK` (`P1.4 = 0`) hardware-cut `MK1` via `Q1`; `LOCK` also locks UI/buttons via `muse_passcode_core.c`.
-- **Deep Sleep (`power_policy.c`):** Active `ext1` wake pins `GPIO1` (`SW1`), `GPIO2` (`SW2`), `GPIO3` (`SW4`), `GPIO11` (`EXP_INT_N`), `GPIO13` (`BMI270` `IMU_INT1`). Pre-sleep drops `DISP_PWR_EN`, `LCD_RST_N`, `TP_RST_N`, `AMP_SD_N`, `CAM_PWR_EN`, `FP_PWR_EN`, and places `BMI270` / `DRV2605L` into standby.
+- **Deep Sleep (`power_policy.c`):** Active `ext1` wake pins `GPIO1` (`SW1`), `GPIO2` (`SW2`), `GPIO3` (`SW4`), `GPIO11` (`EXP_INT_N`), `GPIO13` (`BMI270` `INT1` active-LOW `0x08u` matching `ESP_EXT1_WAKEUP_ANY_LOW`). When `keep_touch_wake=true`, `DISP_PWR_EN`, `LCD_RST_N` (`CO5300` in `SLPIN`), and `TP_RST_N` stay preserved; when `false`, all display/touch rails (`DISP_PWR_EN`, `LCD_RST_N`, `TP_RST_N`) drop together alongside `AMP_SD_N`, `CAM_PWR_EN`, `FP_PWR_EN`, and `BMI270`/`DRV2605L` standby.
 
 ## 5. Host & CI Verification
 

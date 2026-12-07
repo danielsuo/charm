@@ -86,7 +86,7 @@ esp_err_t board_charm_init(void)
     if (charm_imu_init(&s_board.i2c0_ops) != ESP_OK) {
         ESP_LOGW(TAG, "BMI270 not detected on I2C0 (0x68)");
     }
-    if (charm_haptics_init(&s_board.i2c0_ops, true) != ESP_OK) {
+    if (charm_haptics_init(&s_board.i2c0_ops, false) != ESP_OK) {
         ESP_LOGW(TAG, "DRV2605L not detected behind U25 TCA9548APWR Ch0");
     }
     if (charm_audio_init(&s_board.audio, &s_board.exp, CHARM_AUDIO_SAMPLE_RATE_HZ) != ESP_OK) {

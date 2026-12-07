@@ -61,7 +61,7 @@ Unlike `v5`'s portrait upper-PCB / lower-battery split (`53 × 98 mm`), Option B
   - `J1` bottom-center USB-C cutout (`9.0 × 7.0 mm` `MC-109-C16-EP16`, `3.16 mm`): `63.0 mm²`
   - `J4` OLED FPC (`24P 0.5 mm`, `15.0 × 4.0 × 2.00 mm`): `60.0 mm²`
   - `J6` CAM FPC (`22P 0.5 mm`, `14.0 × 4.0 × 2.00 mm`): `56.0 mm²`
-  - `U25` (`TCA9548APWR` `TSSOP-24`, `7.8 × 6.4 × 1.20 mm` — isolates `U12` `0x5A` from `TP1`): `49.9 mm²`
+  - `U25` (`TCA9548APWR` `TSSOP-24`, `7.8 × 6.4 × 1.20 mm` — isolates `U12` `0x5A` on `Ch0` & `TP1` `0x5A` on `Ch1`): `49.9 mm²`
   - `CBULK` (`5 × TAJB107K006RNJ`, `3.5 × 2.8 × 2.10 mm`): `49.0 mm²`
   - `SW1`, `SW2`, `SW4` (`3 × K2-1107ST-A4DW-06` PCB pad `4.0 × 3.0 mm` each, `1.40 mm` H): `36.0 mm²`
   - `SW3` (`K3-1311S-F1`, `9.7 × 2.7 × 1.40 mm`): `26.2 mm²`
@@ -133,7 +133,7 @@ Unlike `v5`'s portrait upper-PCB / lower-battery split (`53 × 98 mm`), Option B
 - **Audio (`MK1`, `U9`, `SPK1`, `Q1`):** `ICS-43434` (`C5656610`, `5,812` stock, `3.5×2.65×0.98 mm` I2S mic) hardware-cut by rear `Q1` (`AO3401A`) via `SW3` `LIVE` pole; `MAX98357AETE+T` (`C910544`, `31,730` stock, `3×3×0.8 mm`) driving **`SPK1` `Dragonstate HDK-150806ZA-1P` (`C19725765`, `46` stock, `15.0 × 8.0 × 2.5/2.9 mm`, `6 Ω`, `0.7 W`, `IP67` spring-contact)** in its PCB cutout (`Same Sky CMS-150803-088S-X8` `C20181964` drop-in `8 Ω` alt).
 - **Sensors, Haptics (`I2C0` Collision-Free via `U25`) & NFC (`U10`, `U11`, `U12`, `U25`, `M1`):**
   - `U10`: **Bosch `BMI270`** (`C2836813`, `23,205` stock, `2.5 × 3.0 × 0.80 mm`, `I2C0` `0x68`, `INT1 -> GPIO13` WoM, natively supported by `muse-gadget-sdk` `espressif/bmi270_sensor`).
-  - **`U25` + `U12` + `M1` (Resolves `0x5A` `CST9220` vs `DRV2605L` collision):** Both `TP1` (`CST9220`) and `U12` (`DRV2605LDGST` `C425927`) use fixed 7-bit address **`0x5A`**. **`U25` (`TCA9548APWR`, `C130026`, `14,124` stock, `I2C0` `0x70`, rear-mounted)** sits on `I2C0` and isolates `U12` onto Channel 0 (`SD0/SC0`, all channels disabled at POR), leaving `TP1` directly on `I2C0` with zero touch latency and zero extra ESP32-S3 GPIOs. `U12` drives `M1` (`VC1027`, `Ø 10.0 × 2.7 mm` ERM in PCB cutout).
+  - **`U25` + `U12` + `M1` (Disjoint-channel isolation for `0x5A` `CST9220` vs `DRV2605L`):** Both `TP1` (`CST9220`) and `U12` (`DRV2605LDGST` `C425927`) use fixed 7-bit address **`0x5A`**. Because **`U25` (`TCA9548APWR`, `C130026`, `14,124` stock, `I2C0` `0x70`, rear-mounted)** is a bidirectional pass-FET bus switch (not an address translator), `U12` sits on **Channel 0 (`SD0/SC0`, `0x01`)** and `TP1` sits on **Channel 1 (`SD1/SC1`, `0x02`)** (both channels disabled at POR, each downstream channel pulled up with `4.7 kΩ` to `VCC3V3`). Firmware activates only one channel at a time under the shared `I2C0` bus mutex (`s_i2c0.lock`), preventing simultaneous `0x5A` ACK collision with zero extra ESP32-S3 GPIOs. `U12` drives `M1` (`VC1027`, `Ø 10.0 × 2.7 mm` ERM in PCB cutout).
   - `U11`: **`ST25DV04KC-JF6L3`** (`C5267457`, `3,641` stock, `WLCSP-10 1.5 × 1.6 × 0.55 mm`, `I2C0` `0x53/0x57`) + `~20 × 32 mm` rear perimeter coil over the Bottom-Left `BT1` zone backed by a `0.15 mm` MnZn ferrite absorber sheet (`>= 15 mm` clear of `ANT1`).
 - **Edge Switches (`SW1–SW4`, rear-mounted at perimeter edges):** `K2-1107ST-A4DW-06` (`C118141`) for `TALK` (`GPIO1`), `SNAP` (`GPIO2`), `POWER` (`GPIO3` strapping PU), and `SW3` `K3-1311S-F1` (`C2911497`, `1.40 mm` H) 3-pos privacy slider (`LOCK` / `LIVE` -> `Q1` gate / `MIC-OFF`).
 
@@ -169,7 +169,7 @@ Unlike `v5`'s portrait upper-PCB / lower-battery split (`53 × 98 mm`), Option B
 | `GPIO11` | `EXP_INT_N` | `U15` `PCA9535AHF` `INT#` | In | **RTC wake**, `10 kΩ` PU |
 | `GPIO12` | `FP_CS_N` | `J7` `FP1` SPI CS (`SPI3`) | Out | `10 kΩ` PU *(or `UART2 TX` w/ `R502-A` alt)* |
 | `GPIO13` | `IMU_INT1` | `U10` `BMI270` `INT1` | In | **RTC wake** (WoM) |
-| `GPIO14` | `I2C_SCL` | Shared `I2C0` (`400 kHz`) | Out | `4.7 kΩ` PU (`TP1 0x5A`, `U6 0x36`, `U10 0x68`, `U11 0x53/57`, `U15 0x20`, `U25 0x70 -> U12 0x5A`) |
+| `GPIO14` | `I2C_SCL` | Shared `I2C0` (`400 kHz`) | Out | `4.7 kΩ` PU (`U6 0x36`, `U10 0x68`, `U11 0x53/57`, `U15 0x20`, `U25 0x70` -> `Ch0 U12 0x5A`, `Ch1 TP1 0x5A` w/ `4.7 kΩ` PU/ch) |
 | `GPIO15` | `I2C_SDA` | Shared `I2C0` (`400 kHz`) | I/O | `4.7 kΩ` PU |
 | `GPIO16` | `MODEM_TX` | `UART1` TX -> `U17` -> `U3` | Out | `3.3 V` side |
 | `GPIO17` | `MODEM_RX` | `UART1` RX <- `U17` <- `U3` | In | `3.3 V` side |

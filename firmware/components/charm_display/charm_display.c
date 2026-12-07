@@ -19,6 +19,7 @@
 #include "freertos/task.h"
 
 #include "boards/muse_lcd_bands.h"
+#include "i2c0_devices.h"
 #include "muse_board.h"
 #include "muse_lvgl_hold.h"
 
@@ -27,6 +28,47 @@ static const char *TAG = "charm.display";
 static esp_lcd_panel_io_handle_t s_io = NULL;
 static esp_lcd_panel_handle_t s_panel = NULL;
 static esp_lcd_touch_handle_t s_tp = NULL;
+static esp_err_t (*s_orig_tp_read_data)(esp_lcd_touch_handle_t tp) = NULL;
+
+typedef struct {
+    esp_lcd_panel_io_handle_t tp_io;
+    const esp_lcd_touch_config_t *tp_cfg;
+    esp_lcd_touch_handle_t *out_tp;
+} touch_init_ctx_t;
+
+static esp_err_t touch_init_cb(void *ctx)
+{
+    touch_init_ctx_t *args = (touch_init_ctx_t *)ctx;
+    return esp_lcd_touch_new_i2c_cst9220(args->tp_io, args->tp_cfg, args->out_tp);
+}
+
+static esp_err_t touch_read_data_cb(void *ctx)
+{
+    return s_orig_tp_read_data((esp_lcd_touch_handle_t)ctx);
+}
+
+static esp_err_t charm_touch_read_data_guarded(esp_lcd_touch_handle_t tp)
+{
+    if (!s_orig_tp_read_data) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    return charm_i2c0_run_with_mux(CHARM_I2C_MUX_CH_TOUCH, touch_read_data_cb, tp);
+}
+
+static esp_err_t touch_sleep_cb(void *ctx)
+{
+    esp_lcd_touch_handle_t tp = (esp_lcd_touch_handle_t)ctx;
+    if (!tp || !tp->io) {
+        return ESP_OK;
+    }
+    return esp_lcd_panel_io_tx_param(tp->io, 0xD1, (uint8_t[]){0x05}, 1);
+}
+
+static esp_err_t touch_noop_cb(void *ctx)
+{
+    (void)ctx;
+    return ESP_OK;
+}
 
 static const co5300_lcd_init_cmd_t s_co5300_init[] = {
     {0x11, NULL, 0, 120},
@@ -221,14 +263,29 @@ lv_display_t *charm_display_start(lv_indev_t **touch_out)
         esp_lcd_panel_io_i2c_config_t tp_io_cfg = ESP_LCD_TOUCH_IO_I2C_CST9220_CONFIG();
         tp_io_cfg.scl_speed_hz = CHARM_I2C_FREQ_HZ;
         tp_io_cfg.transaction_timeout_ms = 100;
-        if (esp_lcd_new_panel_io_i2c(i2c_bus, &tp_io_cfg, &tp_io) == ESP_OK &&
-            esp_lcd_touch_new_i2c_cst9220(tp_io, &tp_cfg, &s_tp) == ESP_OK) {
-            const esp_lv_adapter_touch_config_t lv_tp_cfg = ESP_LV_ADAPTER_TOUCH_DEFAULT_CONFIG(disp, s_tp);
-            if (touch_out) {
-                *touch_out = esp_lv_adapter_register_touch(&lv_tp_cfg);
+        touch_init_ctx_t init_ctx = {
+            .tp_io = NULL,
+            .tp_cfg = &tp_cfg,
+            .out_tp = &s_tp,
+        };
+        if (esp_lcd_new_panel_io_i2c(i2c_bus, &tp_io_cfg, &tp_io) == ESP_OK) {
+            init_ctx.tp_io = tp_io;
+            charm_i2c0_set_default_mux_mask(CHARM_I2C_MUX_CH_TOUCH);
+            if (charm_i2c0_run_with_mux(CHARM_I2C_MUX_CH_TOUCH, touch_init_cb, &init_ctx) == ESP_OK && s_tp) {
+                if (s_tp->read_data) {
+                    s_orig_tp_read_data = s_tp->read_data;
+                    s_tp->read_data = charm_touch_read_data_guarded;
+                }
+                const esp_lv_adapter_touch_config_t lv_tp_cfg = ESP_LV_ADAPTER_TOUCH_DEFAULT_CONFIG(disp, s_tp);
+                if (touch_out) {
+                    *touch_out = esp_lv_adapter_register_touch(&lv_tp_cfg);
+                }
+            } else {
+                charm_i2c0_set_default_mux_mask(CHARM_I2C_MUX_CH_NONE);
+                ESP_LOGW(TAG, "CST9220 touch unavailable; continuing display-only");
             }
         } else {
-            ESP_LOGW(TAG, "CST9220 touch unavailable; continuing display-only");
+            ESP_LOGW(TAG, "CST9220 panel IO unavailable; continuing display-only");
         }
     }
 
@@ -280,7 +337,7 @@ void charm_display_pause(bool pause)
     if (pause) {
         muse_lvgl_hold(MUSE_LVGL_HOLD_SCREEN, true);
         if (s_tp && s_tp->io) {
-            esp_lcd_panel_io_tx_param(s_tp->io, 0xD1, (uint8_t[]){0x05}, 1);
+            (void)charm_i2c0_run_with_mux(CHARM_I2C_MUX_CH_TOUCH, touch_sleep_cb, s_tp);
         }
     } else {
         charm_exp_t *exp = (charm_exp_t *)board_charm_expander();
@@ -290,12 +347,17 @@ void charm_display_pause(bool pause)
             (void)charm_exp_set_pin(exp, CHARM_EXP_TP_RST_N, true);
             vTaskDelay(pdMS_TO_TICKS(50));
         }
+        if (s_tp) {
+            charm_i2c0_set_default_mux_mask(CHARM_I2C_MUX_CH_TOUCH);
+            (void)charm_i2c0_run_with_mux(CHARM_I2C_MUX_CH_TOUCH, touch_noop_cb, NULL);
+        }
         muse_lvgl_hold(MUSE_LVGL_HOLD_SCREEN, false);
     }
 }
 
 void charm_display_safe_off(void)
 {
+    charm_i2c0_set_default_mux_mask(CHARM_I2C_MUX_CH_NONE);
     charm_exp_t *exp = (charm_exp_t *)board_charm_expander();
     if (exp && exp->initialized) {
         (void)charm_display_set_power_rails(exp, false);

@@ -6,8 +6,9 @@
  *   - U15 PCA9535AHF,128 (0x20) 16-bit GPIO expander
  *   - U7  MAX17048G+T10  (0x36) 1S LiPo fuel gauge
  *   - U17 ST25DV04K      (0x53 user / 0x57 sys) NFC Type-5 tag
- *   - TP1 CST9220        (0x5A direct on I2C0) 480x480 AMOLED touch
- *   - U25 TCA9548APWR    (0x70) 8-ch I2C mux (Ch0 0x01 -> U12 DRV2605L @ 0x5A)
+ *   - U25 TCA9548APWR    (0x70) 8-ch I2C mux:
+ *       - Ch0 (0x01, SD0/SC0): U12 DRV2605L @ 0x5A
+ *       - Ch1 (0x02, SD1/SC1): TP1 CST9220  @ 0x5A
  *   - U10 BMI270         (0x68) 6-axis IMU
  */
 #pragma once
@@ -60,7 +61,11 @@ esp_err_t charm_i2c0_get_ops(charm_i2c_ops_t *out_ops);
 esp_err_t charm_i2c0_scan(const charm_i2c_ops_t *i2c, charm_i2c0_inventory_t *out_inv);
 
 /* U25 TCA9548APWR (0x70) */
+typedef esp_err_t (*charm_i2c0_mux_cb_t)(void *ctx);
 esp_err_t charm_i2c_mux_select(const charm_i2c_ops_t *i2c, uint8_t ch_mask);
+void charm_i2c0_set_default_mux_mask(uint8_t ch_mask);
+uint8_t charm_i2c0_get_default_mux_mask(void);
+esp_err_t charm_i2c0_run_with_mux(uint8_t ch_mask, charm_i2c0_mux_cb_t cb, void *ctx);
 
 /* U7 MAX17048G+T10 (0x36) */
 esp_err_t charm_fg_read(const charm_i2c_ops_t *i2c, charm_fg_reading_t *out);
@@ -78,7 +83,7 @@ esp_err_t charm_haptics_init(const charm_i2c_ops_t *i2c, bool lra_mode);
 esp_err_t charm_haptics_play_effect(const charm_i2c_ops_t *i2c, uint8_t waveform_id);
 esp_err_t charm_haptics_standby(const charm_i2c_ops_t *i2c);
 
-/* TP1 CST9220 (0x5A direct on I2C0) */
+/* TP1 CST9220 (0x5A behind U25 TCA9548APWR Ch1 = 0x02) */
 esp_err_t charm_touch_read(const charm_i2c_ops_t *i2c, charm_touch_point_t *out);
 
 /* U17 ST25DV04K (0x53 / 0x57) */

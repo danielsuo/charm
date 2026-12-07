@@ -190,11 +190,12 @@ esp_err_t charm_exp_prepare_sleep(charm_exp_t *exp, bool keep_touch_rst)
     if (!exp || !exp->initialized) {
         return ESP_ERR_INVALID_STATE;
     }
-    uint16_t clear = CHARM_EXP_LCD_RST_N | CHARM_EXP_CAM_PWR_EN | CHARM_EXP_MODEM_EN |
-                     CHARM_EXP_DISP_PWR_EN | CHARM_EXP_MODEM_RST_CTL | CHARM_EXP_FP_PWR_EN |
+    uint16_t clear = CHARM_EXP_CAM_PWR_EN | CHARM_EXP_MODEM_EN |
+                     CHARM_EXP_MODEM_RST_CTL | CHARM_EXP_FP_PWR_EN |
                      CHARM_EXP_AMP_SD_N;
     if (!keep_touch_rst) {
-        clear |= CHARM_EXP_TP_RST_N;
+        /* Drop DISP_PWR_EN, LCD_RST_N, and TP_RST_N together so U24 never back-powers CST9220. */
+        clear |= CHARM_EXP_DISP_PWR_EN | CHARM_EXP_LCD_RST_N | CHARM_EXP_TP_RST_N;
     }
     return charm_exp_update_outputs(exp, 0u, clear);
 }

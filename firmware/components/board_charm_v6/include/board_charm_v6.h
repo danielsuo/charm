@@ -161,12 +161,13 @@ extern "C" {
 #define CHARM_I2C_ADDR_MAX17048      0x36u
 #define CHARM_I2C_ADDR_ST25DV_USER   0x53u
 #define CHARM_I2C_ADDR_ST25DV_SYS    0x57u
-#define CHARM_I2C_ADDR_TOUCH         0x5Au      /* TP1 CST9220 direct on I2C0 */
+#define CHARM_I2C_ADDR_TOUCH         0x5Au      /* TP1 CST9220 behind U25 SD1/SC1 */
 #define CHARM_I2C_ADDR_HAPTIC        0x5Au      /* U12 DRV2605L behind U25 SD0/SC0 */
 #define CHARM_I2C_ADDR_DRV2605L      CHARM_I2C_ADDR_HAPTIC
 #define CHARM_I2C_ADDR_BMI270        0x68u      /* U10 BMI270 6-axis IMU */
 #define CHARM_I2C_ADDR_MUX           0x70u      /* U25 TCA9548APWR (all ch off at POR) */
 #define CHARM_I2C_MUX_CH_HAPTIC      0x01u      /* U25 channel 0 (SD0/SC0 -> DRV2605L) */
+#define CHARM_I2C_MUX_CH_TOUCH       0x02u      /* U25 channel 1 (SD1/SC1 -> CST9220) */
 #define CHARM_I2C_MUX_CH_NONE        0x00u
 
 /* --------------------------------------------------------------------------

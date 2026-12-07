@@ -9,6 +9,7 @@
 
 #if defined(ESP_PLATFORM)
 #include "driver/gpio.h"
+#include "driver/rtc_io.h"
 #include "esp_log.h"
 #include "esp_sleep.h"
 
@@ -64,6 +65,7 @@ esp_err_t charm_power_prepare_deep_sleep(charm_exp_t *exp, const charm_i2c_ops_t
     if (!exp || !i2c) {
         return ESP_ERR_INVALID_ARG;
     }
+    charm_i2c0_set_default_mux_mask(keep_touch_wake ? CHARM_I2C_MUX_CH_TOUCH : CHARM_I2C_MUX_CH_NONE);
     (void)charm_haptics_standby(i2c);
     (void)charm_imu_sleep(i2c, enable_imu_wake);
     return charm_exp_prepare_sleep(exp, keep_touch_wake);
@@ -73,6 +75,8 @@ esp_err_t charm_power_enter_deep_sleep(uint32_t timer_wakeup_sec, bool keep_touc
 {
 #if defined(ESP_PLATFORM)
     (void)keep_touch_wake; /* TP_INT_N routes through U15 EXP_INT_N on GPIO11. */
+    /* Keep IMU_INT1 pulled HIGH in RTC sleep even if U10 BMI270 is absent/unarmed. */
+    (void)rtc_gpio_pullup_en(CHARM_GPIO_IMU_INT1);
     uint64_t ext1_mask = CHARM_RTC_WAKE_BASE_MASK;
     esp_err_t err = esp_sleep_enable_ext1_wakeup(ext1_mask, ESP_EXT1_WAKEUP_ANY_LOW);
     if (err != ESP_OK) {

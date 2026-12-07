@@ -58,6 +58,8 @@ EXPECTED_MACROS = {
     "CHARM_I2C_ADDR_HAPTIC": "0x5Au",
     "CHARM_I2C_ADDR_BMI270": "0x68u",
     "CHARM_I2C_ADDR_MUX": "0x70u",
+    "CHARM_I2C_MUX_CH_HAPTIC": "0x01u",
+    "CHARM_I2C_MUX_CH_TOUCH": "0x02u",
     "CHARM_OLED_H_RES": "480",
     "CHARM_OLED_V_RES": "480",
 }
@@ -76,8 +78,11 @@ assert "CONFIG_SPIRAM_MODE_OCT=y" in SDKCFG
 assert "CONFIG_CHARM_MODEM_CAT1BIS=y" in SDKCFG
 assert "CONFIG_LWIP_PPP_SUPPORT=y" in SDKCFG
 assert "CO5300" in SPEC and "CST9220" in SPEC and "PCA9535" in SPEC and "TCA9548" in SPEC
+assert "SD0/SC0" in SPEC and "SD1/SC1" in SPEC
 assert "BMI270" in SPEC and "EG800Q-NA" in SPEC and "KLMBG2JETD-B041" in SPEC
-assert "TCA9548APWR" in BOM and "ESP32-S3-PICO-1-N8R8" in BOM and "KLMBG2JETD-B041" in BOM
+assert "TCA9548APWR" in BOM and "SD1/SC1" in BOM and "ESP32-S3-PICO-1-N8R8" in BOM and "KLMBG2JETD-B041" in BOM
+BOARD_C = (ROOT / "firmware/components/board_charm_v6/board_charm_v6.c").read_text()
+assert "charm_haptics_init(&s_board.i2c0_ops, false)" in BOARD_C, "M1 VC1027 is 3V ERM (lra_mode=false)"
 assert "muse-gadget-sdk" in NOTICE and "esp_lcd_co5300" in NOTICE
 assert "FreeInkDisplay" not in NOTICE
 
