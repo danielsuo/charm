@@ -42,11 +42,14 @@ Key pin changes vs `v5`:
 #define CHARM_GPIO_SPI3_MISO         47
 #define CHARM_GPIO_SPI3_SCLK         48
 
-// Shared I2C0 (400 kHz: CST9220, MAX17048 0x36, BMI270 0x68, ST25DV04K 0x53/57, DRV2605L 0x5A, PCA9535 0x20)
+// Shared I2C0 (400 kHz: TP1 CST9220 0x5A, MAX17048 0x36, BMI270 0x68, ST25DV04KC 0x53/57, PCA9535A 0x20, TCA9548A 0x70 -> DRV2605L 0x5A on Ch0)
 #define CHARM_GPIO_EXP_INT_N         11
 #define CHARM_GPIO_IMU_INT1          13
 #define CHARM_GPIO_I2C_SCL           14
 #define CHARM_GPIO_I2C_SDA           15
+#define CHARM_I2C_ADDR_TOUCH         0x5A  // Direct on I2C0
+#define CHARM_I2C_ADDR_MUX           0x70  // U25 TCA9548APWR (all ch off at POR)
+#define CHARM_I2C_ADDR_HAPTIC        0x5A  // U12 DRV2605L behind U25 SD0/SC0 (ch 0)
 
 // Cellular Cat-1 bis UART1 (Quectel EG800Q-NA via TXU0204/TXU0102)
 #define CHARM_MODEM_UART_NUM         UART_NUM_1
@@ -92,15 +95,24 @@ Key pin changes vs `v5`:
 
 ---
 
-## 2. Display (`esp_lcd_co5300` + `CST9220` + LVGL 9)
+## 2. Display (`esp_lcd_co5300` + `CST9220` + `muse_board_t` / `muse_lcd_bands.c`)
 
-- **Managed Components (`idf_component.yml`):** Add `espressif/esp_lcd_co5300` and `espressif/esp_lcd_touch_cst9217` (which drives `CST9220` chip ID `0x9220`, matching `waveshare/esp32_s3_touch_amoled_2_16` v2.0.1!).
+- **Managed Components (`muse/idf_component.yml`, aligned to upstream `muse-gadget-sdk`):**
+  - `espressif/esp_lcd_co5300: "^2.2.0"`
+  - `espressif/esp_lcd_touch_cst9220: "^0.1"` *(used by `board_esp_mosaico.c`; or `waveshare/esp_lcd_touch_cst9217: "^1.0.4"` for `waveshare_s3_216`)*
+  - `espressif/esp_lvgl_adapter: "0.6.4"` + `lvgl/lvgl: "9.5.0"`
+  - `espressif/bmi270_sensor: "==0.4.1"` (`CONFIG_MUSE_BMI270_DRIVER=y`)
 - **Power-On & Reset Sequencing:**
-  1. Assert `CHARM_EXP_DISP_PWR_EN = 1` (`U24` turns on `3.3 V` `VCI`/`VDDIO`), wait `10 ms`.
+  1. Assert `CHARM_EXP_DISP_PWR_EN = 1` (`U24` turns on `VCC3V3`), wait `10 ms`.
   2. Pulse `CHARM_EXP_LCD_RST_N = 0 -> 1` (`20 ms` low, `120 ms` recovery) and `CHARM_EXP_TP_RST_N = 0 -> 1`.
-  3. Initialize `SPI2_HOST` in QSPI mode (`40 MHz` default, `80 MHz` optional; `RGB565`, `x_gap = 0, y_gap = 0` for `480 × 480`).
-  4. Control brightness via MIPI DCS command `0x51` (`esp_lcd_panel_co5300` brightness callback — zero LEDC PWM pin needed!).
-- **Framebuffer & LVGL Seam:** Full `480 × 480 × 2 = 460.8 KB` frame exceeds internal SRAM, so allocate **two `480 × 40` row DMA bounce buffers (`38.4 KB` each) in internal DMA SRAM** (`esp_lv_adapter` / `esp_lvgl_port` partial mode) so QSPI DMA never stalls on Octal PSRAM bandwidth. Replace `Free-Ink` `Uc8253MurphyDriver` UI pages with an LVGL 9 `muse_ui` screen adapter implementing the same `MuseDisplay` / `MuseTouch` C++ callbacks (dark OLED theme `#000000` background saves `~60–75%` panel current).
+  3. Initialize `SPI2_HOST` in QSPI mode (`40 MHz` default, `RGB565`, `480 × 480`, `frame_x_align = 4` per `CO5300` in `board_esp_mosaico.c`).
+  4. Brightness uses MIPI DCS command `0x51` (`set_brightness` hook — zero LEDC PWM pin needed).
+- **Upstream `muse_board_t` C Vtable & Banded Framebuffer (`muse_board.h` / `muse_lcd_bands.c`):**
+  - Implement `muse_board_get()` returning a `muse_board_t` struct matching `board_waveshare_s3_216.c` & `board_esp_mosaico.c`:
+    - Lifecycle & power: `.init`, `.safe_init`, `.safe_key`, `.safe_display_off`, `.read_power`, `.power_off`
+    - Display & LVGL: `.display_start`, `.display_lock`, `.display_unlock`, `.set_brightness`, `.panel_sleep`, `.display_pause`, plus `muse_lcd_bands_register(disp_cfg, 120, 480 * 8 * 2)` (`DRAW_BUF_LINES = 120`, 4 bands in internal DMA SRAM) wired to `.draw_frame = muse_lcd_bands_frame`, `.draw_windows = muse_lcd_bands_windows`, `.panel_writes = muse_lcd_bands_writes`, `.panel_stack_free = muse_lcd_bands_stack_free`
+    - Audio & buttons: `.audio_init`, `.poll_buttons`, `.wait_buttons`
+- **Haptic Mux Seam (`U25 TCA9548APWR` @ `0x70`):** Because `TP1` (`CST9220`) and `U12` (`DRV2605L`) share `0x5A`, `TP1` remains directly on `I2C0` while haptic transactions select `U25` channel 0 (`0x01` written to `0x70`), write `U12` (`0x5A`), and deselect (`0x00` written to `0x70`) under a shared `I2C0` mutex so `TP1` polling never sees `U12`.
 
 ---
 
