@@ -1,6 +1,6 @@
 # Charm Option B Tier 3 (`v6`) — JLCPCB-Only Pricing Options & Comparison Matrix (`docs/quotes-v6.md`)
 
-_Live-verified against JLCPCB & LCSC APIs on **2026-12-07 14:37–14:43 PT (`2026-12-07T22:37–22:43Z`)** for `docs/board-spec-v6-square.md` (`v19`) and `hardware/bom-v6-square.csv`. Machine-readable ledger: [`hardware/quotes-v6.csv`](../hardware/quotes-v6.csv)._
+_Live-verified against JLCPCB & LCSC APIs on **2026-12-07 14:37–15:52 PT (`2026-12-07T22:37–23:52Z`)** for `docs/board-spec-v6-square.md` (`v20 / Opt 2D Rev A Baseline`) and `hardware/bom-v6-square.csv`. Machine-readable ledger: [`hardware/quotes-v6.csv`](../hardware/quotes-v6.csv)._
 
 > **Scope (`post-080217`, `post-080218`, `post-080358`):**
 > - **Enclosure = `$0`** (you are 3D-printing the outer shell in-house).
@@ -36,8 +36,9 @@ All rows below use **JLCPCB 6L, Green/White, `ENIG-RoHS`, Epoxy Filled & Capped 
 | **4C. `0.60 mm` + `±10%` Impedance + 4-Wire Kelvin** | `$832.56` (`$166.51`) | `$1,302.13` (`$130.21`) | `$2,728.11` (`$109.12`) | `+$49.95`/`+$50.27`/`+$51.24` vs 1A | `~$101.41`/`~$97.49`/`~$95.82` | Adds 4-Wire Kelvin continuity test (`+$16.87`/`+$17.19`/`+$18.16`); `0.80 mm` = `$795.36` / `$1,276.73` / `$2,728.11`. |
 | **2B. `0.80 mm` + 100% Instant LCSC (`U16` DNP + `C239247`)** | **`$680.02` (`$136.00`)** | **`$1,096.03` (`$109.60`)** | **`$2,353.09` (`$94.12`)** | `$240.32` / `$257.03` / `$281.38` | `$87.94` / `$83.90` / `$82.87` | **Zero Global Sourcing wait** (`4–6 d` PCBA); `0.60 mm` = `$717.22` / `$1,121.43` / `$2,353.09`. **Caveat:** drops `U16` AI MCU & `C239247` needs Step 5 layout! |
 | **2C. `0.80 mm` + 38 Stocked LCSC Only (`U16` & `ANT1` DNP)** | `$672.81` (`$134.56`) | `$1,084.31` (`$108.43`) | `$2,326.09` (`$93.04`) | `$238.79` / `$255.50` / `$279.85` | `$86.80` / `$82.88` / `$81.85` | Instant-ship LCSC floor (ESP32-S3 + EG800Q + eMMC + sensors; solder external antenna pigtail or skip `ANT1`; uses `U16`-DNP labor `$13.68`/`$27.36`/`$47.90`). |
+| **2D. `0.80 mm` + `S3FN8` + `APS6404L` + `OV2640` + `U26` + `J3`/`B2` ★** | **`$675.14` (`$135.03`)** | **`$1,081.03` (`$108.10`)** | **`$2,306.17` (`$92.25`)** | `$241.85` / `$258.56` / `$282.91` | `$86.66` / `$82.25` / `$80.93` | **RECOMMENDED REV A BASELINE (`100%` instant LCSC, `0` WLCSP, full `OV2640` camera + `8 MB` Quad PSRAM):** `-$70.27` @ Q5 vs `2A`; `0.60 mm` (`Opt 1D`) = `$712.34` / `$1,106.43` / `$2,306.17`. |
 
-_Note on `0.80 mm` Fixed Lot/NRE vs. Marginal:_ At Q5/Q10, JLCPCB's `$32`/`$47` 6L prototype-special lot base (`$83.50` / `$100.21` bare PCB total) is flat for the 5 or 10 boards (`$0.00/bd` marginal silicon), so it is counted in Fixed Lot/NRE (`$241.85` / `$258.56` for 2A) while Marginal `/ea` reflects pure PCBA parts + labor (`$100.71` / `$96.79`); at Q25 the special expires and `0.60 mm` (`1A`) and `0.80 mm` (`2A`) converge (`$282.91` Fixed, `$95.76/ea` Marginal).
+_Note on `0.80 mm` Fixed Lot/NRE vs. Marginal:_ At Q5/Q10, JLCPCB's `$32`/`$47` 6L prototype-special lot base (`$83.50` / `$100.21` bare PCB total) is flat for the 5 or 10 boards (`$0.00/bd` marginal silicon), so it is counted in Fixed Lot/NRE (`$241.85` / `$258.56` for 2A/2D) while Marginal `/ea` reflects pure PCBA parts + labor (`$86.66` / `$82.25` for 2D); at Q25 the special expires and `0.60 mm` (`1A/1D`) and `0.80 mm` (`2A/2D`) converge (`$282.91` Fixed, `$80.93/ea` Marginal for 2D).
 
 ### 1.2 Add-Ons & Total Landed Rollup (JLCPCB + 2L FPCs + Shipping + Separate Bench Kit)
 
@@ -47,10 +48,12 @@ _Note on `0.80 mm` Fixed Lot/NRE vs. Marginal:_ At Q5/Q10, JLCPCB's `$32`/`$47` 
 | **JLCPCB US Express Shipping `[Estimate]`** | `$28.00` | `$30.00` | `$35.00` | `[Estimate]` DHL/FedEx US Express for `0.04–0.23 kg` PCB+PCBA parcel (exact rate shown at JLCPCB checkout). |
 | **JLCPCB-Only Landed Checkout (`Opt 1A` + FPCs + Ship)** | **`$860.41` (`$172.08`)** | **`$1,332.36` (`$133.24`)** | **`$2,764.47` (`$110.58`)** | Everything ordered directly from **JLCPCB.com** (`0.60 mm` Spec-Exact + Global Sourcing + both 2L FPCs + US ship). |
 | **JLCPCB-Only Landed Checkout (`Opt 2A` + FPCs + Ship)** | **`$823.21` (`$164.64`)** | **`$1,306.96` (`$130.70`)** | **`$2,764.47` (`$110.58`)** | Everything ordered directly from **JLCPCB.com** (`0.80 mm` Prototype Special + Global Sourcing + both 2L FPCs + US ship). |
-| **JLCPCB-Only Instant Landed (`Opt 2B` + US Ship, no FPCs)** | **`$708.02` (`$141.60`)** | **`$1,126.03` (`$112.60`)** | **`$2,388.09` (`$95.52`)** | Fastest ship (`0.80 mm`, 100% LCSC in-stock, `U16` DNP, `C239247` alt antenna, US Express ship est). |
-| **Separate Bench Modules (`DISP1`, `CAM1`, `FP1`, `BT1`, `M1`, `U11` ferrite + ship)** | `$339.03` | `$651.58` | `$880.20`\* | Tool-free ZIF plug-ins + 2-wire solder items (`$0` without `U11_FERRITE` saves `$4.79`–`$9.58`). \*Q25 w/ `$44.79` Waveshare harvest = `$1,499.95`. |
+| **JLCPCB-Only Instant Landed (`Opt 2B` + US Ship, no FPCs)** | **`$708.02` (`$141.60`)** | **`$1,126.03` (`$112.60`)** | **`$2,388.09` (`$95.52`)** | Legacy instant ship (`0.80 mm`, `U16` DNP, `C239247` alt antenna, US Express ship est). |
+| **JLCPCB-Only Instant Landed (`Opt 2D` + `B2` `C454896` + US Ship, no FPCs) ★** | **`$705.07` (`$141.01`)** | **`$1,114.88` (`$111.49`)** | **`$2,350.79` (`$94.03`)** | **Recommended Instant JLCPCB Checkout:** `Opt 2D` (`$675.14`/`$1,081.03`/`$2,306.17`) + `B2` `TX4G-FPC-4015` (`$1.93`/`$3.85`/`$9.62`) + US Express ship est. With both 2L FPCs: **`$754.87` / `$1,165.38` / `$2,403.39`**. |
+| **Separate Bench Modules (`DISP1`, `CAM1`, `FP1`, `BT1`, `M1`, `U11` ferrite + ship)** | `$339.03` (`2D`: `$329.98`) | `$651.58` (`2D`: `$633.48`) | `$880.20`\* (`2D`: `$886.70`) | Tool-free ZIF plug-ins + 2-wire solder items (`Opt 2D` swaps `OV5647` `$8.37` -> `OV2640` `$6.56` = `-$9.05`/`-$18.10` @ Q5/Q10). \*Q25 `Opt 2A` w/ `$44.79` Waveshare harvest = `$1,499.95`. |
 | **Complete Prototype Kit (`Opt 1A` JLCPCB + Bench Modules)** | **`$1,199.44` (`$239.89`)** | **`$1,983.94` (`$198.39`)** | **`$3,644.67` (`$145.79`)** | Full working `6.10 mm` hardware (`0.60 mm`, `U16`+`ANT1`, 2L FPCs, bench modules, `$0` enclosure). |
 | **Complete Prototype Kit (`Opt 2A` JLCPCB + Bench Modules)** | **`$1,162.24` (`$232.45`)** | **`$1,958.54` (`$195.85`)** | **`$3,644.67` (`$145.79`)** | Full working hardware on `0.80 mm` 6L board (`-$37.20` @ Q5, `-$25.40` @ Q10). |
+| **Complete Prototype Kit (`Opt 2D` JLCPCB + `B2` + FPCs + Bench `OV2640`) ★** | **`$1,084.85` (`$216.97`)** | **`$1,798.86` (`$179.89`)** | **`$3,290.09` (`$131.60`)** | **Recommended Full Hardware Kit (`0` Global Sourcing wait, `0` WLCSP, working `OV2640`):** saves **`-$77.39` @ Q5, `-$159.68` @ Q10, `-$354.58` @ Q25** vs `Opt 2A`! |
 
 ---
 
@@ -143,6 +146,23 @@ Out of `48` total BOM lines, **`38` active C-codes (`50` parts/bd) + `8` Basic p
 | `ANT1` | Ignion NN03-310 (TRIO mXTEND 30x3x1mm) | JLCPCB Global Sourcing (`C5182408`) | 1 | `$5.2749` | `$5.2749` | `$5.2749` | `$26.37` | `$52.75` | `$131.87` | `$1.53` | Sourcing A (JLCPCB Global Sourcing / Pre-order catalog $5.2749 @ 1+; final disti quote confirmed at BOM upload); no external distributor checkout required |
 | `ANT1_INSTANT_ALT` | Rainsun PF-L4G3210 (32x10x2.5mm Ceramic LTE) | JLCPCB/LCSC (`C239247`) | 1 | `$1.1369` | `$1.0190` | `$1.0190` | `$5.68` | `$10.19` | `$25.47` | `$1.53` | Sourcing B (100% Instant LCSC In-Stock) candidate; CAVEAT: 32x10x2.5mm (2.5mm > 1.2mm top keepout, 825MHz/2.2GHz narrower than NN03-310 698-2700+GNSS) - requires Step 5 footprint/Z re-spin; Pulse W3796 C581406 (stk=2062, $1.25/$1.03, 40x7x3mm) also stocked |
 
+### 3.5 Option 2D (Rev A Instant-Ship Baseline) Itemized Delta (`2026-12-07T23:52Z`)
+
+Option 2D swaps out `U1` (`C7545129`), `U16` (`C31150506`), `Y2` (`C15643`), `U19` (`C2843335`), `J6` (`C2856804`), `U20` (`C2866077`), `U22` (`C424701`), and `ANT1` (`C5182408`) (`8` lines removed; `U15` `C2669654` shared w/ `U26` on `1` feeder) and adds the **`9`** live-verified LCSC in-stock lines below (`48` total BOM lines -> same `$158.35` Fixed NRE; `~715` joints -> `$13.92 / $27.84 / $49.10` labor; **`$419.37 / $794.63 / $1,958.26`** parts):
+
+| RefDes | MPN | LCSC | Stock (`loss`) | Qty/Bd | `@Q5` | `@Q10` | `@Q25` | Ext Q5 | Ext Q10 | Ext Q25 | Feeder | Role in Option 2D |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `U1` | `ESP32-S3FN8` | `C2913196` | `stk=2,147 (0)` | 1 | `$3.2715` | `$2.9209` | `$2.9209` | `$16.36` | `$29.21` | `$73.02` | `$1.53` | `8 MB` Flash SoC (`38` free `3.3 V` GPIOs) |
+| `U_PSRAM` | `APS6404L-3SQR-ZR` | `C3040877` | `stk=816 (0)` | 1 | `$4.8670` | `$4.1659` | `$4.1659` | `$24.34` | `$41.66` | `$104.15` | `$1.53` | `8 MB` (`64 Mbit`) `3.3 V` Quad PSRAM (`USON-8`) |
+| `Y1` | `T201640MFBDE2X` | `C20885029` | `stk=45,554 (4)` | 1 | `$0.0846` | `$0.0846` | `$0.0846` | `$0.76` | `$1.18` | `$2.45` | `$1.53` | `40 MHz ±10 ppm` `12 pF` XTAL (`2×20 pF` `C1554` in `PASSIVES`) |
+| `U15+U26` | `PCA9535AHF,128` | `C2669654` | `stk=103 (0)` | 2 | `$1.2156` | `$1.2156` | `$1.0698` | `$12.16` | `$24.31` | `$53.49` | `$1.53` | Dual `I2C0` expanders (`0x20` + `0x21`) sharing `1` feeder |
+| `U27` | `XC6206P122MR(1uA)` | `C2827649` | `stk=14,527 (4)` | 1 | `$0.0915` | `$0.0915` | `$0.0915` | `$0.82` | `$1.28` | `$2.65` | `$1.53` | `1.2 V` `OV2640` `DVDD` LDO (`+3V3_CAM` fed) |
+| `J6` | `XUNPU FPC-05F-24PH15` | `C2856821` | `stk=844 (0)` | 1 | `$0.1201` | `$0.1201` | `$0.1201` | `$0.60` | `$1.20` | `$3.00` | `$1.53` | `24-pin 0.5 mm` bottom-contact `OV2640` DVP ZIF |
+| `XTAL_L` | `SDCL1005C24NJTDF` | `C74301` | `stk=140,893 (10)` | 1 | `$0.0061` | `$0.0061` | `$0.0061` | `$0.09` | `$0.12` | `$0.21` | `$1.53` | `24 nH` `0402` `XTAL_P` harmonic filter |
+| `RF_C` | `0402CG1R8C500NT` | `C1553` | `stk=108,153 (10)` | 2 | `$0.0027` | `$0.0027` | `$0.0027` | `$0.05` | `$0.08` | `$0.16` | `$1.53` | `2 × 1.8 pF` `0402` `LNA_IN` `CLC` match shunt caps |
+| `RF_L` | `SDCL1005C2N4STDF` | `C22727` | `stk=2,022 (10)` | 1 | `$0.0061` | `$0.0061` | `$0.0061` | `$0.09` | `$0.12` | `$0.21` | `$1.53` | `2.4 nH` `0402` `LNA_IN` `CLC` series inductor |
+| `B2` *(bench)* | `ZIISOR TX4G-FPC-4015` | `C454896` | `stk=517 (0)` | 1 | `$0.3850` | `$0.3850` | `$0.3850` | `$1.93` | `$3.85` | `$9.62` | `$0.00` | Ordered in same JLCPCB/LCSC cart; snaps into SMT `J3` `U.FL` (`C88373`) |
+
 ---
 
 ## 4. Separate Bench Plug-In & 2-Wire Solder Modules (`Bucket3_BenchModules`)
@@ -152,18 +172,18 @@ Ordered separately from JLCPCB and snap-fitted/2-wire soldered at your bench int
 | RefDes | Module / Spec | Source & SKU | `@Q5` | `@Q10` | `@Q25` | Ext Q5 | Ext Q10 | Ext Q25 | Notes |
 |---|---|---|---|---|---|---|---|---|---|
 | `DISP1` | Waveshare 2.16in 480x480 AMOLED (ESP32-S3-Touch-AMOLED-2.16 harvest) | Waveshare / AliExpress (`ESP32-S3-Touch-AMOLED-2.16`) | `$44.79` | `$44.79` | `$20.00` | `$223.95` | `$447.90` | `$500.00` | Tool-free ZIF J4; Q5/Q10 harvest from $44.79 Waveshare board; Q25 modeled w/ [Estimate — OEM panel RFQ ~$20] (25x harvest=$1,119.75) |
-| `CAM1` | OV5647 5MP 22-pin 0.5mm MIPI CSI-2 Flex (8.5x8.5x4.0mm) | AliExpress / Pimoroni (`OV5647-22P / CAM004`) | `$8.37` | `$8.37` | `$6.30` | `$41.85` | `$83.70` | `$157.50` | Tool-free ZIF J6; regular non-promo AliExpress $6.30-$8.37/pc (Pimoroni CAM004 US/UK alt $16.00/pc) |
-| `FP1_SENSOR` | FPC1540/GF3208-class SPI side fingerprint die (for FP1_FPC) | Module Vendor RFQ (`FPC1540-class`) | `$7.00` | `$7.00` | `$6.00` | `$35.00` | `$70.00` | `$150.00` | [Estimate — vendor RFQ needed ~$6-$7 bare SPI die] mated to JLCPCB FP1_FPC; R502-A UART alt=$30.97 (too wide for 6.1mm edge) |
+| `CAM1` | `OV5647` 5MP `22P` MIPI *(Opt 1A/2A)* / `OV2640` `24P` DVP *(Opt 2D ★)* | AliExpress (`OV5647-22P` / `OV2640-24P`) | `$8.37` / `$6.56` | `$8.37` / `$6.56` | `$6.30` / `$6.56` | `$41.85` (`2D`: `$32.80`) | `$83.70` (`2D`: `$65.60`) | `$157.50` (`2D`: `$164.00`) | Tool-free ZIF `J6`; Opt 2D `OV2640` 24-pin flex saves `-$9.05` @ Q5 & `-$18.10` @ Q10 (`$5.47–$6.56` non-promo AliExpress). |
+| `FP1_SENSOR` | FPC1540/GF3208-class SPI side fingerprint die (for FP1_FPC) | Module Vendor RFQ (`FPC1540-class`) | `$7.00` | `$7.00` | `$6.00` | `$35.00` | `$70.00` | `$150.00` | [Estimate — vendor RFQ needed ~$6-$7 bare SPI die] mated to JLCPCB FP1_FPC; R502-A UART alt=$30.97 (too wide for 6.1-6.3mm edge) |
 | `BT1` | 302035 / 322035 3.7V ~400-450mAh LiPo (<=3.20mm thick) | AliExpress / Battery Vendor (`302035-3.7V`) | `$2.74` | `$1.37` | `$1.64` | `$13.69` | `$13.69` | `$41.07` | 2-wire solder to B+/B-; discrete 10-pack MOQ ($13.69/10): 1 pack @ Q5/Q10 ($13.69), 3 packs @ Q25 ($41.07, 5 spares); must be <=3.20mm |
 | `M1` | VC1027 / 1027 10x2.7mm 3V Coin ERM Vibration Motor | Adafruit / AliExpress (`Adafruit-1201 / 1027`) | `$1.95` | `$1.95` | `$0.28` | `$9.75` | `$19.50` | `$7.05` | 2-wire solder to U12 OUT+/OUT-; Q5/Q10 Adafruit 1201 $1.95/pc US; Q25 discrete 3x 10-packs AliExpress ($2.35/10=$7.05, 5 spares) |
 | `U11_FERRITE` | 0.15mm MnZn Ferrite Absorber Sheet (for U11_COIL_FPC) | AliExpress (`0.15mm-Ferrite-Sheet`) | `$0.96` | `$0.48` | `$0.38` | `$4.79` | `$4.79` | `$9.58` | Optional NFC shield; discrete $4.79/sheet: 1 sheet @ Q5/Q10, 2 sheets @ Q25 (sticker alt=$0.44/pc) |
 | `BENCH_SHIP` | US Module Shipping (Adafruit + AliExpress Choice) | USPS / AliExpress (`US-Module-Ship`) | `$0.00` | `$0.00` | `$0.00` | `$10.00` | `$12.00` | `$15.00` | [Estimate] Direct US module shipping for Adafruit M1 + AliExpress/Waveshare bench modules |
-| **Total Bench Modules (incl. optional `U11_FERRITE` + est US ship)** | — | — | — | — | — | **`$339.03`** | **`$651.58`** | **`$880.20`**\* | Without `U11_FERRITE`: `$334.24` / `$646.79` / `$870.62`. \*Q25 w/ `$44.79` Waveshare harvest = `$1,499.95`. |
+| **Total Bench Modules (incl. optional `U11_FERRITE` + est US ship)** | — | — | — | — | — | **`$339.03`** (`2D`: `$329.98`) | **`$651.58`** (`2D`: `$633.48`) | **`$880.20`**\* (`2D`: `$886.70`) | Without `U11_FERRITE`: `$334.24` / `$646.79` / `$870.62` (`2D`: `$325.19` / `$628.69` / `$877.12`). \*Q25 w/ `$44.79` Waveshare harvest = `$1,499.95`. |
 
 ---
 
 ## 5. Re-Sync Hook & Order-Ready Checklist
 
-1. **Step 4 KiCad Sync:** Once `hardware/kicad/fab/bom_jlcpcb.csv` lands, replace the 8-line `PASSIVES` placeholder row in `hardware/quotes-v6.csv` with exact passive C-codes and JLCPCB feeder count (`$1.53/line`) and re-sum `Bucket2_PCBA_JLCPCB` across `docs/quotes-v6.md`.
-2. **JLCPCB Order Settings:** Export `70 × 70 mm` Gerbers (`8 mm` breakaway rails, `1.0 mm` fiducials, `3.2 mm` tooling holes), select **6L FR4, `0.60 mm` (or `0.80 mm` Prototype Special), `ENIG-RoHS`, `Epoxy Filled & Capped` via-in-pad (`$0`), `0.15/0.25 mm` min via, Standard Double-Sided PCBA**, and pick **Global Sourcing** (for `U16`+`ANT1`) or **Instant LCSC** (`U16` DNP).
-3. **Pre-Assembly Check:** Verify `302035` LiPo cell thickness **`<= 3.20 mm`** before soldering (`BT1`), and verify `SPK1` (`C19725765`, `46` left) + `U15` (`C2669654`, `103` left) stock before checkout.
+1. **Step 4 KiCad Sync:** Once `hardware/kicad/fab/bom_jlcpcb.csv` lands, replace the 8-line `PASSIVES` placeholder row (`C1525,C19702,C25744,C25900,C25741,C25905,C1523,C1554`) in `hardware/quotes-v6.csv` with exact passive C-codes and JLCPCB feeder count (`$1.53/line`) and re-sum `Bucket2_PCBA_JLCPCB` across `docs/quotes-v6.md`.
+2. **JLCPCB Order Settings:** Export `70 × 70 mm` Gerbers (`8 mm` breakaway rails, `1.0 mm` fiducials, `3.2 mm` tooling holes), select **6L FR4, `0.80 mm` Prototype Special (recommended `Opt 2D`, or `0.60 mm` `Opt 1D`/`1A`), `ENIG-RoHS`, `Epoxy Filled & Capped` via-in-pad (`$0`), `0.15/0.25 mm` min via, Standard Double-Sided PCBA**, and upload the `100%` LCSC In-Stock **`Opt 2D`** BOM (add `B2` `C454896` loose in the same JLCPCB/LCSC order).
+3. **Pre-Assembly Check:** Verify `302035` LiPo cell thickness **`<= 3.20 mm`** before soldering (`BT1`), and verify `SPK1` (`C19725765`, `46` left) + `U15`/`U26` (`C2669654`, `103` left -> needs `10` pcs @ Q5, `20` pcs @ Q10, `50` pcs @ Q25) stock before checkout.
