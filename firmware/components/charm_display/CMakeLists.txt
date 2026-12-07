@@ -1,17 +1,14 @@
 idf_component_register(
     SRCS
         "charm_display.c"
-        "charm_display_freeink.cpp"
     INCLUDE_DIRS
         "include"
     REQUIRES
-        board_charm_v5
+        board_charm_v6
         driver
+        esp_driver_gpio
+        esp_driver_i2c
+        esp_driver_spi
+        esp_lcd
         muse
-        freeink-sdk
 )
-
-target_link_options(${COMPONENT_LIB} INTERFACE
-    "-Wl,--wrap=_ZN9muse_eink15board_renderingEv"
-    "-Wl,-u,__wrap__ZN9muse_eink15board_renderingEv")
-

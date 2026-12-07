@@ -2,14 +2,14 @@
  * Copyright (c) 2026 Charm Contributors
  * SPDX-License-Identifier: Apache-2.0
  *
- * Charm v5 power policy, rail gating, VBUS detection, and deep-sleep wakeup config.
+ * Charm v6 power policy, rail gating, VBUS detection, and deep-sleep wakeup config.
  */
 #pragma once
 
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "board_charm.h"
+#include "board_charm_v6.h"
 #include "expander_pca9535.h"
 #include "i2c0_devices.h"
 
@@ -24,13 +24,14 @@ typedef enum {
     CHARM_WAKE_TOUCH = 3,
     CHARM_WAKE_EXPANDER_OR_MODEM = 4,
     CHARM_WAKE_TIMER = 5,
+    CHARM_WAKE_IMU = 6,
 } charm_wake_reason_t;
 
 typedef struct {
     bool usb_vbus_present;
     bool chg_active;        /* Active-low CHG_STAT_N asserted */
     bool low_battery;       /* Fuel gauge <= 3.40 V or <= 5% */
-    bool critical_battery;  /* Fuel gauge <= 3.15 V */
+    bool critical_battery;  /* Fuel gauge <= 3.25 V */
     uint16_t vcell_mv;
     uint8_t soc_pct;
 } charm_power_status_t;
@@ -47,7 +48,7 @@ esp_err_t charm_power_sample_status(charm_exp_t *exp, const charm_i2c_ops_t *i2c
 esp_err_t charm_power_prepare_deep_sleep(charm_exp_t *exp, const charm_i2c_ops_t *i2c,
                                          bool enable_imu_wake, bool keep_touch_wake);
 
-/* Enter ESP32-S3 deep sleep (configures EXT1 on PWR_BTN + EXP_INT_N + TOUCH_INT_N). */
+/* Enter ESP32-S3 deep sleep (configures EXT1 on buttons + EXP_INT_N + IMU_INT1). */
 esp_err_t charm_power_enter_deep_sleep(uint32_t timer_wakeup_sec, bool keep_touch_wake);
 charm_wake_reason_t charm_power_get_wake_reason(void);
 

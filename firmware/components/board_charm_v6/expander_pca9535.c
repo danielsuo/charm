@@ -73,8 +73,8 @@ esp_err_t charm_exp_init(charm_exp_t *exp, const charm_i2c_ops_t *i2c, uint8_t a
 #endif
 
     /* Critical boot order: write Output=0 and Polarity=0 BEFORE switching Config
-     * outputs out of Hi-Z POR so rails (MODEM_EN, CAM_PWR_EN, FP_PWR_EN, FL_EN)
-     * never glitch HIGH during bring-up. */
+     * outputs out of Hi-Z POR so rails (MODEM_EN, CAM_PWR_EN, DISP_PWR_EN,
+     * FP_PWR_EN) never glitch HIGH during bring-up. */
     esp_err_t err = write_u16_reg(exp, PCA9535_REG_OUTPUT0, exp->out_shadow);
     if (err == ESP_OK) {
         err = write_u16_reg(exp, PCA9535_REG_POL0, 0x0000u);
@@ -190,8 +190,9 @@ esp_err_t charm_exp_prepare_sleep(charm_exp_t *exp, bool keep_touch_rst)
     if (!exp || !exp->initialized) {
         return ESP_ERR_INVALID_STATE;
     }
-    uint16_t clear = CHARM_EXP_CAM_PWR_EN | CHARM_EXP_MODEM_EN | CHARM_EXP_FL_EN |
-                     CHARM_EXP_MODEM_RST_CTL | CHARM_EXP_FP_PWR_EN | CHARM_EXP_AMP_SD_N;
+    uint16_t clear = CHARM_EXP_LCD_RST_N | CHARM_EXP_CAM_PWR_EN | CHARM_EXP_MODEM_EN |
+                     CHARM_EXP_DISP_PWR_EN | CHARM_EXP_MODEM_RST_CTL | CHARM_EXP_FP_PWR_EN |
+                     CHARM_EXP_AMP_SD_N;
     if (!keep_touch_rst) {
         clear |= CHARM_EXP_TP_RST_N;
     }

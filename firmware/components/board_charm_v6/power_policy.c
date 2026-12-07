@@ -43,7 +43,7 @@ esp_err_t charm_power_sample_status(charm_exp_t *exp, const charm_i2c_ops_t *i2c
     if (err != ESP_OK) {
         return err;
     }
-    /* CHG_STAT_N is active-low open-drain on P1.1. */
+    /* CHG_STAT_N is active-low open-drain on P0.3. */
     out->chg_active = ((exp_in & CHARM_EXP_CHG_STAT_N) == 0u);
 
     charm_fg_reading_t fg = {0};
@@ -72,10 +72,8 @@ esp_err_t charm_power_prepare_deep_sleep(charm_exp_t *exp, const charm_i2c_ops_t
 esp_err_t charm_power_enter_deep_sleep(uint32_t timer_wakeup_sec, bool keep_touch_wake)
 {
 #if defined(ESP_PLATFORM)
+    (void)keep_touch_wake; /* TP_INT_N routes through U15 EXP_INT_N on GPIO11. */
     uint64_t ext1_mask = CHARM_RTC_WAKE_BASE_MASK;
-    if (keep_touch_wake) {
-        ext1_mask |= CHARM_RTC_WAKE_TOUCH_MASK;
-    }
     esp_err_t err = esp_sleep_enable_ext1_wakeup(ext1_mask, ESP_EXT1_WAKEUP_ANY_LOW);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "ext1 wakeup config failed: %s", esp_err_to_name(err));
@@ -108,8 +106,8 @@ charm_wake_reason_t charm_power_get_wake_reason(void)
         if (status & (1ULL << CHARM_GPIO_BTN_POWER_N)) {
             return CHARM_WAKE_PWR_BTN;
         }
-        if (status & CHARM_RTC_WAKE_TOUCH_MASK) {
-            return CHARM_WAKE_TOUCH;
+        if (status & (1ULL << CHARM_GPIO_IMU_INT1)) {
+            return CHARM_WAKE_IMU;
         }
         if (status & (1ULL << CHARM_GPIO_EXP_INT_N)) {
             return CHARM_WAKE_EXPANDER_OR_MODEM;

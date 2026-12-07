@@ -11,12 +11,13 @@ set(CHARM_FW_DIR "${CMAKE_CURRENT_SOURCE_DIR}/..")
 set(MUSE_SDK_DIR "${CHARM_FW_DIR}/third_party/muse-gadget-sdk/esp32")
 
 add_library(charm_host_drivers STATIC
-    "${CHARM_FW_DIR}/components/board_charm_v5/board_charm_v5.c"
-    "${CHARM_FW_DIR}/components/board_charm_v5/expander_pca9535.c"
-    "${CHARM_FW_DIR}/components/board_charm_v5/spi2_bus.c"
-    "${CHARM_FW_DIR}/components/board_charm_v5/i2c0_devices.c"
-    "${CHARM_FW_DIR}/components/board_charm_v5/audio_charm.c"
-    "${CHARM_FW_DIR}/components/board_charm_v5/power_policy.c"
+    "${CHARM_FW_DIR}/components/board_charm_v6/board_charm_v6.c"
+    "${CHARM_FW_DIR}/components/board_charm_v6/expander_pca9535.c"
+    "${CHARM_FW_DIR}/components/board_charm_v6/spi3_bus.c"
+    "${CHARM_FW_DIR}/components/board_charm_v6/i2c0_devices.c"
+    "${CHARM_FW_DIR}/components/board_charm_v6/storage_emmc.c"
+    "${CHARM_FW_DIR}/components/board_charm_v6/audio_charm.c"
+    "${CHARM_FW_DIR}/components/board_charm_v6/power_policy.c"
     "${CHARM_FW_DIR}/components/charm_auth/charm_auth.c"
     "${CHARM_FW_DIR}/components/charm_auth/charm_privacy_lock.c"
     "${CHARM_FW_DIR}/components/charm_cellular/charm_cellular.c"
@@ -31,7 +32,7 @@ add_library(charm_host_drivers STATIC
 )
 
 target_include_directories(charm_host_drivers PUBLIC
-    "${CHARM_FW_DIR}/components/board_charm_v5/include"
+    "${CHARM_FW_DIR}/components/board_charm_v6/include"
     "${CHARM_FW_DIR}/components/charm_auth/include"
     "${CHARM_FW_DIR}/components/charm_cellular/include"
     "${CHARM_FW_DIR}/components/charm_display/include"
@@ -68,7 +69,7 @@ add_test(NAME test_auth_and_product COMMAND test_auth_and_product)
 add_executable(test_sdk_contracts test_sdk_contracts.cpp)
 target_include_directories(test_sdk_contracts PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/sdk_contract_fakes"
-    "${CHARM_FW_DIR}/components/board_charm_v5/include"
+    "${CHARM_FW_DIR}/components/board_charm_v6/include"
     "${MUSE_SDK_DIR}/components/muse"
     "${MUSE_SDK_DIR}/components/camera"
 )

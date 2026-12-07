@@ -2,9 +2,9 @@
  * Copyright (c) 2026 Charm Contributors
  * SPDX-License-Identifier: Apache-2.0
  *
- * I2S0 duplex audio HAL for Charm v5:
- *   - Speaker: MAX98357AETE+T (DOUT=GPIO41, BCLK=GPIO38, WS=GPIO39, SD_MODE=PCA9535 P0.1)
- *   - Mic:     ICS-43434 (DIN=GPIO40, shared BCLK=GPIO38, shared WS=GPIO39)
+ * I2S0 duplex audio HAL for Charm v6:
+ *   - Speaker: U9 MAX98357AETE+T (DOUT=GPIO43, BCLK=GPIO40, WS=GPIO41, SD_MODE=PCA9535 P1.0)
+ *   - Mic:     MK1 ICS-43434 (DIN=GPIO42, shared BCLK=GPIO40, shared WS=GPIO41)
  *
  * Enforces strict amp-gate sequencing: PCA9535 AMP_SD_N is raised ONLY AFTER
  * I2S0 clocks stabilize, and lowered BEFORE sleeping/closing I2S0 to eliminate pop.
@@ -15,7 +15,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "board_charm.h"
+#include "board_charm_v6.h"
 #include "expander_pca9535.h"
 
 #if defined(ESP_PLATFORM)

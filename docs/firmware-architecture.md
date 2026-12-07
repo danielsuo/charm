@@ -1,155 +1,144 @@
-# Charm Firmware Architecture (`ESP32-S3-WROOM-1-N16R8`)
+# Charm Firmware Architecture (`ESP32-S3-PICO-1-N8R8`, `v6` Canonical)
 
-_Derived from `docs/board-spec.md` (v5) and the Step-1 SDK audit (`aux://kn-021975`). Target hardware: `ESP32-S3-WROOM-1-N16R8` (`16 MB` QSPI flash + `8 MB` octal PSRAM)._
+_Derived from `docs/board-spec.md` (`v6` / Option B Tier 3 Square AMOLED) and the Step-1 SDK audit (`aux://kn-021975`). Target hardware: `ESP32-S3-PICO-1-N8R8` (`8 MB` QSPI flash + `8 MB` octal PSRAM, `GPIO33–37` reserved)._
 
 ## 1. Upstream SDK, Non-Forking Product Integration & Partition Table
 
 - **Primary SDK:** [`facebookincubator/muse-gadget-sdk`](https://github.com/facebookincubator/muse-gadget-sdk) (pinned at `1ed2f5a`, Apache-2.0, **ESP-IDF `v6.0.3`**).
   - **Real upstream integration contracts (verified against `1ed2f5a`):**
     - `esp32/cmake/project.cmake` (non-forking enclosing-project include; sets `EXTRA_COMPONENT_DIRS` to SDK `main/` + `components/` and accepts `PRODUCT_CONTROL_COMPONENT`, `PRODUCT_CONTROL_EXTENSION_HEADER`, `PRODUCT_CONTROL_EXTENSION_IMPL`).
-    - `esp32/components/muse/muse_board.h` (`muse_board_t` contract + `muse_board_get()`, button edges `MUSE_BTN_*`).
-    - `esp32/components/muse/eink/muse_eink_board.h` (`muse_eink::BoardRendering` — `begin`, `present`, `invalidate`, `pending`).
-    - `esp32/components/muse/board_capabilities.h` (`board_capabilities_init()` + `components/capabilities_registry/` registration for Charm IMU/NFC/haptics/FP1/modem).
-    - `esp32/main/voice_board.h` (`VOICE_MIC_RATE 16000`, `VOICE_SPEAKER_RATE 48000`, `voice_board_init()`, `voice_board_mic_*()`).
-    - `esp32/components/camera/camera_sscma.h` (`Himax HX6538` WiseEye2 SPI bridge, `.reset = NULL` for power-up reset).
+    - `esp32/cmake/esp_lvgl_adapter_fix.cmake` (patches `espressif/esp_lvgl_adapter 0.6.4` pause handshake race at build time without modifying managed files).
+    - `esp32/components/muse/muse_board.h` (`muse_board_t` contract + `muse_board_get()`, button edges `MUSE_BTN_*`, overridden cleanly via `-Wl,--wrap=muse_board_get`).
+    - `esp32/components/muse/boards/muse_lcd_bands.h` (`muse_lcd_bands_register`, `muse_lcd_bands_frame`, `muse_lcd_bands_windows`, `muse_lcd_bands_writes`, `muse_lcd_bands_stack_free` — 4-band PSRAM draw buffer with 2 fixed internal DMA bounce buffers).
+    - `esp32/components/camera/camera_sscma.h` (`Himax HX6538` WiseEye2 SPI bridge, `.reset = NULL` for power-up RC POR).
     - `esp32/components/muse/muse_passcode_core.h` (`muse_passcode_core.c` / `muse_passcode_ui.c` 4-digit PIN lock + exponential backoff).
-- **Display & Touch SDK:** [`Free-Ink/freeink-sdk`](https://github.com/Free-Ink/freeink-sdk) (`2c047df7`, MIT) — `Uc8253MurphyDriver` (`240×416` / `416×240` landscape `1-bpp`), `FT6336U` (`0x38`), and `FrontlightManager` (`LEDC` `25 kHz`).
-- **Flash Partition Table (`partitions_muse.csv` vs `partitions_muse_8mb.csv`):**
-  - `N16R8` (`16 MB`) uses upstream `esp32/partitions_muse.csv`: `nvs` (`0xC000`), `otadata` (`0x2000`), `phy_init` (`0x1000`), `ota_0` (`4M`), `ota_1` (`4M`), `prod_data` (`0x1000`), `prod_bak` (`0x1000`), `apps` (`2M` LittleFS), `files` (`4M` LittleFS), **`mg_queue` (`1856 KB` offline BLE/voice clip queue)**.
-  - By contrast, `esp32/partitions_muse_8mb.csv` shrinks `ota_0`/`ota_1` to `0x3E0000` (`~3.875 MB`) and **omits `apps`, `files`, and `mg_queue`** — justifying `16 MB` `N16R8` for `esp_modem` PPPoS + FreeInk + offline store-and-forward.
-- **Licensing obligation:** Retaining Apache-2.0 components requires keeping upstream copyright headers and shipping a top-level `NOTICE` file when `firmware/` code is added.
+- **Display & Touch Managed Components (ESP Component Registry):**
+  - `espressif/esp_lcd_co5300: "^2.2.0"` (`480 × 480` QSPI `RGB565` AMOLED, 4-column / 2-row window rounder, DCS `0x51` brightness, `SLPIN`/`SLPOUT` `0x10`/`0x11`).
+  - `waveshare/esp_lcd_touch_cst9217: "^1.0.4"` (drives `CST9220` at `I2C0 0x5A` per upstream `waveshare-s3-216.md`, deep-sleep `0xD1 0x05`).
+  - `espressif/esp_lvgl_adapter: "0.6.4"` + `lvgl/lvgl: "9.5.0"`.
+- **Flash Partition Table (`partitions_charm.csv`, `8 MB`) & `32 GB` eMMC:**
+  - `ESP32-S3-PICO-1-N8R8` (`8 MB` QSPI flash) uses `firmware/partitions_charm.csv`: `nvs` (`48 KB`), `otadata` (`8 KB`), `phy_init` (`4 KB`), `ota_0` (`3 MB`), `ota_1` (`3 MB`), `prod_data` (`4 KB`), `prod_bak` (`4 KB`), `apps` (`512 KB` LittleFS), `files` (`512 KB` LittleFS), and `mg_queue` (`0xD0000` = `832 KB`).
+  - Soldered **`32 GB` eMMC 5.1 (`U_EMMC` `KLMBG2JETD-B041`)** mounts at `/sdcard` over **`1-bit` SDMMC (`SDMMC_HOST_SLOT_1`, `GPIO21/38/39` @ `40 MHz`)** for large offline camera/voice media spooling (`charm_sdcard_queue.c`).
+- **Licensing obligation:** Retaining Apache-2.0 components requires keeping upstream copyright headers and shipping a top-level `NOTICE` file.
 
-## 2. Non-Forking Repository Layout & `board_charm.h` Pin Contract
+## 2. Non-Forking Repository Layout & `board_charm_v6.h` Pin Contract
 
 Per `muse-gadget-sdk/esp32/docs/product-integration.md`, `firmware/` wraps the upstream SDK as a git submodule (zero SDK edits) and passes `PRODUCT_CONTROL_*` before `include(.../esp32/cmake/project.cmake)`:
-
-```cmake
-# firmware/CMakeLists.txt (non-forking integration)
-cmake_minimum_required(VERSION 3.16)
-set(PRODUCT_CONTROL_COMPONENT charm_product_control)
-set(PRODUCT_CONTROL_EXTENSION_HEADER product_control_extension.h)
-set(PRODUCT_CONTROL_EXTENSION_IMPL product_control_extension.inc)
-include(${CMAKE_CURRENT_LIST_DIR}/third_party/muse-gadget-sdk/esp32/cmake/project.cmake)
-project(charm)
-```
 
 ```text
 firmware/
 ├── CMakeLists.txt
-├── sdkconfig.defaults              # ESP32-S3, 16MB QSPI flash, 8MB Octal PSRAM, partitions_muse.csv
+├── sdkconfig.defaults              # ESP32-S3-PICO-1-N8R8, 8MB QIO flash, 8MB Octal PSRAM, partitions_charm.csv
 ├── third_party/muse-gadget-sdk/    # Git submodule @ 1ed2f5a (unmodified)
 └── components/
-    ├── charm_product_control/      # PRODUCT_CONTROL_EXTENSION_HEADER/IMPL for cellular/FP1/privacy hooks
-    ├── board_charm_v5/             # Implements muse_board.h, muse_eink_board.h, voice_board.h, board_capabilities.h
-    │   ├── include/board_charm.h   # Single source of truth for all GPIO + U15 PCA9535 pin defines
-    │   ├── board_charm_v5.c        # Pin init, single SPI2_HOST owner, I2C0 init, U15 shadow reg
-    │   ├── expander_pca9535.c      # Atomic bitmask R/W + EXP_INT_N (GPIO4) demux
-    │   ├── power_policy.c          # Wi-Fi/LTE-M hysteresis, U8/U13/U14/U18/Q5 rails, >=2s R502-A gate
-    │   └── privacy_lock.c          # SW3 LOCK/LIVE/MIC-OFF + FP1 UART2 + muse_passcode_core.c PIN fallback
-    ├── epd_freeink/                # Wraps Uc8253MurphyDriver + FT6336U + FrontlightManager (GPIO21 + U15 P0.5 FL_EN)
-    ├── modem_sim7080g/             # esp_modem PPPoS over UART1 (TXU0204/TXU0102) + GPIO46 PWRKEY + PSM/eDRX
-    └── fp_r502a/                   # Grow R502-A UART2 (GPIO47/48) match-on-module + sleep/power-gate
+    ├── charm_product_control/      # __wrap_muse_board_get + PRODUCT_CONTROL_EXTENSION_HEADER/IMPL
+    ├── board_charm_v6/             # Board pinout, PCA9535AHF, SPI3, I2C0+TCA9548A+BMI270, eMMC, audio, deep sleep
+    │   ├── include/board_charm_v6.h
+    │   ├── include/board_charm.h   # Compatibility alias including board_charm_v6.h
+    │   ├── board_charm_v6.c        # Pin init, SPI3_HOST init, I2C0 init, U15 shadow reg
+    │   ├── expander_pca9535.c      # Atomic bitmask R/W + EXP_INT_N (GPIO11) demux
+    │   ├── spi3_bus.c              # Recursive mutex arbitrating HX6538 CAM1 (GPIO10) & FP1 (GPIO12)
+    │   ├── i2c0_devices.c          # MAX17048, BMI270, ST25DV04KC, U25 TCA9548A -> DRV2605L (0x5A)
+    │   ├── storage_emmc.c          # 1-bit SDMMC_HOST_SLOT_1 mount at /sdcard for 32 GB KLMBG2JETD-B041
+    │   └── power_policy.c          # Rail gating, VBUS/fuel gauge, deep sleep EXT1 wakeup
+    ├── charm_display/              # CO5300 QSPI (SPI2_HOST) + CST9220/9217 + muse_lcd_bands_register
+    ├── charm_camera/               # HX6538 SSCMA over SPI3_HOST + /sdcard eMMC spool queue
+    ├── charm_cellular/             # EG800Q-NA Cat-1 bis esp_modem PPPoS default (SIM7080G selectable)
+    ├── charm_fingerprint/          # Top-edge bare SPI FP1 strip (SPI3_HOST, CS=GPIO12, P0.7/P1.1)
+    └── charm_auth/                 # SW3 LOCK/LIVE/MIC-OFF + FP1 + muse_passcode_core.c PIN fallback
 ```
 
-### `board_charm.h` Pin Header Contract
+### `board_charm_v6.h` Pin Header Contract (`33` usable GPIOs; `GPIO33–37` reserved for Octal PSRAM)
 
 ```c
 #pragma once
-/* Native ESP32-S3-WROOM-1-N16R8 GPIOs */
+/* Buttons (RTC wake capable) */
 #define CHARM_GPIO_BOOT_PAD          GPIO_NUM_0
-#define CHARM_GPIO_BTN_TALK_N        GPIO_NUM_1   /* RTC wake, ext 10k PU */
-#define CHARM_GPIO_BTN_SNAP_N        GPIO_NUM_2   /* RTC wake, ext 10k PU */
-#define CHARM_GPIO_BTN_POWER_N       GPIO_NUM_3   /* RTC wake, ext 10k PU (JTAG strap=1) */
-#define CHARM_GPIO_EXP_INT_N         GPIO_NUM_4   /* RTC wake, U15 INT#, ext 10k PU */
-#define CHARM_GPIO_IMU_INT1          GPIO_NUM_5   /* RTC wake, U10 INT1 */
-#define CHARM_GPIO_TP_INT_N          GPIO_NUM_6   /* RTC wake, TP1 INT#, ext 10k PU */
-#define CHARM_GPIO_I2C_SDA           GPIO_NUM_7   /* I2C0 400kHz, ext 4.7k PU */
-#define CHARM_GPIO_I2C_SCL           GPIO_NUM_8   /* I2C0 400kHz, ext 4.7k PU */
-#define CHARM_GPIO_EPD_BUSY          GPIO_NUM_9
-#define CHARM_GPIO_EPD_CS_N          GPIO_NUM_10  /* SPI2 CS0, ext 10k PU */
-#define CHARM_GPIO_SPI2_MOSI         GPIO_NUM_11
-#define CHARM_GPIO_SPI2_SCLK         GPIO_NUM_12
-#define CHARM_GPIO_SPI2_MISO         GPIO_NUM_13
-#define CHARM_GPIO_EPD_DC            GPIO_NUM_14
-#define CHARM_GPIO_SD_CS_N           GPIO_NUM_15  /* SPI2 CS1, ext 10k PU */
-#define CHARM_GPIO_CAM_CS_N          GPIO_NUM_16  /* SPI2 CS2, ext 10k PU */
-#define CHARM_GPIO_MODEM_TX          GPIO_NUM_17  /* UART1 via U17 TXU0204 */
-#define CHARM_GPIO_MODEM_RX          GPIO_NUM_18  /* UART1 via U17 TXU0204 */
-#define CHARM_GPIO_FL_PWM            GPIO_NUM_21  /* LEDC 25kHz -> U14 TLV9001S, 100k PD */
-#define CHARM_GPIO_I2S_BCLK          GPIO_NUM_38
-#define CHARM_GPIO_I2S_WS            GPIO_NUM_39
-#define CHARM_GPIO_I2S_DIN           GPIO_NUM_40  /* 10k PD when Q1 cuts MK1 */
-#define CHARM_GPIO_I2S_DOUT          GPIO_NUM_41
-#define CHARM_GPIO_MODEM_RTS         GPIO_NUM_42  /* UART1 via U17 TXU0204 */
+#define CHARM_GPIO_BTN_TALK_N        GPIO_NUM_1   /* SW1 TALK, RTC wake, ext 10k PU */
+#define CHARM_GPIO_BTN_SNAP_N        GPIO_NUM_2   /* SW2 SNAP, RTC wake, ext 10k PU */
+#define CHARM_GPIO_BTN_POWER_N       GPIO_NUM_3   /* SW4 POWER, RTC wake, JTAG strap=1 */
+
+/* Display QSPI (SPI2_HOST — dedicated to CO5300 480x480 AMOLED) */
+#define CHARM_GPIO_OLED_D0           GPIO_NUM_4
+#define CHARM_GPIO_OLED_D1           GPIO_NUM_5
+#define CHARM_GPIO_OLED_D2           GPIO_NUM_6
+#define CHARM_GPIO_OLED_D3           GPIO_NUM_7
+#define CHARM_GPIO_OLED_CS_N         GPIO_NUM_8
+#define CHARM_GPIO_OLED_SCLK         GPIO_NUM_9
+
+/* Shared SPI3_HOST (HX6538-A SSCMA camera + Top-edge FP1 SPI strip) */
+#define CHARM_GPIO_CAM_CS_N          GPIO_NUM_10  /* SPI3 CS0 -> HX6538-A */
+#define CHARM_GPIO_EXP_INT_N         GPIO_NUM_11  /* U15 PCA9535AHF INT#, RTC wake */
+#define CHARM_GPIO_FP_CS_N           GPIO_NUM_12  /* SPI3 CS1 -> FP1 SPI strip */
+#define CHARM_GPIO_IMU_INT1          GPIO_NUM_13  /* U10 BMI270 INT1 WoM, RTC wake */
+#define CHARM_GPIO_I2C_SCL           GPIO_NUM_14  /* Shared I2C0 400kHz, ext 4.7k PU */
+#define CHARM_GPIO_I2C_SDA           GPIO_NUM_15  /* Shared I2C0 400kHz, ext 4.7k PU */
+
+/* Cellular Cat-1 bis UART1 (Quectel EG800Q-NA via TXU0204/TXU0102) */
+#define CHARM_GPIO_MODEM_TX          GPIO_NUM_16
+#define CHARM_GPIO_MODEM_RX          GPIO_NUM_17
+#define CHARM_GPIO_MODEM_RTS         GPIO_NUM_18
+#define CHARM_GPIO_USB_D_N           GPIO_NUM_19  /* USB-C D- (USB Serial/JTAG + OTG) */
+#define CHARM_GPIO_USB_D_P           GPIO_NUM_20  /* USB-C D+ (USB Serial/JTAG + OTG) */
+
+/* Soldered 32GB eMMC (SDMMC 1-bit @ 40 MHz) */
+#define CHARM_GPIO_EMMC_CLK          GPIO_NUM_21
+#define CHARM_GPIO_EMMC_CMD          GPIO_NUM_38
+#define CHARM_GPIO_EMMC_D0           GPIO_NUM_39
+
+/* Full-duplex I2S0 (ICS-43434 + MAX98357A) */
+#define CHARM_GPIO_I2S_BCLK          GPIO_NUM_40
+#define CHARM_GPIO_I2S_WS            GPIO_NUM_41
+#define CHARM_GPIO_I2S_DIN           GPIO_NUM_42
+#define CHARM_GPIO_I2S_DOUT          GPIO_NUM_43  /* Reclaimed U0TXD */
+
+/* Shared SPI3_HOST & Modem Strapping/Flow */
+#define CHARM_GPIO_SPI3_MOSI         GPIO_NUM_44  /* Reclaimed U0RXD */
 #define CHARM_GPIO_MODEM_CTS         GPIO_NUM_45  /* Strapping VDD_SPI: ext 10k PD */
 #define CHARM_GPIO_MODEM_PWRKEY_CTL  GPIO_NUM_46  /* Strapping LOG_MSG: ext 100k PD -> Q3 */
-#define CHARM_GPIO_FP_TX             GPIO_NUM_47  /* UART2 TX (drive 0V when FP off) */
-#define CHARM_GPIO_FP_RX             GPIO_NUM_48  /* UART2 RX */
+#define CHARM_GPIO_SPI3_MISO         GPIO_NUM_47
+#define CHARM_GPIO_SPI3_SCLK         GPIO_NUM_48
 
-/* U15 PCA9535PW (0x20) Expander Bit Masks */
-#define CHARM_EXP_EPD_RST_N          (1u << 0)   /* P0.0 Out */
-#define CHARM_EXP_TP_RST_N           (1u << 1)   /* P0.1 Out */
-#define CHARM_EXP_CAM_PWR_EN         (1u << 2)   /* P0.2 Out (U18/U20/U21, 100k PD) */
-#define CHARM_EXP_CHG_STAT_N         (1u << 3)   /* P0.3 In  (U5 CHG#, 100k PU) */
-#define CHARM_EXP_MODEM_EN           (1u << 4)   /* P0.4 Out (U8 EN + U13 ON, 100k PD) */
-#define CHARM_EXP_FL_EN              (1u << 5)   /* P0.5 Out (U14 SHDN#, 100k PD) */
-#define CHARM_EXP_MODEM_RST_CTL      (1u << 6)   /* P0.6 Out (Q4 gate, 100k PD) */
-#define CHARM_EXP_FP_PWR_EN          (1u << 7)   /* P0.7 Out (Q6->Q5, 100k PD) */
-#define CHARM_EXP_AMP_SD_N           (1u << 8)   /* P1.0 Out (U9 SD_MODE#, 100k PD) */
-#define CHARM_EXP_FP_WAKEUP_N        (1u << 9)   /* P1.1 In  (J7 WAKEUP, 100k PU) */
-#define CHARM_EXP_CAM_SYNC           (1u << 10)  /* P1.2 In  (U16 GPIO_INT) */
-#define CHARM_EXP_SD_CD_N            (1u << 11)  /* P1.3 In  (J4 SD_CD, 100k PU) */
-#define CHARM_EXP_SW3_LOCK_N         (1u << 12)  /* P1.4 In  (SW3 Pos1, 100k PU) */
-#define CHARM_EXP_SW3_MICOFF_N       (1u << 13)  /* P1.5 In  (SW3 Pos3, 100k PU) */
-#define CHARM_EXP_MODEM_RI_N         (1u << 14)  /* P1.6 In  (via U23 TXU0102) */
-#define CHARM_EXP_MODEM_STATUS       (1u << 15)  /* P1.7 In  (via U23 TXU0102) */
+/* U15 PCA9535AHF,128 (0x20) Expander Bit Masks */
+#define CHARM_EXP_LCD_RST_N          (1u << 0)   /* P0.0 Out: CO5300 RESET# */
+#define CHARM_EXP_TP_RST_N           (1u << 1)   /* P0.1 Out: CST9220 RESET# */
+#define CHARM_EXP_CAM_PWR_EN         (1u << 2)   /* P0.2 Out: U18/U20/U21/U22, 100k PD */
+#define CHARM_EXP_CHG_STAT_N         (1u << 3)   /* P0.3 In : U5 BQ24074 CHG#, 100k PU */
+#define CHARM_EXP_MODEM_EN           (1u << 4)   /* P0.4 Out: U8 EN + U13 ON, 100k PD */
+#define CHARM_EXP_DISP_PWR_EN        (1u << 5)   /* P0.5 Out: U24 TPS22916 DISP1 3.3V gate */
+#define CHARM_EXP_MODEM_RST_CTL      (1u << 6)   /* P0.6 Out: Q4 gate -> U3 RESET_N */
+#define CHARM_EXP_FP_PWR_EN          (1u << 7)   /* P0.7 Out: Q6->Q5 -> FP1 VCC */
+#define CHARM_EXP_AMP_SD_N           (1u << 8)   /* P1.0 Out: U9 MAX98357A SD_MODE# */
+#define CHARM_EXP_FP_IRQ_N           (1u << 9)   /* P1.1 In : J7 FP1 finger detect / IRQ */
+#define CHARM_EXP_CAM_SYNC           (1u << 10)  /* P1.2 In : U16 HX6538 GPIO_INT */
+#define CHARM_EXP_TP_INT_N           (1u << 11)  /* P1.3 In : TP1 CST9220 INT# */
+#define CHARM_EXP_SW3_LOCK_N         (1u << 12)  /* P1.4 In : SW3 Pos1 LOCK */
+#define CHARM_EXP_SW3_MICOFF_N       (1u << 13)  /* P1.5 In : SW3 Pos3 MIC-OFF */
+#define CHARM_EXP_MODEM_RI_N         (1u << 14)  /* P1.6 In : U3 RI (via U23 TXU0102) */
+#define CHARM_EXP_MODEM_STATUS       (1u << 15)  /* P1.7 In : U3 STATUS (via U23 TXU0102) */
 ```
 
-## 3. Shared Bus & Hardware Arbitration (`board_charm_v5`)
+## 3. Shared Bus & Hardware Arbitration (`board_charm_v6`)
 
-### 3.1 `SPI2_HOST` (`FSPI`) Shared Bus (`GPIO11/12/13`)
-`board_charm_v5.c` is the **sole initializer of `SPI2_HOST`** (`spi_bus_initialize()`), honoring `camera_sscma.h`'s rule that `host` may be shared only with idle devices under FreeRTOS `spi_bus_acquire_bus()` serialization:
+### 3.1 Dedicated `SPI2_HOST` QSPI (`DISP1`) vs Shared `SPI3_HOST` (`CAM1` + `FP1`)
+- **`SPI2_HOST` (QSPI, `GPIO4–9`):** Dedicated exclusively to `DISP1` (`CO5300` `480×480` AMOLED @ `40 MHz`) with `muse_lcd_bands_register(disp_cfg, 120, 480 * 8 * 2)` (`4` bands in PSRAM, `2` fixed `7.5 KB` internal DMA buffers) and `round_area` (`x1 &= ~3`, `x2 |= 3`, `y1 &= ~1`, `y2 |= 1`).
+- **`SPI3_HOST` (Shared, `GPIO44/47/48`):** `board_charm_v6.c` initializes `SPI3_HOST` once and `spi3_bus.c` serializes `CHARM_SPI3_DEV_CAM` (`GPIO10` `CAM_CS_N`, `12 MHz` `HX6538-A`) and `CHARM_SPI3_DEV_FP` (`GPIO12` `FP_CS_N`, top-edge bare SPI strip `FP1`) via a recursive mutex.
+- **`SDMMC_HOST_SLOT_1` (`1-bit`, `GPIO21/38/39`):** Dedicated to `U_EMMC` (`KLMBG2JETD-B041`, `32 GB`, `40 MHz`) mounted at `/sdcard` for offline voice/photo spooling (`charm_sdcard_queue.c`).
 
-| Device | CS Pin | Max Clock | Mode | Notes |
-|---|---|---|---|---|
-| `EPD1` (`UC8253`) | `GPIO10` (`EPD_CS_N`) | `10 MHz` | Write-only (`MISO` ignored) | Checks `GPIO9` (`EPD_BUSY`) before SPI bursts; idle between refreshes |
-| `J4` (microSD `SDSPI`) | `GPIO15` (`SD_CS_N`) | `20 MHz` | Full-duplex `SDSPI` | Matches `board_reterminal_sticky.c`; mounts FAT VFS (`/sdcard`, separate from flash `mg_queue` partition) |
-| `U16` (`HX6538-A` SSCMA) | `GPIO16` (`CAM_CS_N`) | `12 MHz` | Full-duplex `camera_sscma.c` | Powered via `U18`/`U20`/`U21` (`U15 P0.2`) only during capture; `.reset = NULL` (RC POR); `CAM_SYNC` on `U15 P1.2` |
+### 3.2 `I2C0` (`400 kHz`, `GPIO14/15`), `U25 TCA9548APWR` Mux & `U15` Interrupt Demux
+- Direct `I2C0` hosts `TP1` (`CST9220` `0x5A`), `U6` (`MAX17048G` `0x36`), `U10` (`BMI270` `0x68`), `U11` (`ST25DV04KC` `0x53/0x57`), `U15` (`PCA9535AHF,128` `0x20`), and `U25` (`TCA9548APWR` `0x70`).
+- **Address `0x5A` isolation:** `U12` (`DRV2605LDGST` ERM haptic driver, `0x5A`) sits behind `U25` channel 0 (`SD0`/`SC0`). All `U12` reads/writes bracket `mux_select(0x01)` -> `DRV2605L` -> `mux_select(0x00)` under the shared `I2C0` mutex so `TP1` (`0x5A`) never collides with `U12`.
+- **`U15` (`PCA9535AHF,128`, true Hi-Z POR)** aggregates `CHG_STAT_N`, `FP_IRQ_N`, `TP_INT_N`, `SW3_LOCK_N`, `SW3_MICOFF_N`, and `MODEM_RI_N` onto `GPIO11` (`EXP_INT_N`).
 
-### 3.2 `I2C0` (`400 kHz`, `GPIO7/8`) & `U15` (`PCA9535PW`) Interrupt Demux
-- Shared `I2C0` hosts `TP1` (`0x38`), `U6` (`0x36`), `U10` (`0x6A`), `U11` (`0x53/0x57`), `U12` (`0x5A`), and `U15` (`0x20`).
-- `U15` (`PCA9535PW,118`, true Hi-Z POR) aggregates 6 slow inputs (`CHG_STAT_N`, `FP_WAKEUP_N`, `SW3_LOCK_N`, `SW3_MICOFF_N`, `MODEM_RI_N`, `SD_CD_N`) onto `GPIO4` (`EXP_INT_N`, active-LOW open-drain).
-- **Boot & reset safety:** `U15` output shadow register initializes all enables (`P0.2 CAM_PWR_EN`, `P0.4 MODEM_EN`, `P0.5 FL_EN`, `P0.7 FP_PWR_EN`, `P1.0 AMP_SD_N`) to `0`; external `100 kΩ` pull-downs hold rails OFF before `I2C0` initializes.
+## 4. Power, Radio (`EG800Q-NA`), Fingerprint (`FP1`) & Privacy State Machines
 
-## 4. Power, Radio, Fingerprint & Privacy State Machines
+- **Cellular Radio Hysteresis (`charm_cellular` + `charm_radio_policy.c`):** `U8` (`TPS63020` `3.8 V`) + `U13` (`TPS22965` `4 A`) + `U3` (`EG800Q-NA` Cat-1 bis) stay **hard-OFF (`U15 P0.4 = 0`) while Wi-Fi is associated**. After `120 s` offline, assert `MODEM_EN = 1`, pulse `GPIO46` (`PWRKEY` `600 ms`), poll `MODEM_STATUS` (`P1.7`), and attach `esp_modem` PPPoS (`115200 -> 921600 bps`, 4-wire RTS/CTS). After `300 s` stable Wi-Fi, drain `/sdcard` spool, send `AT+QPOWD` (`SIM7080G` fallback uses `AT+CPOWD=1`), and drop `MODEM_EN = 0`.
+- **Fingerprint (`charm_fingerprint`):** Top-edge bare SPI strip on `SPI3_HOST` (`GPIO12`), power-gated via `U15 P0.7 FP_PWR_EN` (`Q5`/`Q6`, `>= 2.0 s` off-to-on cooldown guard) with `FP_IRQ_N` on `P1.1`; drives `charm_auth` unified unlock alongside `muse_passcode_core.c` 4-digit touch PIN fallback.
+- **Privacy (`SW3` + `charm_privacy_lock.c`):** `MIC-OFF` (`P1.5 = 0`) and `LOCK` (`P1.4 = 0`) hardware-cut `MK1` via `Q1`; `LOCK` also locks UI/buttons via `muse_passcode_core.c`.
+- **Deep Sleep (`power_policy.c`):** Active `ext1` wake pins `GPIO1` (`SW1`), `GPIO2` (`SW2`), `GPIO3` (`SW4`), `GPIO11` (`EXP_INT_N`), `GPIO13` (`BMI270` `IMU_INT1`). Pre-sleep drops `DISP_PWR_EN`, `LCD_RST_N`, `TP_RST_N`, `AMP_SD_N`, `CAM_PWR_EN`, `FP_PWR_EN`, and places `BMI270` / `DRV2605L` into standby.
 
-### 4.1 Cellular Radio Hysteresis (`modem_sim7080g` + `power_policy.c`)
-- **Rule (`board-spec.md` §11):** `U8` (`3.8 V` buck-boost) + `U13` (`TPS22965DSGR`) + `U3` (`SIM7080G`) are **hard-OFF (`U15 P0.4 MODEM_EN = 0`) whenever Wi-Fi is associated**, drawing `0.1 µA` (`U8` disabled).
-- **Wi-Fi -> LTE-M transition:** Start a `120 s` timer when Wi-Fi disconnects or fails TLS reachability; on expiry assert `MODEM_EN = 1` (brings up `U8` + soft-starts `U13` into `CBULK`), pulse `GPIO46` (`MODEM_PWRKEY_CTL` -> `Q3`), wait for `MODEM_STATUS` (`U15 P1.7 = 1`), and attach `esp_modem` PPPoS (`115200` -> `921600` baud with `RTS/CTS` on `GPIO42/45`).
-- **LTE-M -> Wi-Fi transition:** When Wi-Fi stays stably associated and reachable for `300 s`, drain `mg_queue` / SD spool, gracefully `AT+CPOWD=1`, then deassert `MODEM_EN = 0`.
-- **Strapping & zero back-power:** `U17` (`TXU0204PWR`) and `U23` (`TXU0102DCUR`) tie `OE` directly to `U3 VDD_EXT` (`1.8 V`) with `10 kΩ` pull-downs to GND, forcing all pins Hi-Z when `U3` is OFF. `GPIO45` (`10 kΩ` PD -> `VDD_SPI = 3.3 V`) and `GPIO46` (`100 kΩ` PD -> `LOG_MSG = 0`) strap cleanly without fighting internal pull-ups.
+## 5. Host & CI Verification
 
-### 4.2 Fingerprint (`fp_r502a`), `muse_passcode_core.c` & Lock UI
-- Standby: `3.3VT` stays powered (`~2 µA`), `Q5`/`Q6` keep `VCC_3.3V` OFF (`U15 P0.7 = 0`), and `GPIO47` (`FP_TX`) is driven LOW (`0 V`) to prevent back-powering `R502-A` through ESD diodes.
-- Wake: Finger touch pulls `WAKEUP_N` LOW -> `U15 P1.1` -> `GPIO4` (`EXP_INT_N`) -> ESP32 wakes -> asserts `FP_PWR_EN = 1` (enforcing `>= 2.0 s` off-time since last power-down per `R502-A` manual) -> runs `GenImg`/`Search` match-on-module over `UART2` (`57600` baud) -> drops `UART2 TX` LOW and sets `FP_PWR_EN = 0`.
-- **Unified unlock UI (`muse_passcode_core.c` + `muse_passcode_ui.c` + `FP1`):** Charm reuses upstream `muse_passcode_core.c` (SHA-256 salted PIN record, `5` free tries then `30 s -> 1 -> 2 -> 4 -> 5 min` backoff, auto-lock on screen-off / `5 min` idle, never during a Live turn). When `FP1` matches, `privacy_lock.c` clears the passcode lock state cleanly (bypassing PIN entry); after `5` failed `FP1` touches or if sensor is unavailable, `muse_passcode_ui.c` presents the `3×4` touch keypad on `EPD1`/`TP1`.
-
-### 4.3 Privacy & Lock State Machine (`SW3` + `privacy_lock.c`)
-- **`SW3 = MIC-OFF`** (`P1.5 = 0`, `P1.4 = 1`): `MIC_LIVE_N` floats HIGH (`100 kΩ` PU) so hardware P-FET `Q1` physically cuts `MK1` `VDD`; firmware mutes voice-capture UI and renders `[MIC OFF]` on `EPD1`.
-- **`SW3 = LOCK`** (`P1.4 = 0`, `P1.5 = 1`): **`Q1` is ALSO hardware-OFF** (`MIC_LIVE_N = 1`); firmware disables `SW1` (`TALK`) and `SW2` (`SNAP`), clears unlocked session state, and locks via `muse_passcode_core.c`.
-- **`SW3 = LIVE`** (`P1.4 = 1`, `P1.5 = 1`): `MIC_LIVE_N = 0` turns `Q1` ON (`MK1` powered); normal unlocked operation.
-
-### 4.4 Deep-Sleep Wake & Pre-Sleep Shutdown
-- **Active wake sources (`ext1` / `RTC_GPIO`):** `GPIO1` (`SW1 TALK`), `GPIO2` (`SW2 SNAP`), `GPIO3` (`SW4 POWER`), `GPIO4` (`EXP_INT_N`), `GPIO5` (`IMU_INT1`), `GPIO6` (`TP_INT_N` when armed).
-- **Pre-sleep shutdown:** `FL_PWM = 0` (`GPIO21`), `U15` sets `FL_EN = 0` (`U14` to `0.5 µA` / Hi-Z), `AMP_SD_N = 0`, `CAM_PWR_EN = 0`, `FP_PWR_EN = 0` (`>= 2 s` timestamp recorded), `TP_RST_N = 0` (if touch wake disarmed).
-
-## 5. Voice, Camera & Offline Store-and-Forward
-
-- **Voice turn (`SW1`):** Assert `AMP_SD_N = 1` only for TTS playback (`U9 MAX98357A`); capture `16 kHz / 16-bit` mono PCM from `MK1` via `I2S0` (`GPIO38–41`), stream or buffer to flash `mg_queue` partition (and `/sdcard` overflow if mounted) when offline.
-- **Photo note (`SW2`):** Assert `U15 P0.2 CAM_PWR_EN = 1`, wait for `U16` RC POR + SSCMA boot, trigger `640×480` JPEG capture (`<= 150 KB`) over `SPI2` (`camera_sscma.h`), immediately set `CAM_PWR_EN = 0`, render thumbnail/confirm on `EPD1` (`0.25 s` partial refresh), and upload or spool to `/sdcard`.
-
-## 6. Flash Security & Bring-Up Verification Strategy
-
-1. **Security:** Enable ESP32-S3 **Secure Boot v2** + **Flash Encryption** at initial bring-up; store Muse credentials and `muse_passcode_core` PIN hash in encrypted `nvs`.
-2. **Host-native CI tests (`cmake` + `gcc`):** Pure-C unit tests (zero hardware required) covering `power_policy.c` Wi-Fi/LTE-M hysteresis, `expander_pca9535.c` shadow masks, `fp_r502a` `2 s` cooldown invariant, `privacy_lock.c` state transitions, and upstream `esp32/tests/test_muse_passcode.py`.
-3. **Phase 0 dev-kit bench:** Bring up `ESP-IDF v6.0.3` + `ESP32-S3-N16R8` + `GDEY037T03-FT21` (`DESPI-C02`) + `Grove Vision AI V2` (`HX6538`) + `SIM7080G` breakout + `R502-A` before Rev A PCBA fabrication.
+1. **ASan/UBSan CTest suite (`firmware/tests/`):** `test_board_drivers`, `test_subsystems`, `test_auth_and_product`, `test_sdk_contracts`, and `test_board_spec_sync.py`.
+2. **Upstream Muse SDK hook suite:** `firmware/third_party/muse-gadget-sdk/esp32/tests/test_product_hooks.py`.
+3. **ESP-IDF `v6.0.3` build (`.github/workflows/ci.yml`):** Full `idf.py set-target esp32s3 && idf.py build` on `main`, `step3-firmware`, and `step3-v6-firmware`.

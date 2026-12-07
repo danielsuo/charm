@@ -6,28 +6,29 @@ in a pocket for days.
 
 ## Status
 
-Design converged Dec 6, 2026 (`v18` / `board-spec.md` v5). Hardware spec, conflict-free GPIO/expander map, BOM, and `muse-gadget-sdk` firmware architecture are locked; KiCad schematic capture and Phase 0 bench bring-up are next. Not yet fabricated.
+Option B Tier 3 (`v6` / `v19`, Square AMOLED) promoted to canonical Dec 6, 2026. Hardware spec, conflict-free 33-GPIO `ESP32-S3-PICO-1-N8R8` + `PCA9535AHF,128` expander map, `U25 TCA9548APWR` mux isolation, BOM, and `muse-gadget-sdk` Step 3b firmware are aligned; KiCad layout (`step4`) and Phase 0 bench bring-up are next. *(Option A `v5` portrait e-ink remains preserved on git branches `step2-spec-v5` and `step3-firmware`.)*
 
 ## The device
 
-- **≈ 59.0 × 104.0 × 6.8 mm** (`6.4 mm` with bare-FPC fingerprint option), portrait, ~75–85 g
-- **Partitioned double-sided cavity:** Upper double-sided electronics bay (`53 × 54 mm`) + lower battery bay (`48 × 44 × 3.4 mm`) + `5.0 mm` top RF clear band above `EPD1`, `0.8 mm` 4-layer PCBA seated in a **non-conductive CNC carrier frame** (FR4/G10 or PEEK/glass-filled nylon — no aluminum near RF) covered by the full-face e-ink laminate.
-- **Display:** GoodDisplay `GDEY037T03-FT21` — 3.7″ e-paper (`240×416` / `416×240` landscape, `UC8253` + `DESPI-C02` discrete boost), factory-integrated `FT6336U` touch (`J5`) + 9-LED front light (`J9`, `TLV9001S` shutdown-capable op-amp + `AO3400A` low-dropout sink).
-- **Brain:** `ESP32-S3-WROOM-1-N16R8` (`16 MB` QSPI flash + `8 MB` octal PSRAM + onboard PCB antenna), running `facebookincubator/muse-gadget-sdk` (ESP-IDF `v6.0.3`, non-forking `project.cmake`) + `Free-Ink/freeink-sdk`, plus `PCA9535PW` I2C GPIO expander (`U15`).
-- **Radios:** Wi-Fi primary; `SIMCom SIM7080G` LTE-M/NB-IoT (`TXU0204`/`TXU0102` push-pull `Ioff` translators + `TPS22965` `4 A` switch + gated `U8` + `Ignion NN03-310` `30×3×1 mm` chip antenna + `J8` nano-SIM) — cellular is hard-OFF while Wi-Fi is associated.
-- **Camera:** Rear-only `OV5647`/`OV5640` 22-pin `0.5 mm` MIPI CSI-2 module bridged via Himax `HX6538-A` (`WiseEye2` over shared `SPI2`, matching `camera_sscma.c`), sunk into a top-right board cutout.
-- **Unlock & Privacy:** Rear upper-center `Grow R502-A` capacitive fingerprint (`4.2 mm` pocket, `2 µA` standby) + 4-digit touch PIN fallback (`muse_passcode_core.c`); edge TALK, SNAP, POWER buttons + 3-position privacy slider (`LOCK / LIVE / MIC-OFF` — `Q1` cuts mic power in hardware in both `MIC-OFF` and `LOCK`).
-- **Battery:** `~650–750 mAh` standard LiPo (`344448`-class) in the lower `3.4 mm` bay; USB-C mid-mount (`J1`) in a bottom-edge `1.6 mm` shelf/notch; `BQ24074` + `TPS63020` buck-boosts (`3.3 V` & gated `3.8 V`).
-- **Audio:** Bottom-port I2S MEMS mic + `MAX98357A` amp + `Same Sky CMS-15118C-SP` (`15.0×11.0×3.0 mm`) speaker (no Bluetooth audio — ESP32-S3 has no A2DP; see design notes).
+- **≈ 54.0 × 54.0 × 6.10 mm** (`5.80 mm` in the battery bay), true square pocket slab (`50.0 × 50.0 mm` inner cavity in a non-conductive CNC carrier frame).
+- **Coplanar `[BT1 || L-Shaped 6L PCB]` cavity:** `20.0 × 35.0 mm` battery bay + `1,268.7 mm²` `0.60 mm` 6-layer double-sided PCB + contiguous `6.70 mm` Top/Right L-shaped RF clear zone strictly outside the display shield.
+- **Display:** `2.16"` `480 × 480` true-square QSPI AMOLED (`CO5300` + integrated `CST9220` capacitive touch on `24-pin 0.5 mm` ZIF FPC `J4`), `VCC3V3`-only supply gated via `U24` (`TPS22916BYFPR`).
+- **Brain:** `ESP32-S3-PICO-1-N8R8` (`8 MB` QSPI flash + `8 MB` octal PSRAM, `partitions_muse_8mb.csv`, `GPIO33–37` reserved for PSRAM), running `facebookincubator/muse-gadget-sdk` (ESP-IDF `v6.0.3`, non-forking `project.cmake`, `esp_lcd_co5300`, `esp_lcd_touch_cst9217`, `esp_lvgl_adapter`, `muse_lcd_bands_register`), plus `U15` `PCA9535AHF,128` (`0x20`) and `U25` `TCA9548APWR` (`0x70`) mux isolating `U12 DRV2605L` (`0x5A`) from `TP1 CST9220` (`0x5A`).
+- **Storage:** Soldered `32 GB` eMMC 5.1 (`Samsung KLMBG2JETD-B041`, `1-bit` SDMMC on `GPIO21/38/39` @ `40 MHz`, mounted at `/sdcard`).
+- **Radios:** Wi-Fi primary (`2.4 GHz` ceramic `ANT2` `2450AT42A100E`); North America LTE Cat-1 bis `Quectel EG800Q-NA` (`10/5 Mbps`, `TXU0204`/`TXU0102` push-pull `Ioff` translators + `TPS22965` `4 A` switch + gated `U8` `TPS63020` + `Ignion NN03-310` `30×3×1 mm` chip antenna + `J8` nano-SIM) — cellular is hard-OFF while Wi-Fi is associated.
+- **Camera:** Rear-only `OV5647`/`OV5640` 22-pin `0.5 mm` MIPI CSI-2 module bridged via Himax `HX6538-A` (`WiseEye2` over shared `SPI3_HOST` with `FP1`, matching `camera_sscma.c`).
+- **Unlock & Privacy:** Top-edge bare SPI fingerprint strip (`FPC1540`/`GF3208`-class on shared `SPI3_HOST`, `J7`) + 4-digit touch PIN fallback (`muse_passcode_core.c`); edge TALK, SNAP, POWER buttons + 3-position privacy slider (`LOCK / LIVE / MIC-OFF` — `Q1` cuts mic power in hardware in both `MIC-OFF` and `LOCK`).
+- **Battery:** `~420–450 mAh` LiPo (`322035`-class, `3.20 mm` tall) in the coplanar bay; USB-C mid-mount (`J1`, Hanbo `MC-109-C16-EP16`) in a bottom-edge stepped notch; `BQ24074` + `TPS63020` buck-boosts (`3.3 V` & gated `3.8 V`) + `MAX17048G` (`0x36`).
+- **Audio & Sensors:** Bottom-port I2S MEMS mic (`ICS-43434`) + `MAX98357A` amp + `Dragonstate HDK-150806ZA-1P` (`15.0×8.0×2.9 mm` IP67) speaker; `BMI270` (`0x68`) 6-axis IMU; `ST25DV04KC` (`0x53/0x57`) NFC tag; `DRV2605L` (`0x5A` behind `U25` Ch0) ERM haptics.
 
 ## Repo layout
 
-- `docs/design-notes.md` — the decision log (`v1` → `v18`), with reasoning and closed alternatives.
-- `docs/board-spec.md` — the buildable v5 spec: chip selections, `28+2+3`-pin GPIO + `U15` expander map, power tree, mechanical XY+Z bays, and PCB/carrier spec. **This is what KiCad schematic capture starts from.**
-- `docs/firmware-architecture.md` — `ESP-IDF v6.0.3` / non-forking `muse-gadget-sdk` `project.cmake` / `Free-Ink` HAL, `board_charm.h` pin header contract, partition table, bus arbitration, radio hysteresis, and privacy/fingerprint state machines.
-- `hardware/bom.csv` — verified Rev A bill of materials synced 1:1 with `docs/board-spec.md` v5.
+- `docs/design-notes.md` — the decision log (`v1` → `v19`), with reasoning and closed alternatives.
+- `docs/board-spec.md` — the canonical `v6` (Option B Tier 3) spec: chip selections, 33-GPIO `PICO-1-N8R8` + `U15` expander map, `U25` mux, power tree, coplanar XY+Z bays, and PCB/carrier spec.
+- `docs/firmware-architecture.md` — `ESP-IDF v6.0.3` / non-forking `muse-gadget-sdk` `project.cmake` / `CO5300`+`CST9220` AMOLED HAL, `board_charm_v6.h` pin contract, `partitions_muse_8mb.csv` + `32 GB` eMMC `/sdcard`, `SPI3` & `I2C0/TCA9548A` arbitration, `EG800Q-NA` radio hysteresis, and privacy/fingerprint state machines.
+- `hardware/bom.csv` — verified Rev A bill of materials synced 1:1 with `docs/board-spec.md` (`v6`).
 - `hardware/` — KiCad project (schematics, layout) — *to come*
-- `firmware/` — ESP-IDF firmware — *to come*
+- `firmware/` — ESP-IDF firmware + ASan/UBSan host tests (`test_board_drivers`, `test_subsystems`, `test_auth_and_product`, `test_sdk_contracts`, `test_board_spec_sync`)
 
 ## Production plan
 

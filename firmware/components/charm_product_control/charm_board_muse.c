@@ -3,10 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Implements muse_board_t (__wrap_muse_board_get) and runtime wiring for
- * Charm v5 without modifying third_party/muse-gadget-sdk.
+ * Charm v6 (480x480 CO5300 AMOLED + CST9220 touch + 32 GB eMMC + SPI3 FP1)
+ * without modifying third_party/muse-gadget-sdk.
  */
 
-#include "board_charm.h"
+#include "board_charm_v6.h"
 #include "charm_auth.h"
 #include "charm_camera.h"
 #include "charm_cellular.h"
@@ -24,7 +25,7 @@ const charm_product_runtime_t *charm_product_runtime_get(void)
 
 #if defined(ESP_PLATFORM)
 #include "audio_charm.h"
-#include "eink/muse_eink.h"
+#include "boards/muse_lcd_bands.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "expander_pca9535.h"
@@ -38,7 +39,6 @@ static const char *TAG = "charm.muse_board";
 static muse_gpio_button_t s_btn_talk;
 static muse_gpio_button_t s_btn_snap;
 static muse_gpio_button_t s_btn_power;
-static bool s_touch_down = false;
 
 static charm_fp_transport_t s_fp_tr;
 static charm_fp_t s_fp;
@@ -65,9 +65,6 @@ static esp_err_t charm_muse_init(void)
         return err;
     }
 
-    /* Configure FreeInk pins BEFORE muse_ui_start() calls EInkDisplay::begin(). */
-    charm_display_freeink_configure_board();
-
     (void)muse_gpio_button_init(&s_btn_talk, CHARM_GPIO_BTN_TALK_N);
     (void)muse_gpio_button_init(&s_btn_snap, CHARM_GPIO_BTN_SNAP_N);
     (void)muse_gpio_button_init(&s_btn_power, CHARM_GPIO_BTN_POWER_N);
@@ -76,7 +73,7 @@ static esp_err_t charm_muse_init(void)
     charm_audio_t *audio = (charm_audio_t *)board_charm_audio();
 
     if (exp && exp->initialized) {
-        if (charm_fp_esp_transport_init(&s_fp_tr) == ESP_OK) {
+        if (charm_fp_esp_transport_init(&s_fp_tr, exp) == ESP_OK) {
             (void)charm_fp_init(&s_fp, exp, &s_fp_tr);
         }
         (void)charm_auth_init(&s_auth, &s_fp, NULL, false,
@@ -117,23 +114,6 @@ static esp_err_t charm_muse_init(void)
 static bool charm_muse_safe_key(void)
 {
     return muse_gpio_safe_key(CHARM_GPIO_BTN_TALK_N, false);
-}
-
-static bool charm_muse_touch_read(int16_t *x, int16_t *y)
-{
-    const charm_i2c_ops_t *i2c = (const charm_i2c_ops_t *)board_charm_i2c_ops();
-    if (!i2c) {
-        return false;
-    }
-    charm_touch_point_t pt = {0};
-    if (charm_touch_read(i2c, &pt) != ESP_OK || !pt.touched) {
-        s_touch_down = false;
-        return false;
-    }
-    *x = (pt.x < CHARM_EPD_WIDTH) ? (int16_t)pt.x : (int16_t)(CHARM_EPD_WIDTH - 1);
-    *y = (pt.y < CHARM_EPD_HEIGHT) ? (int16_t)pt.y : (int16_t)(CHARM_EPD_HEIGHT - 1);
-    s_touch_down = true;
-    return true;
 }
 
 static esp_err_t charm_muse_audio_init(esp_codec_dev_handle_t *spk,
@@ -237,21 +217,33 @@ static esp_err_t charm_muse_power_off(void)
 }
 
 static const muse_board_t s_charm_board = {
-    .name = "Charm v5",
-    .width = CHARM_EPD_WIDTH,
-    .height = CHARM_EPD_HEIGHT,
-    .epaper = true,
+    .name = "Charm v6",
+    .width = CHARM_OLED_H_RES,
+    .height = CHARM_OLED_V_RES,
+    .round = false,
+    .no_ring = true,
     .touch = true,
     .touch_talk = true,
-    .diagonal_in = 3.7f,
+    .diagonal_in = 2.16f,
+    .panel_w_mm = 38.8,
     .talk_button = "TALK",
     .aux_button = "SNAP",
     .power_button = "POWER",
-    .frame_ms = 250,
+    .frame_ms = 40,
+    .frame_x_align = 4,
     .init = charm_muse_init,
     .safe_key = charm_muse_safe_key,
-    .display_pause = muse_eink_display_pause,
-    .touch_read = charm_muse_touch_read,
+    .display_start = charm_display_start,
+    .display_lock = charm_display_lock,
+    .display_unlock = charm_display_unlock,
+    .set_brightness = charm_display_set_brightness,
+    .safe_display_off = charm_display_safe_off,
+    .panel_sleep = charm_display_panel_sleep,
+    .display_pause = charm_display_pause,
+    .draw_frame = muse_lcd_bands_frame,
+    .draw_windows = muse_lcd_bands_windows,
+    .panel_writes = muse_lcd_bands_writes,
+    .panel_stack_free = muse_lcd_bands_stack_free,
     .audio_init = charm_muse_audio_init,
     .set_mic_gain = charm_audio_muse_set_mic_gain,
     .audio_power = charm_muse_audio_power,

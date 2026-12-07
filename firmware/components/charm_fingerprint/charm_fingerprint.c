@@ -8,15 +8,14 @@
 #include <string.h>
 
 #if defined(ESP_PLATFORM)
-#include "driver/gpio.h"
-#include "driver/uart.h"
+#include "driver/spi_master.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
 static const char *TAG = "charm.fp";
-static bool s_uart2_ready = false;
+static spi_device_handle_t s_fp_spi = NULL;
 
 static void esp_fp_delay(void *ctx, uint32_t ms)
 {
@@ -30,90 +29,76 @@ static int64_t esp_fp_now_ms(void *ctx)
     return esp_timer_get_time() / 1000;
 }
 
-static void esp_fp_set_tx_idle_low(void *ctx, bool idle_low)
+static bool esp_fp_irq_active(void *ctx)
 {
-    (void)ctx;
-    if (idle_low) {
-        /* Prevent ESD diode back-powering when FP_PWR_EN=0 by forcing FP_TX LOW. */
-        gpio_set_direction(CHARM_GPIO_FP_TX, GPIO_MODE_OUTPUT);
-        gpio_set_level(CHARM_GPIO_FP_TX, 0);
-    } else if (s_uart2_ready) {
-        uart_set_pin(CHARM_FP_UART_PORT, CHARM_GPIO_FP_TX,
-                     CHARM_GPIO_FP_RX, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
+    charm_exp_t *exp = (charm_exp_t *)ctx;
+    uint16_t inputs = 0;
+    if (!exp || !exp->initialized || charm_exp_read_inputs(exp, &inputs) != ESP_OK) {
+        return false;
     }
+    /* FP_IRQ_N on U15 P1.1 is active-low. */
+    return (inputs & CHARM_EXP_FP_IRQ_N) == 0u;
 }
 
-static esp_err_t esp_fp_write(void *ctx, const uint8_t *tx, size_t len)
+static esp_err_t esp_fp_xfer(void *ctx, const uint8_t *tx, uint8_t *rx, size_t len)
 {
     (void)ctx;
-    if (!s_uart2_ready || !tx || len == 0) {
+    if (!s_fp_spi || len == 0) {
         return ESP_ERR_INVALID_STATE;
     }
-    uart_flush_input(CHARM_FP_UART_PORT);
-    int written = uart_write_bytes(CHARM_FP_UART_PORT, tx, len);
-    return (written == (int)len) ? ESP_OK : ESP_FAIL;
-}
-
-static esp_err_t esp_fp_read(void *ctx, uint8_t *rx, size_t len, uint32_t timeout_ms)
-{
-    (void)ctx;
-    if (!s_uart2_ready || !rx || len == 0) {
-        return ESP_ERR_INVALID_STATE;
-    }
-    int n = uart_read_bytes(CHARM_FP_UART_PORT, rx, len, pdMS_TO_TICKS(timeout_ms));
-    return (n == (int)len) ? ESP_OK : ESP_ERR_TIMEOUT;
+    spi_transaction_t t = {
+        .length = len * 8u,
+        .tx_buffer = tx,
+        .rx_buffer = rx,
+    };
+    return spi_device_polling_transmit(s_fp_spi, &t);
 }
 #endif
 
-esp_err_t charm_fp_uart2_transport_init(charm_fp_transport_t *out_transport)
+esp_err_t charm_fp_esp_transport_init(charm_fp_transport_t *out_transport, charm_exp_t *exp)
 {
     if (!out_transport) {
         return ESP_ERR_INVALID_ARG;
     }
 #if defined(ESP_PLATFORM)
-    if (!s_uart2_ready) {
-        const uart_config_t ucfg = {
-            .baud_rate = CHARM_FP_BAUD,
-            .data_bits = UART_DATA_8_BITS,
-            .parity = UART_PARITY_DISABLE,
-            .stop_bits = UART_STOP_BITS_1,
-            .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
-            .source_clk = UART_SCLK_DEFAULT,
-        };
-        esp_err_t err = uart_driver_install(CHARM_FP_UART_PORT, 512, 256, 0, NULL, 0);
+    if (!charm_spi3_is_initialized()) {
+        esp_err_t err = charm_spi3_init();
         if (err != ESP_OK) {
             return err;
         }
-        err = uart_param_config(CHARM_FP_UART_PORT, &ucfg);
-        if (err == ESP_OK) {
-            err = uart_set_pin(CHARM_FP_UART_PORT, CHARM_GPIO_FP_TX,
-                               CHARM_GPIO_FP_RX, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
-        }
-        if (err != ESP_OK) {
-            uart_driver_delete(CHARM_FP_UART_PORT);
-            return err;
-        }
-        s_uart2_ready = true;
     }
-    out_transport->write_bytes = esp_fp_write;
-    out_transport->read_bytes = esp_fp_read;
-    out_transport->set_tx_idle_low = esp_fp_set_tx_idle_low;
+    if (!s_fp_spi) {
+        const spi_device_interface_config_t dev_cfg = {
+            .clock_speed_hz = CHARM_SPI3_FP_HZ,
+            .mode = 0,
+            .spics_io_num = CHARM_GPIO_FP_CS_N,
+            .queue_size = 4,
+        };
+        esp_err_t err = spi_bus_add_device(CHARM_AUX_SPI_HOST, &dev_cfg, &s_fp_spi);
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "spi_bus_add_device(FP1) failed: %s", esp_err_to_name(err));
+            return err;
+        }
+    }
+    out_transport->xfer = esp_fp_xfer;
+    out_transport->irq_active = esp_fp_irq_active;
     out_transport->now_ms = esp_fp_now_ms;
     out_transport->delay_ms = esp_fp_delay;
-    out_transport->ctx = NULL;
+    out_transport->ctx = exp;
     return ESP_OK;
 #else
+    (void)exp;
     memset(out_transport, 0, sizeof(*out_transport));
     return ESP_ERR_NOT_SUPPORTED;
 #endif
 }
 
-void charm_fp_uart2_transport_deinit(void)
+void charm_fp_esp_transport_deinit(void)
 {
 #if defined(ESP_PLATFORM)
-    if (s_uart2_ready) {
-        uart_driver_delete(CHARM_FP_UART_PORT);
-        s_uart2_ready = false;
+    if (s_fp_spi) {
+        spi_bus_remove_device(s_fp_spi);
+        s_fp_spi = NULL;
     }
 #endif
 }
@@ -123,159 +108,130 @@ static uint16_t read_be16(const uint8_t *p)
     return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
 }
 
-static void write_be16(uint8_t *p, uint16_t v)
+static uint8_t crc8_xor(const uint8_t *buf, size_t len)
 {
-    p[0] = (uint8_t)(v >> 8);
-    p[1] = (uint8_t)(v & 0xFFu);
+    uint8_t c = 0;
+    for (size_t i = 0; i < len; i++) {
+        c ^= buf[i];
+    }
+    return c;
 }
 
-static void write_be32(uint8_t *p, uint32_t v)
+esp_err_t charm_fp_encode_cmd(uint8_t opcode,
+                              const uint8_t *payload, uint16_t payload_len,
+                              uint8_t *frame_out, size_t frame_cap,
+                              size_t *frame_len_out)
 {
-    p[0] = (uint8_t)((v >> 24) & 0xFFu);
-    p[1] = (uint8_t)((v >> 16) & 0xFFu);
-    p[2] = (uint8_t)((v >> 8) & 0xFFu);
-    p[3] = (uint8_t)(v & 0xFFu);
-}
-
-esp_err_t charm_fp_encode_packet(uint32_t addr, uint8_t pid,
-                                 const uint8_t *payload, uint16_t payload_len,
-                                 uint8_t *frame_out, size_t frame_cap,
-                                 size_t *frame_len_out)
-{
-    if (!frame_out || !frame_len_out || (payload_len > 0 && !payload)) {
+    if (!frame_out || !frame_len_out || payload_len > CHARM_FP_MAX_PAYLOAD) {
         return ESP_ERR_INVALID_ARG;
     }
-    /* Header(2) + Addr(4) + PID(1) + Len(2) + Payload(N) + Checksum(2) */
-    size_t total = 9u + (size_t)payload_len + 2u;
-    if (frame_cap < total) {
+    if (payload_len > 0 && !payload) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    size_t total = CHARM_FP_FRAME_HDR_LEN + (size_t)payload_len + 1u;
+    if (total > frame_cap) {
         return ESP_ERR_NO_MEM;
     }
-    uint16_t pkt_len = (uint16_t)(payload_len + 2u);
-    write_be16(&frame_out[0], CHARM_FP_START_CODE);
-    write_be32(&frame_out[2], addr);
-    frame_out[6] = pid;
-    write_be16(&frame_out[7], pkt_len);
+    frame_out[0] = (uint8_t)(CHARM_FP_SPI_SYNC_MAGIC >> 8);
+    frame_out[1] = (uint8_t)(CHARM_FP_SPI_SYNC_MAGIC & 0xFFu);
+    frame_out[2] = opcode;
+    frame_out[3] = (uint8_t)payload_len;
     if (payload_len > 0) {
-        memcpy(&frame_out[9], payload, payload_len);
+        memcpy(&frame_out[4], payload, payload_len);
     }
-
-    uint32_t sum = pid + frame_out[7] + frame_out[8];
-    for (uint16_t i = 0; i < payload_len; i++) {
-        sum += payload[i];
-    }
-    write_be16(&frame_out[9u + payload_len], (uint16_t)(sum & 0xFFFFu));
+    frame_out[total - 1u] = crc8_xor(frame_out, total - 1u);
     *frame_len_out = total;
     return ESP_OK;
 }
 
-esp_err_t charm_fp_decode_packet(const uint8_t *frame, size_t frame_len,
-                                 uint32_t expected_addr,
-                                 uint8_t *pid_out,
-                                 uint8_t *payload_out, uint16_t payload_cap,
-                                 uint16_t *payload_len_out)
+esp_err_t charm_fp_decode_resp(const uint8_t *frame, size_t frame_len,
+                               uint8_t expected_opcode,
+                               uint8_t *status_out,
+                               uint8_t *payload_out, uint16_t payload_cap,
+                               uint16_t *payload_len_out)
 {
-    if (!frame || frame_len < 11u) {
+    if (!frame || !status_out || !payload_len_out || frame_len < 6u) {
         return ESP_ERR_INVALID_ARG;
     }
-    if (read_be16(&frame[0]) != CHARM_FP_START_CODE) {
+    if (read_be16(&frame[0]) != CHARM_FP_SPI_SYNC_MAGIC) {
         return ESP_FAIL;
     }
-    uint32_t addr = ((uint32_t)frame[2] << 24) | ((uint32_t)frame[3] << 16) |
-                    ((uint32_t)frame[4] << 8) | (uint32_t)frame[5];
-    if (addr != expected_addr) {
+    if (frame[2] != expected_opcode) {
         return ESP_FAIL;
     }
-    uint8_t pid = frame[6];
-    uint16_t pkt_len = read_be16(&frame[7]);
-    if (pkt_len < 2u || (size_t)(9u + pkt_len) > frame_len) {
+    uint8_t plen = frame[3];
+    if ((size_t)(5u + plen + 1u) != frame_len) {
         return ESP_FAIL;
     }
-    uint16_t payload_len = (uint16_t)(pkt_len - 2u);
-
-    uint32_t sum = pid + frame[7] + frame[8];
-    for (uint16_t i = 0; i < payload_len; i++) {
-        sum += frame[9u + i];
-    }
-    uint16_t rx_sum = read_be16(&frame[9u + payload_len]);
-    if ((uint16_t)(sum & 0xFFFFu) != rx_sum) {
+    uint8_t expect_crc = crc8_xor(frame, frame_len - 1u);
+    if (frame[frame_len - 1u] != expect_crc) {
         return ESP_FAIL;
     }
-
-    if (pid_out) {
-        *pid_out = pid;
-    }
-    if (payload_len_out) {
-        *payload_len_out = payload_len;
-    }
-    if (payload_out && payload_len > 0) {
-        if (payload_cap < payload_len) {
+    *status_out = frame[4];
+    *payload_len_out = plen;
+    if (plen > 0) {
+        if (!payload_out || plen > payload_cap) {
             return ESP_ERR_NO_MEM;
         }
-        memcpy(payload_out, &frame[9], payload_len);
+        memcpy(payload_out, &frame[5], plen);
     }
     return ESP_OK;
 }
 
-static esp_err_t fp_transact(charm_fp_t *fp, const uint8_t *cmd, uint16_t cmd_len,
-                             uint8_t *ack_payload, uint16_t ack_cap, uint16_t *ack_len,
-                             uint32_t timeout_ms)
+static esp_err_t fp_spi_transact(charm_fp_t *fp, uint8_t opcode,
+                                 const uint8_t *cmd_payload, uint16_t cmd_len,
+                                 uint8_t *status_out,
+                                 uint8_t *resp_payload, uint16_t resp_cap,
+                                 uint16_t *resp_len_out, uint32_t timeout_ms)
 {
-    uint8_t tx[64] = {0};
+    uint8_t tx[80] = {0};
     size_t tx_len = 0;
-    esp_err_t err = charm_fp_encode_packet(fp->device_addr, CHARM_FP_PID_CMD,
-                                           cmd, cmd_len, tx, sizeof(tx), &tx_len);
-    if (err != ESP_OK) {
-        return err;
-    }
-    err = fp->transport.write_bytes(fp->transport.ctx, tx, tx_len);
+    esp_err_t err = charm_fp_encode_cmd(opcode, cmd_payload, cmd_len, tx, sizeof(tx), &tx_len);
     if (err != ESP_OK) {
         return err;
     }
 
-    uint8_t hdr[9] = {0};
-    err = fp->transport.read_bytes(fp->transport.ctx, hdr, sizeof(hdr), timeout_ms);
+    err = charm_spi3_acquire(CHARM_SPI3_DEV_FP, timeout_ms);
     if (err != ESP_OK) {
         return err;
-    }
-    uint16_t pkt_len = read_be16(&hdr[7]);
-    if (pkt_len < 2u || (size_t)(9u + pkt_len) > 64u) {
-        return ESP_FAIL;
     }
 
-    uint8_t rx[64] = {0};
-    memcpy(rx, hdr, sizeof(hdr));
-    err = fp->transport.read_bytes(fp->transport.ctx, &rx[9], pkt_len, timeout_ms);
-    if (err != ESP_OK) {
-        return err;
+    err = fp->transport.xfer(fp->transport.ctx, tx, NULL, tx_len);
+    if (err == ESP_OK) {
+        uint8_t hdr_rx[5] = {0};
+        err = fp->transport.xfer(fp->transport.ctx, NULL, hdr_rx, sizeof(hdr_rx));
+        if (err == ESP_OK) {
+            uint8_t plen = hdr_rx[3];
+            if (plen > CHARM_FP_MAX_PAYLOAD) {
+                err = ESP_FAIL;
+            } else {
+                uint8_t full[5 + CHARM_FP_MAX_PAYLOAD + 1] = {0};
+                memcpy(full, hdr_rx, sizeof(hdr_rx));
+                err = fp->transport.xfer(fp->transport.ctx, NULL, &full[5], (size_t)plen + 1u);
+                if (err == ESP_OK) {
+                    err = charm_fp_decode_resp(full, (size_t)(6u + plen), opcode,
+                                               status_out, resp_payload, resp_cap, resp_len_out);
+                }
+            }
+        }
     }
-    uint8_t pid = 0;
-    err = charm_fp_decode_packet(rx, (size_t)(9u + pkt_len), fp->device_addr,
-                                 &pid, ack_payload, ack_cap, ack_len);
-    if (err != ESP_OK) {
-        return err;
-    }
-    return (pid == CHARM_FP_PID_ACK) ? ESP_OK : ESP_FAIL;
+
+    (void)charm_spi3_release(CHARM_SPI3_DEV_FP);
+    return err;
 }
 
 esp_err_t charm_fp_init(charm_fp_t *fp, charm_exp_t *exp,
                         const charm_fp_transport_t *transport)
 {
-    if (!fp || !exp || !exp->initialized || !transport ||
-        !transport->write_bytes || !transport->read_bytes) {
+    if (!fp || !exp || !exp->initialized || !transport || !transport->xfer) {
         return ESP_ERR_INVALID_ARG;
     }
     memset(fp, 0, sizeof(*fp));
     fp->exp = exp;
     fp->transport = *transport;
-    fp->device_addr = CHARM_FP_DEFAULT_ADDR;
     fp->powered = false;
-    fp->has_powered_off = false;
-    fp->last_power_off_ms = 0;
     fp->initialized = true;
-    (void)charm_exp_set_pin(exp, CHARM_EXP_FP_PWR_EN, false);
-    if (fp->transport.set_tx_idle_low) {
-        fp->transport.set_tx_idle_low(fp->transport.ctx, true);
-    }
+    (void)charm_exp_update_outputs(exp, 0u, CHARM_EXP_FP_PWR_EN);
     return ESP_OK;
 }
 
@@ -299,7 +255,7 @@ esp_err_t charm_fp_set_power(charm_fp_t *fp, bool on)
         return ESP_OK;
     }
     if (on) {
-        /* R502-A hardware invariant: enforce >= 2.0 s off-to-on cooldown. */
+        /* Enforce >= 2.0 s off-to-on discharge cooldown across Q6->Q5 rail switch. */
         if (fp->has_powered_off && fp->transport.now_ms) {
             int64_t elapsed = fp->transport.now_ms(fp->transport.ctx) - fp->last_power_off_ms;
             if (elapsed < (int64_t)CHARM_FP_MIN_OFF_MS) {
@@ -311,25 +267,17 @@ esp_err_t charm_fp_set_power(charm_fp_t *fp, bool on)
                 }
             }
         }
-        if (fp->transport.set_tx_idle_low) {
-            fp->transport.set_tx_idle_low(fp->transport.ctx, false);
-        }
         esp_err_t err = charm_exp_set_pin(fp->exp, CHARM_EXP_FP_PWR_EN, true);
         if (err == ESP_OK) {
             fp->powered = true;
             if (fp->transport.delay_ms) {
-                fp->transport.delay_ms(fp->transport.ctx, 150);
+                fp->transport.delay_ms(fp->transport.ctx, 50);
             }
-        } else if (fp->transport.set_tx_idle_low) {
-            fp->transport.set_tx_idle_low(fp->transport.ctx, true);
         }
         return err;
     }
 
     esp_err_t err = charm_exp_set_pin(fp->exp, CHARM_EXP_FP_PWR_EN, false);
-    if (fp->transport.set_tx_idle_low) {
-        fp->transport.set_tx_idle_low(fp->transport.ctx, true);
-    }
     if (err == ESP_OK) {
         fp->powered = false;
         fp->has_powered_off = true;
@@ -351,14 +299,19 @@ esp_err_t charm_fp_handshake(charm_fp_t *fp)
             return pwr_err;
         }
     }
-    const uint8_t cmd[1] = {CHARM_FP_CMD_HANDSHAKE};
-    uint8_t ack[16] = {0};
-    uint16_t ack_len = 0;
-    esp_err_t err = fp_transact(fp, cmd, sizeof(cmd), ack, sizeof(ack), &ack_len, 1000);
-    if (err != ESP_OK || ack_len < 1u) {
+    uint8_t status = 0xFFu;
+    uint8_t payload[8] = {0};
+    uint16_t plen = 0;
+    esp_err_t err = fp_spi_transact(fp, CHARM_FP_OP_READ_CHIP_ID, NULL, 0,
+                                    &status, payload, sizeof(payload), &plen, 1000);
+    if (err != ESP_OK || status != 0x00u || plen < 2u) {
         return (err == ESP_OK) ? ESP_FAIL : err;
     }
-    return (ack[0] == 0x00u) ? ESP_OK : ESP_FAIL;
+    fp->chip_id = read_be16(&payload[0]);
+    if (fp->chip_id == 0x0000u || fp->chip_id == 0xFFFFu) {
+        return ESP_ERR_NOT_FOUND;
+    }
+    return ESP_OK;
 }
 
 esp_err_t charm_fp_verify(charm_fp_t *fp, charm_fp_match_t *out_match, uint32_t timeout_ms)
@@ -374,38 +327,30 @@ esp_err_t charm_fp_verify(charm_fp_t *fp, charm_fp_match_t *out_match, uint32_t 
         }
     }
 
-    uint8_t ack[16] = {0};
-    uint16_t ack_len = 0;
+    uint8_t status = 0xFFu;
+    uint8_t payload[8] = {0};
+    uint16_t plen = 0;
 
-    /* 1. Capture image */
-    const uint8_t cmd_img[1] = {CHARM_FP_CMD_GET_IMAGE};
-    esp_err_t err = fp_transact(fp, cmd_img, sizeof(cmd_img), ack, sizeof(ack), &ack_len, timeout_ms);
-    if (err != ESP_OK || ack_len < 1u) {
-        return (err == ESP_OK) ? ESP_FAIL : err;
+    esp_err_t err = fp_spi_transact(fp, CHARM_FP_OP_CAPTURE_IMG, NULL, 0,
+                                    &status, payload, sizeof(payload), &plen, timeout_ms);
+    if (err != ESP_OK) {
+        return err;
     }
-    out_match->confirm_code = ack[0];
-    if (ack[0] != 0x00u) {
-        return (ack[0] == 0x02u) ? ESP_ERR_NOT_FOUND : ESP_FAIL;
-    }
-
-    /* 2. Generate feature template into CharBuffer1 */
-    const uint8_t cmd_gen[2] = {CHARM_FP_CMD_GEN_CHAR, 0x01u};
-    err = fp_transact(fp, cmd_gen, sizeof(cmd_gen), ack, sizeof(ack), &ack_len, timeout_ms);
-    if (err != ESP_OK || ack_len < 1u || ack[0] != 0x00u) {
-        return ESP_FAIL;
+    out_match->confirm_code = status;
+    if (status != 0x00u) {
+        return (status == 0x02u) ? ESP_ERR_NOT_FOUND : ESP_FAIL;
     }
 
-    /* 3. Search flash library (buffer 1, start=0x0000, count=0x00C8=200) */
-    const uint8_t cmd_search[6] = {CHARM_FP_CMD_SEARCH, 0x01u, 0x00u, 0x00u, 0x00u, 0xC8u};
-    err = fp_transact(fp, cmd_search, sizeof(cmd_search), ack, sizeof(ack), &ack_len, timeout_ms);
-    if (err != ESP_OK || ack_len < 1u) {
-        return (err == ESP_OK) ? ESP_FAIL : err;
+    err = fp_spi_transact(fp, CHARM_FP_OP_VERIFY_SLOT, NULL, 0,
+                          &status, payload, sizeof(payload), &plen, timeout_ms);
+    if (err != ESP_OK) {
+        return err;
     }
-    out_match->confirm_code = ack[0];
-    if (ack[0] == 0x00u && ack_len >= 5u) {
+    out_match->confirm_code = status;
+    if (status == 0x00u && plen >= 4u) {
         out_match->matched = true;
-        out_match->page_id = read_be16(&ack[1]);
-        out_match->score = read_be16(&ack[3]);
+        out_match->page_id = read_be16(&payload[0]);
+        out_match->score = read_be16(&payload[2]);
         return ESP_OK;
     }
     return ESP_ERR_NOT_FOUND;
@@ -423,37 +368,20 @@ esp_err_t charm_fp_enroll(charm_fp_t *fp, uint16_t slot_id, uint32_t timeout_ms)
         }
     }
 
-    uint8_t ack[16] = {0};
-    uint16_t ack_len = 0;
+    const uint8_t arg[2] = {(uint8_t)(slot_id >> 8), (uint8_t)(slot_id & 0xFFu)};
+    uint8_t status = 0xFFu;
+    uint8_t payload[8] = {0};
+    uint16_t plen = 0;
 
-    for (uint8_t buf_id = 1; buf_id <= 2; buf_id++) {
-        const uint8_t cmd_img[1] = {CHARM_FP_CMD_GET_IMAGE};
-        esp_err_t err = fp_transact(fp, cmd_img, sizeof(cmd_img), ack, sizeof(ack), &ack_len, timeout_ms);
-        if (err != ESP_OK || ack_len < 1u || ack[0] != 0x00u) {
-            return (err == ESP_OK) ? ESP_FAIL : err;
-        }
-        const uint8_t cmd_gen[2] = {CHARM_FP_CMD_GEN_CHAR, buf_id};
-        err = fp_transact(fp, cmd_gen, sizeof(cmd_gen), ack, sizeof(ack), &ack_len, timeout_ms);
-        if (err != ESP_OK || ack_len < 1u || ack[0] != 0x00u) {
-            return ESP_FAIL;
-        }
+    esp_err_t err = fp_spi_transact(fp, CHARM_FP_OP_CAPTURE_IMG, NULL, 0,
+                                    &status, payload, sizeof(payload), &plen, timeout_ms);
+    if (err != ESP_OK || status != 0x00u) {
+        return (err == ESP_OK) ? ESP_FAIL : err;
     }
-
-    const uint8_t cmd_reg[1] = {CHARM_FP_CMD_REG_MODEL};
-    esp_err_t err = fp_transact(fp, cmd_reg, sizeof(cmd_reg), ack, sizeof(ack), &ack_len, timeout_ms);
-    if (err != ESP_OK || ack_len < 1u || ack[0] != 0x00u) {
-        return ESP_FAIL;
-    }
-
-    const uint8_t cmd_store[4] = {
-        CHARM_FP_CMD_STORE_CHAR,
-        0x01u,
-        (uint8_t)(slot_id >> 8),
-        (uint8_t)(slot_id & 0xFFu),
-    };
-    err = fp_transact(fp, cmd_store, sizeof(cmd_store), ack, sizeof(ack), &ack_len, timeout_ms);
-    if (err != ESP_OK || ack_len < 1u || ack[0] != 0x00u) {
-        return ESP_FAIL;
+    err = fp_spi_transact(fp, CHARM_FP_OP_ENROLL_SLOT, arg, sizeof(arg),
+                          &status, payload, sizeof(payload), &plen, timeout_ms);
+    if (err != ESP_OK || status != 0x00u) {
+        return (err == ESP_OK) ? ESP_FAIL : err;
     }
     return ESP_OK;
 }

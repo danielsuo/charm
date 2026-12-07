@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Charm Contributors
  * SPDX-License-Identifier: Apache-2.0
  *
- * U15 PCA9535PW (0x20) 16-bit I2C GPIO expander driver.
+ * U15 PCA9535AHF,128 (0x20) 16-bit I2C GPIO expander driver.
  * Guarantees all power-rail outputs initialize to 0 before Configuration
  * direction registers switch outputs out of Hi-Z POR state.
  */
@@ -11,14 +11,14 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "board_charm.h"
+#include "board_charm_v6.h"
 #include "charm_i2c_ops.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/* PCA9535PW register addresses */
+/* PCA9535AHF register addresses */
 #define PCA9535_REG_INPUT0   0x00u
 #define PCA9535_REG_INPUT1   0x01u
 #define PCA9535_REG_OUTPUT0  0x02u

@@ -1,14 +1,14 @@
-# Charm 16 MB QSPI flash partition table (ESP32-S3-WROOM-1-N16R8)
-# Matches upstream muse-gadget-sdk/esp32/partitions_muse.csv geometry at 0x10000
-# so dual-OTA slots, LittleFS apps/files, and offline mg_queue fit cleanly.
+# Charm v6 8 MB QSPI flash partition table (ESP32-S3-PICO-1-N8R8)
+# Dual-OTA 3 MB slots + prod_data/prod_bak + apps/files/mg_queue inside 8 MB (0x800000);
+# offline camera/voice media queue & large assets live on soldered 32 GB eMMC (/sdcard).
 # Name,    Type, SubType,  Offset,    Size,     Flags
 nvs,       data, nvs,      0x11000,   0xC000,
 otadata,   data, ota,      0x1D000,   0x2000,
 phy_init,  data, phy,      0x1F000,   0x1000,
-ota_0,     app,  ota_0,    0x20000,   4M,
-ota_1,     app,  ota_1,    0x420000,  4M,
-prod_data, data, 0x40,     0x820000,  0x1000,
-prod_bak,  data, 0x41,     0x821000,  0x1000,
-apps,      data, littlefs, 0x830000,  2M,
-files,     data, littlefs, 0xA30000,  4M,
-mg_queue,  data, 0x4D,     0xE30000,  0x1D0000,
+ota_0,     app,  ota_0,    0x20000,   3M,
+ota_1,     app,  ota_1,    0x320000,  3M,
+prod_data, data, 0x40,     0x620000,  0x1000,
+prod_bak,  data, 0x41,     0x621000,  0x1000,
+apps,      data, littlefs, 0x630000,  512K,
+files,     data, littlefs, 0x6B0000,  512K,
+mg_queue,  data, 0x4D,     0x730000,  0xD0000,

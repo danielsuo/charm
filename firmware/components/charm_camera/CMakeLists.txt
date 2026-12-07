@@ -6,7 +6,7 @@ idf_component_register(
     INCLUDE_DIRS
         "include"
     REQUIRES
-        board_charm_v5
+        board_charm_v6
         driver
         camera
 )

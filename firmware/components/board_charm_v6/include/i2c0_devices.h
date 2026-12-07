@@ -2,19 +2,20 @@
  * Copyright (c) 2026 Charm Contributors
  * SPDX-License-Identifier: Apache-2.0
  *
- * Shared I2C0 (400 kHz, GPIO41 SDA / GPIO42 SCL) bus + drivers for:
- *   - U8  MAX17048G+T10 (0x36) 1S LiPo fuel gauge
- *   - U9  LSM6DS3TR-C   (0x6B) 6-axis IMU
- *   - U14 DRV2605LDGSR  (0x5A) Haptic driver
- *   - U17 ST25DV04K     (0x53 user / 0x57 sys) NFC Type-5 tag
- *   - J5  FT6336U       (0x38) Capacitive touch controller
+ * Shared I2C0 (400 kHz, GPIO14 SCL / GPIO15 SDA) bus + drivers for Charm v6:
+ *   - U15 PCA9535AHF,128 (0x20) 16-bit GPIO expander
+ *   - U7  MAX17048G+T10  (0x36) 1S LiPo fuel gauge
+ *   - U17 ST25DV04K      (0x53 user / 0x57 sys) NFC Type-5 tag
+ *   - TP1 CST9220        (0x5A direct on I2C0) 480x480 AMOLED touch
+ *   - U25 TCA9548APWR    (0x70) 8-ch I2C mux (Ch0 0x01 -> U12 DRV2605L @ 0x5A)
+ *   - U10 BMI270         (0x68) 6-axis IMU
  */
 #pragma once
 
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "board_charm.h"
+#include "board_charm_v6.h"
 #include "charm_i2c_ops.h"
 
 #ifdef __cplusplus
@@ -29,8 +30,8 @@ typedef struct {
 } charm_fg_reading_t;
 
 typedef struct {
-    int32_t accel_mg[3]; /* X, Y, Z in milli-g */
-    int32_t gyro_mdps[3];/* X, Y, Z in milli-deg/sec */
+    int32_t accel_mg[3];  /* X, Y, Z in milli-g */
+    int32_t gyro_mdps[3]; /* X, Y, Z in milli-deg/sec */
 } charm_imu_sample_t;
 
 typedef struct {
@@ -38,15 +39,16 @@ typedef struct {
     uint8_t points;
     uint16_t x;
     uint16_t y;
-    uint8_t event_flag;  /* 0=press down, 1=lift up, 2=contact, 3=none */
+    uint8_t event_flag;   /* 0=press/contact, 1=lift/none */
 } charm_touch_point_t;
 
 typedef struct {
     bool pca9535;
     bool max17048;
-    bool lsm6ds3;
+    bool bmi270;
+    bool tca9548;
     bool drv2605;
-    bool ft6336;
+    bool cst9220;
     bool st25dv_user;
     bool st25dv_sys;
 } charm_i2c0_inventory_t;
@@ -57,25 +59,29 @@ void charm_i2c0_bus_deinit(void);
 esp_err_t charm_i2c0_get_ops(charm_i2c_ops_t *out_ops);
 esp_err_t charm_i2c0_scan(const charm_i2c_ops_t *i2c, charm_i2c0_inventory_t *out_inv);
 
-/* MAX17048G+T10 (0x36) */
+/* U25 TCA9548APWR (0x70) */
+esp_err_t charm_i2c_mux_select(const charm_i2c_ops_t *i2c, uint8_t ch_mask);
+
+/* U7 MAX17048G+T10 (0x36) */
 esp_err_t charm_fg_read(const charm_i2c_ops_t *i2c, charm_fg_reading_t *out);
 esp_err_t charm_fg_quick_start(const charm_i2c_ops_t *i2c);
 
-/* LSM6DS3TR-C (0x6B) */
-#define CHARM_LSM6DS3_WHO_AM_I_VAL 0x6Au
+/* U10 BMI270 (0x68) */
+#define CHARM_BMI270_CHIP_ID_REG 0x00u
+#define CHARM_BMI270_CHIP_ID_VAL 0x24u
 esp_err_t charm_imu_init(const charm_i2c_ops_t *i2c);
 esp_err_t charm_imu_read(const charm_i2c_ops_t *i2c, charm_imu_sample_t *out);
 esp_err_t charm_imu_sleep(const charm_i2c_ops_t *i2c, bool enable_wake_irq);
 
-/* DRV2605LDGSR (0x5A) */
+/* U12 DRV2605LDGSR (0x5A behind U25 TCA9548APWR Ch0 = 0x01) */
 esp_err_t charm_haptics_init(const charm_i2c_ops_t *i2c, bool lra_mode);
 esp_err_t charm_haptics_play_effect(const charm_i2c_ops_t *i2c, uint8_t waveform_id);
 esp_err_t charm_haptics_standby(const charm_i2c_ops_t *i2c);
 
-/* FT6336U (0x38) */
+/* TP1 CST9220 (0x5A direct on I2C0) */
 esp_err_t charm_touch_read(const charm_i2c_ops_t *i2c, charm_touch_point_t *out);
 
-/* ST25DV04K (0x53 / 0x57) */
+/* U17 ST25DV04K (0x53 / 0x57) */
 esp_err_t charm_nfc_read_uid(const charm_i2c_ops_t *i2c, uint8_t uid_out[8]);
 
 #ifdef __cplusplus

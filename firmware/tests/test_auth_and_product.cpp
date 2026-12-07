@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Host unit tests for:
- *  - SW3 3-position privacy lock state machine + R502-A >= 2s cooldown invariant
+ *  - SW3 3-position privacy lock state machine + SPI3 FP1 >= 2s cooldown invariant
  *  - Unified charm_auth (real SDK muse_passcode_core.c + FP1 + 5-failure PIN fallback)
  *  - Non-forking product_control_extension.{h,inc} command registration & dispatch
  */
@@ -25,6 +25,7 @@ extern "C" {
 #include "charm_sdcard_queue.h"
 #include "expander_pca9535.h"
 #include "muse_passcode_core.h"
+#include "spi3_bus.h"
 }
 
 /* Minimal host cJSON implementation matching noise_control.cpp calls. */
@@ -210,62 +211,64 @@ static bool test_sha256(const uint8_t *data, size_t len, uint8_t out[32])
     return true;
 }
 
-/* --- R502-A / R503S Fingerprint UART Mock --- */
+/* --- Top-edge SPI3 Fingerprint Mock --- */
 struct FpMock {
     uint8_t rx_queue[512] = {0};
     size_t rx_len = 0;
     size_t rx_off = 0;
-    int tx_low_calls = 0;
     uint32_t total_delay_ms = 0;
 };
 
-static void fp_queue_ack(FpMock *m, const uint8_t *payload, uint16_t len)
+static void fp_queue_resp(FpMock *m, uint8_t opcode, uint8_t status,
+                          const uint8_t *payload, uint8_t plen)
 {
-    size_t written = 0;
-    assert(charm_fp_encode_packet(CHARM_FP_DEFAULT_ADDR, CHARM_FP_PID_ACK,
-                                  payload, len,
-                                  m->rx_queue + m->rx_len,
-                                  sizeof(m->rx_queue) - m->rx_len,
-                                  &written) == ESP_OK);
-    m->rx_len += written;
+    uint8_t *dst = m->rx_queue + m->rx_len;
+    assert(m->rx_len + 6u + plen <= sizeof(m->rx_queue));
+    dst[0] = static_cast<uint8_t>(CHARM_FP_SPI_SYNC_MAGIC >> 8);
+    dst[1] = static_cast<uint8_t>(CHARM_FP_SPI_SYNC_MAGIC & 0xFFu);
+    dst[2] = opcode;
+    dst[3] = plen;
+    dst[4] = status;
+    if (plen > 0 && payload) {
+        memcpy(&dst[5], payload, plen);
+    }
+    uint8_t crc = 0;
+    for (size_t i = 0; i < static_cast<size_t>(5u + plen); i++) {
+        crc ^= dst[i];
+    }
+    dst[5u + plen] = crc;
+    m->rx_len += static_cast<size_t>(6u + plen);
 }
 
 static void fp_queue_verify_result(FpMock *m, bool matched)
 {
-    const uint8_t ok0[1] = {0x00u};
-    const uint8_t search_ok[5] = {0x00u, 0x00u, 0x02u, 0x00u, 0xC8u};
-    const uint8_t search_fail[5] = {0x09u, 0x00u, 0x00u, 0x00u, 0x00u};
-    fp_queue_ack(m, ok0, 1);
-    fp_queue_ack(m, ok0, 1);
-    fp_queue_ack(m, matched ? search_ok : search_fail, 5);
+    const uint8_t match_ok[4] = {0x00u, 0x02u, 0x00u, 0xC8u};
+    fp_queue_resp(m, CHARM_FP_OP_CAPTURE_IMG, 0x00u, nullptr, 0);
+    if (matched) {
+        fp_queue_resp(m, CHARM_FP_OP_VERIFY_SLOT, 0x00u, match_ok, 4);
+    } else {
+        fp_queue_resp(m, CHARM_FP_OP_VERIFY_SLOT, 0x09u, nullptr, 0);
+    }
 }
 
-static esp_err_t fp_uart_write(void *ctx, const uint8_t *data, size_t len)
+static esp_err_t fp_spi_xfer(void *ctx, const uint8_t *tx, uint8_t *rx, size_t len)
+{
+    (void)tx;
+    auto *m = static_cast<FpMock *>(ctx);
+    if (rx) {
+        if (m->rx_off + len > m->rx_len) {
+            return ESP_ERR_TIMEOUT;
+        }
+        memcpy(rx, m->rx_queue + m->rx_off, len);
+        m->rx_off += len;
+    }
+    return ESP_OK;
+}
+
+static bool fp_irq_active(void *ctx)
 {
     (void)ctx;
-    (void)data;
-    (void)len;
-    return ESP_OK;
-}
-
-static esp_err_t fp_uart_read(void *ctx, uint8_t *rx, size_t len, uint32_t timeout_ms)
-{
-    (void)timeout_ms;
-    auto *m = static_cast<FpMock *>(ctx);
-    if (m->rx_off + len > m->rx_len) {
-        return ESP_ERR_TIMEOUT;
-    }
-    memcpy(rx, m->rx_queue + m->rx_off, len);
-    m->rx_off += len;
-    return ESP_OK;
-}
-
-static void fp_tx_force_low(void *ctx, bool force_low)
-{
-    auto *m = static_cast<FpMock *>(ctx);
-    if (force_low) {
-        m->tx_low_calls++;
-    }
+    return true;
 }
 
 static int64_t s_now_ms = 10000;
@@ -311,17 +314,17 @@ static void test_privacy_lock_and_auth()
     charm_privacy_policy_t pol_live = charm_privacy_policy(CHARM_PRIVACY_LIVE);
     assert(pol_live.mic_allowed && pol_live.talk_allowed && pol_live.snap_allowed && !pol_live.force_locked);
 
-    /* 2. Init PCA9535 + R502-A FP1 + unified auth */
+    /* 2. Init PCA9535 + SPI3 + FP1 + unified auth */
     AuthPcaMock pca;
     charm_i2c_ops_t ops = { pca_write, pca_write_read, &pca };
     charm_exp_t exp;
     assert(charm_exp_init(&exp, &ops, CHARM_I2C_ADDR_PCA9535) == ESP_OK);
+    assert(charm_spi3_init() == ESP_OK);
 
     FpMock fp_mock;
     charm_fp_transport_t fp_tr = {
-        fp_uart_write,
-        fp_uart_read,
-        fp_tx_force_low,
+        fp_spi_xfer,
+        fp_irq_active,
         fp_now_ms,
         fp_delay_ms,
         &fp_mock,
@@ -343,13 +346,13 @@ static void test_privacy_lock_and_auth()
     charm_fp_match_t match = {};
     assert(charm_auth_try_fingerprint(&auth, &match, 500, 2000) == ESP_ERR_NOT_SUPPORTED);
 
-    /* SW3 = MIC_OFF allows FP1 unlock & exercises >= 2s power-off cooldown */
+    /* SW3 = MIC_OFF allows FP1 unlock & powers down FP_PWR_EN afterwards */
     charm_auth_apply_privacy(&auth, CHARM_PRIVACY_MIC_OFF);
     assert(charm_auth_fp_allowed(&auth, 3000));
     fp_queue_verify_result(&fp_mock, true);
     assert(charm_auth_try_fingerprint(&auth, &match, 500, 3000) == ESP_OK);
     assert(match.matched && !charm_auth_is_locked(&auth));
-    assert(fp_mock.tx_low_calls >= 1);
+    assert((charm_exp_get_output_shadow(&exp) & CHARM_EXP_FP_PWR_EN) == 0u);
 
     /* 3. Five wrong PIN attempts -> MUSE_PASS_WAIT backoff from real muse_passcode_core.c */
     muse_pass_lock_now(&auth.pass);
@@ -385,6 +388,7 @@ static void test_privacy_lock_and_auth()
     assert(charm_auth_authorize_sensitive_reset(&auth, "1357", 211000) == ESP_OK);
 
     charm_fp_deinit(&fp);
+    charm_spi3_deinit();
     charm_exp_deinit(&exp);
 }
 
@@ -459,7 +463,7 @@ static void test_product_control_extension()
 
     static const uint8_t fake_jpeg[] = {0xFFu, 0xD8u, 0xFFu, 0xE0u, 0x11u, 0x22u, 0xFFu, 0xD9u};
     CamMock cam_mock{fake_jpeg, sizeof(fake_jpeg)};
-    assert(charm_spi2_init() == ESP_OK);
+    assert(charm_spi3_init() == ESP_OK);
     charm_cam_transport_t cam_tr = { cam_xfer, cam_sync_ready, cam_delay_ms, &cam_mock };
     charm_camera_t cam;
     assert(charm_camera_init(&cam, &exp, &cam_tr) == ESP_OK);
@@ -549,7 +553,7 @@ static void test_product_control_extension()
     }
     assert(rmdir(dir) == 0);
     charm_camera_deinit(&cam);
-    charm_spi2_deinit();
+    charm_spi3_deinit();
     charm_exp_deinit(&exp);
 }
 

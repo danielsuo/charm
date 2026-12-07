@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Charm Contributors
  * SPDX-License-Identifier: Apache-2.0
  *
- * Non-forking Muse Gadget SDK PRODUCT_CONTROL_EXTENSION_IMPL for Charm v5.
+ * Non-forking Muse Gadget SDK PRODUCT_CONTROL_EXTENSION_IMPL for Charm v6.
  * Included inside noise_control.cpp (or host unit test harness) after
  * add_command(), string_param(), and queue_result() are defined.
  */
@@ -88,7 +88,7 @@ static void charm_product_register_commands(cJSON *commands)
         return;
     }
     add_command(commands, "charm.status",
-                "Read Charm v5 privacy, battery, radio hysteresis, and /sdcard queue status.",
+                "Read Charm v6 privacy, battery, radio hysteresis, and /sdcard eMMC queue status.",
                 nullptr, nullptr);
 
     cJSON *locate_opt = cJSON_CreateObject();

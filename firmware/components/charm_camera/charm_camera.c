@@ -54,20 +54,20 @@ esp_err_t charm_camera_esp_transport_init(charm_cam_transport_t *out_transport, 
         return ESP_ERR_INVALID_ARG;
     }
 #if defined(ESP_PLATFORM)
-    if (!charm_spi2_is_initialized()) {
-        esp_err_t err = charm_spi2_init();
+    if (!charm_spi3_is_initialized()) {
+        esp_err_t err = charm_spi3_init();
         if (err != ESP_OK) {
             return err;
         }
     }
     if (!s_cam_spi) {
         const spi_device_interface_config_t dev_cfg = {
-            .clock_speed_hz = CHARM_SPI2_CAM_HZ,
+            .clock_speed_hz = CHARM_SPI3_CAM_HZ,
             .mode = 0,
             .spics_io_num = CHARM_GPIO_CAM_CS_N,
             .queue_size = 4,
         };
-        esp_err_t err = spi_bus_add_device(SPI2_HOST, &dev_cfg, &s_cam_spi);
+        esp_err_t err = spi_bus_add_device(CHARM_AUX_SPI_HOST, &dev_cfg, &s_cam_spi);
         if (err != ESP_OK) {
             ESP_LOGE(TAG, "spi_bus_add_device failed: %s", esp_err_to_name(err));
             return err;
@@ -174,7 +174,7 @@ esp_err_t charm_camera_capture_jpeg(charm_camera_t *cam,
         }
     }
 
-    esp_err_t err = charm_spi2_acquire(CHARM_SPI2_DEV_CAM, timeout_ms);
+    esp_err_t err = charm_spi3_acquire(CHARM_SPI3_DEV_CAM, timeout_ms);
     if (err != ESP_OK) {
         return err;
     }
@@ -247,6 +247,6 @@ esp_err_t charm_camera_capture_jpeg(charm_camera_t *cam,
     *jpeg_len_out = avail;
 
 out:
-    (void)charm_spi2_release(CHARM_SPI2_DEV_CAM);
+    (void)charm_spi3_release(CHARM_SPI3_DEV_CAM);
     return err;
 }

@@ -70,16 +70,16 @@ static esp_err_t build_sim7080g_cmds(const charm_modem_profile_t *self,
 
 static const charm_modem_profile_t s_profile_cat1_bis = {
     .kind = CHARM_MODEM_KIND_CAT1_BIS,
-    .name = "lte-cat1-bis",
+    .name = "eg800q-na-cat1-bis",
     .timings = {
         .rail_settle_ms = 100u,
-        .pwrkey_on_ms = 2000u,
-        .pwrkey_off_ms = 2500u,
+        .pwrkey_on_ms = 600u,
+        .pwrkey_off_ms = 650u,
         .boot_wait_ms = 3000u,
         .reset_pulse_ms = 250u,
         .default_baud = CHARM_MODEM_BAUD_INIT,
     },
-    .shutdown_cmd = "AT+CPOF",
+    .shutdown_cmd = "AT+QPOWD",
     .build_init_cmds = build_cat1_bis_cmds,
 };
 

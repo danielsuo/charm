@@ -2,7 +2,7 @@ name: Charm CI
 
 on:
   push:
-    branches: [main, step3-firmware]
+    branches: [main, step3-firmware, step3-v6-firmware]
   pull_request:
 
 jobs:

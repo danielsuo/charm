@@ -90,7 +90,7 @@ esp_err_t charm_auth_try_fingerprint(charm_auth_t *auth,
 
     charm_fp_match_t local = {0};
     esp_err_t err = charm_fp_verify(auth->fp, &local, timeout_ms);
-    /* Always power down R502-A after an unlock attempt. */
+    /* Always power down FP1 after an unlock attempt. */
     (void)charm_fp_set_power(auth->fp, false);
     if (out_match) {
         *out_match = local;

@@ -2,10 +2,10 @@
  * Copyright (c) 2026 Charm Contributors
  * SPDX-License-Identifier: Apache-2.0
  *
- * Unified authentication & privacy state machine for Charm v5:
+ * Unified authentication & privacy state machine for Charm v6:
  *   - SW3 3-position privacy slide switch (LOCK / LIVE / MIC-OFF)
  *   - Upstream muse_passcode_core (4-digit salted SHA-256 PIN + exponential backoff)
- *   - R502-A FP1 fingerprint unlock (bypasses PIN on match; 5 failures -> PIN fallback)
+ *   - SPI3 FP1 fingerprint unlock (bypasses PIN on match; 5 failures -> PIN fallback)
  *   - PIN-gated sensitive resets (pairing erase / factory wipe)
  */
 #pragma once
@@ -66,7 +66,7 @@ void charm_auth_apply_privacy(charm_auth_t *auth, charm_privacy_mode_t mode);
 bool charm_auth_is_locked(const charm_auth_t *auth);
 bool charm_auth_fp_allowed(const charm_auth_t *auth, int64_t now_ms);
 
-/* Attempt unlock via R502-A FP1; powers off FP1 after attempt. */
+/* Attempt unlock via SPI3 FP1; powers off FP1 after attempt. */
 esp_err_t charm_auth_try_fingerprint(charm_auth_t *auth,
                                      charm_fp_match_t *out_match,
                                      uint32_t timeout_ms,

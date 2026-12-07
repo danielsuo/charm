@@ -12,7 +12,7 @@
 #include "camera.h"
 #include "camera_sscma.h"
 #include "esp_log.h"
-#include "spi2_bus.h"
+#include "spi3_bus.h"
 
 static const char *TAG = "charm.cam_muse";
 static charm_exp_t *s_cam_exp = NULL;
@@ -44,12 +44,12 @@ static esp_err_t wrapped_capture(camera_frame_t *out)
     if (!s_raw_drv || !s_raw_drv->capture) {
         return ESP_ERR_NOT_SUPPORTED;
     }
-    esp_err_t err = charm_spi2_acquire(CHARM_SPI2_DEV_CAM, 5000);
+    esp_err_t err = charm_spi3_acquire(CHARM_SPI3_DEV_CAM, 5000);
     if (err != ESP_OK) {
         return err;
     }
     err = s_raw_drv->capture(out);
-    (void)charm_spi2_release(CHARM_SPI2_DEV_CAM);
+    (void)charm_spi3_release(CHARM_SPI3_DEV_CAM);
     return err;
 }
 
@@ -58,13 +58,13 @@ static esp_err_t wrapped_stream_start(camera_frame_cb_t on_frame, void *ctx)
     if (!s_raw_drv || !s_raw_drv->stream_start) {
         return ESP_ERR_NOT_SUPPORTED;
     }
-    esp_err_t err = charm_spi2_acquire(CHARM_SPI2_DEV_CAM, 5000);
+    esp_err_t err = charm_spi3_acquire(CHARM_SPI3_DEV_CAM, 5000);
     if (err != ESP_OK) {
         return err;
     }
     err = s_raw_drv->stream_start(on_frame, ctx);
     if (err != ESP_OK) {
-        (void)charm_spi2_release(CHARM_SPI2_DEV_CAM);
+        (void)charm_spi3_release(CHARM_SPI3_DEV_CAM);
     }
     return err;
 }
@@ -74,7 +74,7 @@ static void wrapped_stream_stop(void)
     if (s_raw_drv && s_raw_drv->stream_stop) {
         s_raw_drv->stream_stop();
     }
-    (void)charm_spi2_release(CHARM_SPI2_DEV_CAM);
+    (void)charm_spi3_release(CHARM_SPI3_DEV_CAM);
 }
 
 esp_err_t charm_camera_register_muse(charm_exp_t *exp)
@@ -85,10 +85,10 @@ esp_err_t charm_camera_register_muse(charm_exp_t *exp)
     s_cam_exp = exp;
     const camera_sscma_config_t cfg = {
         .name = "hx6538-sscma",
-        .host = SPI2_HOST,
-        .sclk = CHARM_GPIO_SPI2_SCLK,
-        .mosi = CHARM_GPIO_SPI2_MOSI,
-        .miso = CHARM_GPIO_SPI2_MISO,
+        .host = CHARM_AUX_SPI_HOST,
+        .sclk = CHARM_GPIO_SPI3_SCLK,
+        .mosi = CHARM_GPIO_SPI3_MOSI,
+        .miso = CHARM_GPIO_SPI3_MISO,
         .cs = CHARM_GPIO_CAM_CS_N,
         .power = sscma_power,
         .reset = NULL, /* Power-up RC POR on U16 */

@@ -15,7 +15,7 @@
 #include "charm_fingerprint.h"
 #include "charm_sdcard_queue.h"
 #include "expander_pca9535.h"
-#include "spi2_bus.h"
+#include "spi3_bus.h"
 
 /* Minimal PCA9535 I2C mock shared across subsystem tests. */
 typedef struct {
@@ -129,7 +129,7 @@ static void test_cellular_profiles(charm_exp_t *exp)
     assert(st.sim_ready && st.network_registered && st.csq_rssi == 20u && st.rssi_dbm == -73);
 
     assert(charm_cellular_power_off(&cell1) == ESP_OK);
-    assert(has_cmd(&mm1, "AT+CPOF"));
+    assert(has_cmd(&mm1, "AT+QPOWD"));
     assert((charm_exp_get_output_shadow(exp) & CHARM_EXP_MODEM_EN) == 0u);
 
     /* 2. SIM7080G profile: emits AT+CNMP=38, AT+CMNB=1, shuts down with AT+CPOWD=1 */
@@ -183,69 +183,31 @@ static void test_cellular_profiles(charm_exp_t *exp)
     assert(rh.locate_active && rh.wipe_pending);
 }
 
-/* --- Display Mock --- */
-typedef struct {
-    uint8_t cmds[32];
-    size_t cmd_count;
-    size_t data_bytes;
-} mock_epd_t;
-
-static esp_err_t mock_epd_cmd(void *ctx, uint8_t cmd)
-{
-    mock_epd_t *e = (mock_epd_t *)ctx;
-    if (e->cmd_count < 32) {
-        e->cmds[e->cmd_count++] = cmd;
-    }
-    return ESP_OK;
-}
-
-static esp_err_t mock_epd_data(void *ctx, const uint8_t *data, size_t len)
-{
-    (void)data;
-    ((mock_epd_t *)ctx)->data_bytes += len;
-    return ESP_OK;
-}
-
-static esp_err_t mock_epd_wait(void *ctx, uint32_t timeout_ms)
-{
-    (void)ctx;
-    (void)timeout_ms;
-    return ESP_OK;
-}
-
+/* --- Display CO5300 Helpers & Rail Tests --- */
 static void test_display(charm_exp_t *exp)
 {
-    mock_epd_t me = {0};
-    charm_epd_transport_t tr = {
-        .write_cmd = mock_epd_cmd,
-        .write_data = mock_epd_data,
-        .wait_busy = mock_epd_wait,
-        .ctx = &me,
-    };
-    charm_display_t disp;
-    assert(charm_display_init(&disp, exp, &tr) == ESP_OK);
+    int32_t x1 = 5, y1 = 3, x2 = 100, y2 = 98;
+    charm_display_round_window(&x1, &y1, &x2, &y2);
+    assert(x1 == 4 && y1 == 2 && x2 == 103 && y2 == 99);
+    assert((x1 % 4) == 0 && ((x2 - x1 + 1) % 4) == 0);
+    assert((y1 % 2) == 0 && ((y2 - y1 + 1) % 2) == 0);
 
-    uint8_t fb[CHARM_EPD_FB_BYTES];
-    memset(fb, 0xFFu, sizeof(fb));
-    charm_display_draw_pixel(fb, 0, 0, true);
-    assert(fb[0] == 0x7Fu);
+    int32_t cx1 = -3, cy1 = -1, cx2 = 478, cy2 = 478;
+    charm_display_round_window(&cx1, &cy1, &cx2, &cy2);
+    assert(cx1 == 0 && cy1 == 0 && cx2 == 479 && cy2 == 479);
 
-    /* Check 416x240 -> 240x416 controller rotation:
-     * (src_x=0, src_y=0) -> controller (cx=239, cy=0), bit 0 of byte 29 */
-    uint8_t ram[CHARM_EPD_FB_BYTES];
-    charm_display_rotate_416x240_to_uc8253(fb, ram);
-    assert((ram[29] & 0x01u) == 0u);
-    assert((ram[0] & 0x80u) != 0u);
+    assert(charm_display_brightness_to_reg(-5) == 0u);
+    assert(charm_display_brightness_to_reg(50) == 127u);
+    assert(charm_display_brightness_to_reg(100) == 255u);
 
-    assert(charm_display_push_frame(&disp, fb, sizeof(fb), CHARM_EPD_REFRESH_FAST) == ESP_OK);
-    assert(me.data_bytes >= CHARM_EPD_FB_BYTES);
-
-    assert(charm_display_set_frontlight(&disp, 60u) == ESP_OK);
-    assert((charm_exp_get_output_shadow(exp) & CHARM_EXP_FL_EN) != 0u);
-    assert(charm_display_set_frontlight(&disp, 0u) == ESP_OK);
-    assert((charm_exp_get_output_shadow(exp) & CHARM_EXP_FL_EN) == 0u);
-    charm_display_deinit(&disp);
-    assert(disp.sleeping);
+    assert(charm_display_set_power_rails(exp, true) == ESP_OK);
+    assert((charm_exp_get_output_shadow(exp) & CHARM_EXP_DISP_PWR_EN) != 0u);
+    assert(charm_display_reset_panel_and_touch(exp) == ESP_OK);
+    assert((charm_exp_get_output_shadow(exp) & (CHARM_EXP_LCD_RST_N | CHARM_EXP_TP_RST_N)) ==
+           (CHARM_EXP_LCD_RST_N | CHARM_EXP_TP_RST_N));
+    assert(charm_display_set_power_rails(exp, false) == ESP_OK);
+    assert((charm_exp_get_output_shadow(exp) &
+            (CHARM_EXP_DISP_PWR_EN | CHARM_EXP_LCD_RST_N | CHARM_EXP_TP_RST_N)) == 0u);
 }
 
 /* --- Camera Mock --- */
@@ -287,81 +249,106 @@ static void test_camera(charm_exp_t *exp)
     assert((charm_exp_get_output_shadow(exp) & CHARM_EXP_CAM_PWR_EN) == 0u);
 }
 
-/* --- Fingerprint Mock --- */
+/* --- Fingerprint SPI3 Mock --- */
 typedef struct {
     uint8_t rx_queue[256];
     size_t rx_len;
     size_t rx_off;
+    int64_t now_ms;
 } mock_fp_t;
 
-static void queue_fp_ack(mock_fp_t *mf, const uint8_t *payload, uint16_t len)
+static void queue_fp_resp(mock_fp_t *mf, uint8_t opcode, uint8_t status,
+                          const uint8_t *payload, uint8_t plen)
 {
-    size_t written = 0;
-    assert(charm_fp_encode_packet(CHARM_FP_DEFAULT_ADDR, CHARM_FP_PID_ACK,
-                                  payload, len,
-                                  mf->rx_queue + mf->rx_len,
-                                  sizeof(mf->rx_queue) - mf->rx_len,
-                                  &written) == ESP_OK);
-    mf->rx_len += written;
-}
-
-static esp_err_t mock_fp_write(void *ctx, const uint8_t *tx, size_t len)
-{
-    (void)ctx;
-    (void)tx;
-    (void)len;
-    return ESP_OK;
-}
-
-static esp_err_t mock_fp_read(void *ctx, uint8_t *rx, size_t len, uint32_t timeout_ms)
-{
-    (void)timeout_ms;
-    mock_fp_t *mf = (mock_fp_t *)ctx;
-    if (mf->rx_off + len > mf->rx_len) {
-        return ESP_ERR_TIMEOUT;
+    uint8_t *dst = mf->rx_queue + mf->rx_len;
+    assert(mf->rx_len + 6u + plen <= sizeof(mf->rx_queue));
+    dst[0] = (uint8_t)(CHARM_FP_SPI_SYNC_MAGIC >> 8);
+    dst[1] = (uint8_t)(CHARM_FP_SPI_SYNC_MAGIC & 0xFFu);
+    dst[2] = opcode;
+    dst[3] = plen;
+    dst[4] = status;
+    if (plen > 0 && payload) {
+        memcpy(&dst[5], payload, plen);
     }
-    memcpy(rx, mf->rx_queue + mf->rx_off, len);
-    mf->rx_off += len;
+    uint8_t crc = 0;
+    for (size_t i = 0; i < (size_t)(5u + plen); i++) {
+        crc ^= dst[i];
+    }
+    dst[5u + plen] = crc;
+    mf->rx_len += (size_t)(6u + plen);
+}
+
+static esp_err_t mock_fp_xfer(void *ctx, const uint8_t *tx, uint8_t *rx, size_t len)
+{
+    (void)tx;
+    mock_fp_t *mf = (mock_fp_t *)ctx;
+    if (rx) {
+        if (mf->rx_off + len > mf->rx_len) {
+            return ESP_ERR_TIMEOUT;
+        }
+        memcpy(rx, mf->rx_queue + mf->rx_off, len);
+        mf->rx_off += len;
+    }
     return ESP_OK;
+}
+
+static int64_t mock_fp_now(void *ctx)
+{
+    return ((mock_fp_t *)ctx)->now_ms;
+}
+
+static void mock_fp_delay(void *ctx, uint32_t ms)
+{
+    ((mock_fp_t *)ctx)->now_ms += ms;
 }
 
 static void test_fingerprint(charm_exp_t *exp)
 {
-    /* Codec roundtrip & corruption rejection */
-    uint8_t pkt[32] = {0};
-    size_t pkt_len = 0;
-    const uint8_t payload[5] = {0x00u, 0x00u, 0x03u, 0x00u, 0x9Au};
-    assert(charm_fp_encode_packet(CHARM_FP_DEFAULT_ADDR, CHARM_FP_PID_ACK,
-                                  payload, sizeof(payload), pkt, sizeof(pkt), &pkt_len) == ESP_OK);
-    uint8_t dec_pid = 0;
-    uint8_t dec_payload[16] = {0};
-    uint16_t dec_len = 0;
-    assert(charm_fp_decode_packet(pkt, pkt_len, CHARM_FP_DEFAULT_ADDR,
-                                  &dec_pid, dec_payload, sizeof(dec_payload), &dec_len) == ESP_OK);
-    assert(dec_pid == CHARM_FP_PID_ACK && dec_len == sizeof(payload));
-    assert(memcmp(dec_payload, payload, sizeof(payload)) == 0);
-    pkt[pkt_len - 1] ^= 0x01u; /* corrupt checksum */
-    assert(charm_fp_decode_packet(pkt, pkt_len, CHARM_FP_DEFAULT_ADDR,
-                                  &dec_pid, dec_payload, sizeof(dec_payload), &dec_len) == ESP_FAIL);
+    /* SPI3 command/response codec roundtrip & CRC8 corruption rejection */
+    uint8_t cmd[32] = {0};
+    size_t cmd_len = 0;
+    const uint8_t arg[2] = {0x00u, 0x05u};
+    assert(charm_fp_encode_cmd(CHARM_FP_OP_ENROLL_SLOT, arg, sizeof(arg),
+                               cmd, sizeof(cmd), &cmd_len) == ESP_OK);
+    assert(cmd_len == CHARM_FP_FRAME_HDR_LEN + 2u + 1u);
 
-    /* Full verify flow */
-    mock_fp_t mf = {0};
-    const uint8_t ok0[1] = {0x00u};
-    const uint8_t search_ok[5] = {0x00u, 0x00u, 0x02u, 0x00u, 0xC8u};
-    queue_fp_ack(&mf, ok0, 1);
-    queue_fp_ack(&mf, ok0, 1);
-    queue_fp_ack(&mf, search_ok, 5);
+    mock_fp_t mf = {.now_ms = 5000};
+    const uint8_t chip_id_payload[2] = {0x15u, 0x40u};
+    const uint8_t match_payload[4] = {0x00u, 0x02u, 0x00u, 0xC8u};
+    queue_fp_resp(&mf, CHARM_FP_OP_READ_CHIP_ID, 0x00u, chip_id_payload, 2);
+    queue_fp_resp(&mf, CHARM_FP_OP_CAPTURE_IMG, 0x00u, NULL, 0);
+    queue_fp_resp(&mf, CHARM_FP_OP_VERIFY_SLOT, 0x00u, match_payload, 4);
+
+    uint8_t st = 0xFFu;
+    uint8_t dec[16] = {0};
+    uint16_t dec_len = 0;
+    uint8_t tmp_resp[16] = {0};
+    memcpy(tmp_resp, mf.rx_queue, 8);
+    assert(charm_fp_decode_resp(tmp_resp, 8, CHARM_FP_OP_READ_CHIP_ID,
+                                &st, dec, sizeof(dec), &dec_len) == ESP_OK);
+    assert(st == 0x00u && dec_len == 2u && dec[0] == 0x15u && dec[1] == 0x40u);
+    tmp_resp[7] ^= 0x01u; /* corrupt CRC8 */
+    assert(charm_fp_decode_resp(tmp_resp, 8, CHARM_FP_OP_READ_CHIP_ID,
+                                &st, dec, sizeof(dec), &dec_len) == ESP_FAIL);
 
     charm_fp_transport_t tr = {
-        .write_bytes = mock_fp_write,
-        .read_bytes = mock_fp_read,
+        .xfer = mock_fp_xfer,
+        .irq_active = NULL,
+        .now_ms = mock_fp_now,
+        .delay_ms = mock_fp_delay,
         .ctx = &mf,
     };
     charm_fp_t fp;
     assert(charm_fp_init(&fp, exp, &tr) == ESP_OK);
+    assert(charm_fp_handshake(&fp) == ESP_OK);
+    assert(fp.chip_id == 0x1540u);
     charm_fp_match_t match = {0};
     assert(charm_fp_verify(&fp, &match, 500) == ESP_OK);
     assert(match.matched && match.page_id == 2u && match.score == 200u);
+    assert(charm_fp_set_power(&fp, false) == ESP_OK);
+    int64_t off_at = mf.now_ms;
+    assert(charm_fp_set_power(&fp, true) == ESP_OK);
+    assert(mf.now_ms - off_at >= (int64_t)CHARM_FP_MIN_OFF_MS);
     charm_fp_deinit(&fp);
     assert((charm_exp_get_output_shadow(exp) & CHARM_EXP_FP_PWR_EN) == 0u);
 }
@@ -419,7 +406,7 @@ int main(void)
     };
     charm_exp_t exp;
     assert(charm_exp_init(&exp, &ops, CHARM_I2C_ADDR_PCA9535) == ESP_OK);
-    assert(charm_spi2_init() == ESP_OK);
+    assert(charm_spi3_init() == ESP_OK);
 
     test_cellular_profiles(&exp);
     test_display(&exp);
@@ -427,7 +414,7 @@ int main(void)
     test_fingerprint(&exp);
     test_sdcard_queue();
 
-    charm_spi2_deinit();
+    charm_spi3_deinit();
     charm_exp_deinit(&exp);
     printf("test_subsystems: ALL PASS\n");
     return 0;

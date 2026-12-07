@@ -2,8 +2,8 @@
  * Copyright (c) 2026 Charm Contributors
  * SPDX-License-Identifier: Apache-2.0
  *
- * U16 HX6538 WE2 AI camera (SSCMA over shared SPI2_HOST) driver.
- * Arbitrates SPI2 via charm_spi2_acquire(CHARM_SPI2_DEV_CAM) and gates power
+ * U16 HX6538 WE2 AI camera (SSCMA over shared SPI3_HOST) driver.
+ * Arbitrates SPI3 via charm_spi3_acquire(CHARM_SPI3_DEV_CAM) and gates power
  * via PCA9535 (CAM_PWR_EN P0.2, CAM_SYNC P1.2).
  */
 #pragma once
@@ -12,9 +12,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "board_charm.h"
+#include "board_charm_v6.h"
 #include "expander_pca9535.h"
-#include "spi2_bus.h"
+#include "spi3_bus.h"
 
 #ifdef __cplusplus
 extern "C" {
