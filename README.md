@@ -6,40 +6,27 @@ in a pocket for days.
 
 ## Status
 
-Design converged Dec 5, 2026 (v15). Architecture frozen; schematic capture
-is the next step. Not yet fabricated.
+Design converged Dec 6, 2026 (`v18` / `board-spec.md` v5). Hardware spec, conflict-free GPIO/expander map, BOM, and `muse-gadget-sdk` firmware architecture are locked; KiCad schematic capture and Phase 0 bench bring-up are next. Not yet fabricated.
 
 ## The device
 
-- **≈ 59 × 99 × 6 mm**, portrait, ~75–85 g
-- **One milled board is the whole plane (~3.4 mm).** Every part sits in a
-  pocket milled into the board, tops ~flush; the battery is a sheet cell of
-  the same 3.4 mm in its own milled bay; a full-face e-ink laminate covers
-  the top.
-- **Display:** GoodDisplay GDEY037T03-FT21 — 3.7″ e-paper, 416×240,
-  factory-integrated capacitive touch (FT6336U) + 9-LED front light.
-- **Brain:** ESP32-S3-WROOM-1-N8R8 (cloud client; Muse runs server-side).
-- **Radios:** Wi-Fi primary; SIMCom SIM7080G LTE-M + eSIM as fallback —
-  cellular is hard-off while Wi-Fi is associated (radio policy, see notes).
-- **Camera:** rear only, sensor on the board's back face, lens in a board
-  cutout.
-- **Controls:** edge TALK (hold-to-speak) and SNAP buttons, a 3-position
-  slider (lock / live / mic-off — the mic-off position cuts mic power in
-  hardware), long-press power. 4-digit PIN lock.
-- **Battery:** ~900 mAh sheet cell; USB-C (bottom edge, mid-mount in a
-  board notch) for charging + data.
-- **Audio:** onboard MEMS mic + 15×11 mm speaker (no Bluetooth audio —
-  ESP32-S3 has no A2DP; see design notes).
+- **≈ 59.0 × 99.0 × 6.4 mm** (`6.1 mm` with bare-FPC fingerprint option), portrait, ~75–85 g
+- **Partitioned 3.4 mm plane:** Upper electronics bay (`53 × 49 mm`) + lower battery bay (`48 × 44 × 3.4 mm`), flat 4-layer PCBA seated in a **non-conductive CNC carrier frame** (FR4/G10 or PEEK/glass-filled nylon — no aluminum near RF) covered by the full-face e-ink laminate.
+- **Display:** GoodDisplay `GDEY037T03-FT21` — 3.7″ e-paper (`240×416` / `416×240` landscape, `UC8253` + `DESPI-C02` discrete boost), factory-integrated `FT6336U` touch (`J5`) + 9-LED front light (`J9`, `LMV321` + `AO3400A` low-dropout sink).
+- **Brain:** `ESP32-S3-WROOM-1U-N16R8` (`16 MB` QSPI flash + `8 MB` octal PSRAM + U.FL `FXP73`), running `facebookincubator/muse-gadget-sdk` (ESP-IDF `v6.0.3`) + `Free-Ink/freeink-sdk`, plus `PCA9535PW` I2C GPIO expander (`U15`).
+- **Radios:** Wi-Fi primary; `SIMCom SIM7080G` LTE-M/NB-IoT (`TXS0108EPWR` `1.8 V <-> 3.3 V` translator + `TPS22965` `4 A` load switch + `FXP14` sidewall flex + `J8` nano-SIM) — cellular is hard-OFF while Wi-Fi is associated.
+- **Camera:** Rear-only `OV5647`/`OV5640` MIPI CSI-2 module bridged via Himax `HX6538-A` (`WiseEye2` over shared `SPI2`, matching `camera_sscma.c`), sunk into a top-right board cutout.
+- **Unlock & Privacy:** Rear upper-center `Grow R502-A` capacitive fingerprint (`4.2 mm` pocket, `2 µA` standby) + 4-digit touch PIN fallback; edge TALK, SNAP, POWER buttons + 3-position privacy slider (`LOCK / LIVE / MIC-OFF` — `MIC-OFF` cuts mic power via `Q1` in hardware).
+- **Battery:** `~650–750 mAh` standard LiPo (`344448`-class) in the lower `3.4 mm` bay; USB-C mid-mount (`J1`) in a bottom-edge `1.6 mm` shelf/notch; `BQ24074` + `TPS63020` buck-boosts (`3.3 V` & `3.8 V`).
+- **Audio:** Bottom-port I2S MEMS mic + `MAX98357A` amp + `15×11×3.5 mm` speaker (no Bluetooth audio — ESP32-S3 has no A2DP; see design notes).
 
 ## Repo layout
 
-- `docs/design-notes.md` — the decision log (v1 → v15), with the reasoning
-  and the alternatives that were explored and closed.
-- `docs/board-spec.md` — the buildable spec: chip selections, GPIO map,
-  power tree, mechanical envelope, milling dimensions. **This is what the
-  KiCad design starts from.**
+- `docs/design-notes.md` — the decision log (`v1` → `v18`), with reasoning and closed alternatives.
+- `docs/board-spec.md` — the buildable v5 spec: chip selections, `31`-GPIO + `U15` expander map, power tree, mechanical bays, and PCB/carrier spec. **This is what KiCad schematic capture starts from.**
+- `docs/firmware-architecture.md` — `ESP-IDF v6.0.3` / `muse-gadget-sdk` / `Free-Ink` HAL, partition table, bus arbitration, radio hysteresis, and privacy/fingerprint state machines.
+- `hardware/bom.csv` — verified Rev A bill of materials synced 1:1 with `docs/board-spec.md` v5.
 - `hardware/` — KiCad project (schematics, layout) — *to come*
-- `hardware/bom.csv` — bill of materials — *to come*
 - `firmware/` — ESP-IDF firmware — *to come*
 
 ## Production plan
