@@ -29,6 +29,9 @@ static charm_auth_t *s_ctrl_auth = nullptr;
 static charm_sdcard_queue_t *s_ctrl_queue = nullptr;
 static charm_camera_t *s_ctrl_cam = nullptr;
 static charm_now_ms_fn_t s_ctrl_now_ms = nullptr;
+static charm_void_fn_t s_ctrl_auth_lock = nullptr;
+static charm_void_fn_t s_ctrl_auth_unlock = nullptr;
+static charm_void_fn_t s_ctrl_request_ui_sync = nullptr;
 
 static inline void charm_ctrl_sync_runtime(void)
 {
@@ -42,7 +45,30 @@ static inline void charm_ctrl_sync_runtime(void)
             if (rt->now_ms) {
                 s_ctrl_now_ms = rt->now_ms;
             }
+            if (rt->auth_lock) {
+                s_ctrl_auth_lock = rt->auth_lock;
+            }
+            if (rt->auth_unlock) {
+                s_ctrl_auth_unlock = rt->auth_unlock;
+            }
+            if (rt->request_ui_sync) {
+                s_ctrl_request_ui_sync = rt->request_ui_sync;
+            }
         }
+    }
+}
+
+static inline void charm_ctrl_auth_lock(void)
+{
+    if (s_ctrl_auth_lock) {
+        s_ctrl_auth_lock();
+    }
+}
+
+static inline void charm_ctrl_auth_unlock(void)
+{
+    if (s_ctrl_auth_unlock) {
+        s_ctrl_auth_unlock();
     }
 }
 
@@ -91,6 +117,10 @@ static void charm_product_register_commands(cJSON *commands)
                 "Read Charm v6 privacy, battery, radio hysteresis, and /sdcard eMMC queue status.",
                 nullptr, nullptr);
 
+    add_command(commands, "charm.auth_lock",
+                "Immediately lock Charm v6 device and present LVGL unlock screen.",
+                nullptr, nullptr);
+
     cJSON *locate_opt = cJSON_CreateObject();
     cJSON_AddItemToObject(locate_opt, "active",
                           charm_bool_param("Turn lost-device locate beacon on or off."));
@@ -133,20 +163,50 @@ static bool charm_product_invoke(const char *command,
         cJSON *res = cJSON_CreateObject();
         cJSON_AddBoolToObject(res, "ok", true);
         cJSON_AddStringToObject(res, "board", CHARM_BOARD_NAME);
-        cJSON_AddBoolToObject(res, "locked",
-                              s_ctrl_auth ? charm_auth_is_locked(s_ctrl_auth) : false);
-        cJSON_AddBoolToObject(res, "ble_nearby",
-                              s_ctrl_auth ? s_ctrl_auth->ble.nearby : false);
-        cJSON_AddBoolToObject(res, "imu_still_locked",
-                              s_ctrl_auth ? s_ctrl_auth->imu.still_locked : false);
-        cJSON_AddBoolToObject(res, "pattern_enabled",
-                              s_ctrl_auth ? (s_ctrl_auth->pattern.rec.on != 0u) : false);
-        cJSON_AddBoolToObject(res, "pin_enabled",
-                              s_ctrl_auth ? (s_ctrl_auth->pass.rec.on != 0u) : false);
+        bool locked = false;
+        bool ble_nearby = false;
+        bool imu_still_locked = false;
+        bool pattern_enabled = false;
+        bool pin_enabled = false;
+        if (s_ctrl_auth) {
+            charm_ctrl_auth_lock();
+            locked = charm_auth_is_locked(s_ctrl_auth);
+            ble_nearby = s_ctrl_auth->ble.nearby;
+            imu_still_locked = s_ctrl_auth->imu.still_locked;
+            pattern_enabled = (s_ctrl_auth->pattern.rec.on != 0u);
+            pin_enabled = (s_ctrl_auth->pass.rec.on != 0u);
+            charm_ctrl_auth_unlock();
+        }
+        cJSON_AddBoolToObject(res, "locked", locked);
+        cJSON_AddBoolToObject(res, "ble_nearby", ble_nearby);
+        cJSON_AddBoolToObject(res, "imu_still_locked", imu_still_locked);
+        cJSON_AddBoolToObject(res, "pattern_enabled", pattern_enabled);
+        cJSON_AddBoolToObject(res, "pin_enabled", pin_enabled);
         cJSON_AddNumberToObject(res, "queue_depth",
                                 s_ctrl_queue ? (double)charm_sdcard_queue_count(s_ctrl_queue) : 0.0);
         cJSON_AddBoolToObject(res, "locate_active",
                               s_ctrl_radio ? s_ctrl_radio->locate_active : false);
+        queue_result(generation, request_id, res);
+        return true;
+    }
+
+    if (strcmp(command, "charm.auth_lock") == 0) {
+        cJSON *res = cJSON_CreateObject();
+        if (!s_ctrl_auth) {
+            cJSON_AddBoolToObject(res, "ok", false);
+            cJSON_AddStringToObject(res, "error", "auth_uninitialized");
+            queue_result(generation, request_id, res);
+            return true;
+        }
+        charm_ctrl_auth_lock();
+        charm_auth_lock_now(s_ctrl_auth);
+        bool locked = charm_auth_is_locked(s_ctrl_auth);
+        charm_ctrl_auth_unlock();
+        if (s_ctrl_request_ui_sync) {
+            s_ctrl_request_ui_sync();
+        }
+        cJSON_AddBoolToObject(res, "ok", true);
+        cJSON_AddBoolToObject(res, "locked", locked);
         queue_result(generation, request_id, res);
         return true;
     }
@@ -174,8 +234,14 @@ static bool charm_product_invoke(const char *command,
         }
         cJSON *pin_j = params ? cJSON_GetObjectItem(params, "pin") : nullptr;
         const char *pin = (pin_j && cJSON_IsString(pin_j)) ? pin_j->valuestring : nullptr;
-        if (!pin || strlen(pin) != MUSE_PASS_DIGITS ||
-            charm_auth_authorize_sensitive_reset(s_ctrl_auth, pin, nullptr, 0u, charm_ctrl_now_ms()) != ESP_OK) {
+        esp_err_t reset_err = ESP_ERR_INVALID_ARG;
+        if (pin && strlen(pin) == MUSE_PASS_DIGITS) {
+            charm_ctrl_auth_lock();
+            reset_err = charm_auth_authorize_sensitive_reset(
+                s_ctrl_auth, pin, nullptr, 0u, charm_ctrl_now_ms());
+            charm_ctrl_auth_unlock();
+        }
+        if (reset_err != ESP_OK) {
             cJSON_AddBoolToObject(res, "ok", false);
             cJSON_AddStringToObject(res, "error", "pin_required");
             queue_result(generation, request_id, res);
@@ -198,7 +264,10 @@ static bool charm_product_invoke(const char *command,
             queue_result(generation, request_id, res);
             return true;
         }
-        if (charm_auth_is_locked(s_ctrl_auth)) {
+        charm_ctrl_auth_lock();
+        bool locked = charm_auth_is_locked(s_ctrl_auth);
+        charm_ctrl_auth_unlock();
+        if (locked) {
             cJSON_AddBoolToObject(res, "ok", false);
             cJSON_AddStringToObject(res, "error", "locked");
             queue_result(generation, request_id, res);

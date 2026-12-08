@@ -293,6 +293,19 @@ static void test_privacy_lock_and_auth()
     charm_auth_ble_update(&auth, true, -85, 21000);
     assert(!auth.ble.nearby);
 
+    /* Low-RSSI debounce handles now_ms == 0 without misinterpreting 0 as unset */
+    charm_auth_t auth0;
+    assert(charm_auth_init(&auth0, &pat_rec, false, &pin_rec, false, 0, test_sha256) == ESP_OK);
+    charm_auth_apply_privacy(&auth0, CHARM_PRIVACY_LIVE);
+    charm_auth_ble_update(&auth0, true, -68, 0);
+    assert(auth0.ble.nearby && !charm_auth_is_locked(&auth0));
+    charm_auth_ble_update(&auth0, true, -90, 0);
+    assert(auth0.ble.low_rssi_pending && auth0.ble.nearby);
+    charm_auth_ble_update(&auth0, true, -90, (int64_t)auth0.ble.debounce_ms);
+    assert(!auth0.ble.nearby && !auth0.ble.low_rssi_pending);
+    charm_auth_imu_tick(&auth0, false, auth0.imu.still_timeout_ms);
+    assert(charm_auth_is_locked(&auth0));
+
     /* 3. BMI270 motion-hold: moving keeps session unlocked past 300s; still for 300s while !ble.nearby locks */
     charm_auth_imu_tick(&auth, true, 100000);
     charm_auth_imu_tick(&auth, false, 399999);
@@ -325,6 +338,13 @@ static int64_t test_now_ms()
 {
     return s_test_now_ms;
 }
+
+static int s_test_lock_count = 0;
+static int s_test_unlock_count = 0;
+static int s_test_ui_sync_count = 0;
+static void test_auth_lock() { s_test_lock_count++; }
+static void test_auth_unlock() { s_test_unlock_count++; }
+static void test_ui_sync() { s_test_ui_sync_count++; }
 
 struct CamMock {
     const uint8_t *jpeg = nullptr;
@@ -396,10 +416,17 @@ static void test_product_control_extension()
     assert(charm_sdcard_queue_init(&q, dir, 4) == ESP_OK);
 
     charm_product_control_bind(&radio, &auth, &q, &cam, test_now_ms);
+    s_ctrl_auth_lock = test_auth_lock;
+    s_ctrl_auth_unlock = test_auth_unlock;
+    s_ctrl_request_ui_sync = test_ui_sync;
+    s_test_lock_count = 0;
+    s_test_unlock_count = 0;
+    s_test_ui_sync_count = 0;
 
     cJSON *cmds = cJSON_CreateObject();
     PRODUCT_CONTROL_REGISTER_COMMANDS(cmds);
     assert(cJSON_GetObjectItem(cmds, "charm.status") != nullptr);
+    assert(cJSON_GetObjectItem(cmds, "charm.auth_lock") != nullptr);
     assert(cJSON_GetObjectItem(cmds, "charm.locate") != nullptr);
     assert(cJSON_GetObjectItem(cmds, "charm.wipe") != nullptr);
     assert(cJSON_GetObjectItem(cmds, "charm.photo_note") != nullptr);
@@ -464,6 +491,20 @@ static void test_product_control_extension()
     assert(charm_sdcard_queue_peek(&q, &qmeta, qbuf, sizeof(qbuf), &qlen) == ESP_OK);
     assert(qlen == 8 && strcmp(qmeta.note_hint, "summarize receipt") == 0);
     assert(charm_sdcard_queue_pop(&q, qmeta.seq_id) == ESP_OK);
+
+    /* charm.auth_lock immediately locks, requests UI sync, and blocks photo_note */
+    int prev_locks = s_test_lock_count;
+    int prev_syncs = s_test_ui_sync_count;
+    assert(PRODUCT_CONTROL_INVOKE("charm.auth_lock", nullptr, 1, "req-5c"));
+    assert(cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "ok")));
+    assert(cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "locked")));
+    assert(charm_auth_is_locked(&auth));
+    assert(s_test_lock_count == prev_locks + 1);
+    assert(s_test_unlock_count == s_test_lock_count);
+    assert(s_test_ui_sync_count == prev_syncs + 1);
+    assert(PRODUCT_CONTROL_INVOKE("charm.photo_note", nullptr, 1, "req-5d"));
+    assert(!cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "ok")));
+    assert(strcmp(cJSON_GetObjectItem(s_last_result, "error")->valuestring, "locked") == 0);
 
     /* Unknown command falls through to Muse Gadget SDK */
     assert(!PRODUCT_CONTROL_INVOKE("device.health", nullptr, 1, "req-6"));

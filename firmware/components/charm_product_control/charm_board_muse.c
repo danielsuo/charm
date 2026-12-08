@@ -32,6 +32,8 @@ const charm_product_runtime_t *charm_product_runtime_get(void)
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "expander_pca9535.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "i2c0_devices.h"
 #include "mbedtls/sha256.h"
 #include "muse_ble.h"
@@ -50,10 +52,44 @@ static muse_gpio_button_t s_btn_power;
 static charm_exp_btn_debounce_t s_exp2_btn_db = {0};
 
 static charm_auth_t s_auth;
+static SemaphoreHandle_t s_auth_mu = NULL;
 static charm_sdcard_queue_t s_queue;
 static charm_modem_transport_t s_modem_tr;
 static charm_cellular_t s_cellular;
 static charm_radio_hysteresis_t s_radio;
+
+static void charm_auth_mu_lock(void *ctx)
+{
+    (void)ctx;
+    if (s_auth_mu) {
+        xSemaphoreTake(s_auth_mu, portMAX_DELAY);
+    }
+}
+
+static void charm_auth_mu_unlock(void *ctx)
+{
+    (void)ctx;
+    if (s_auth_mu) {
+        xSemaphoreGive(s_auth_mu);
+    }
+}
+
+static void charm_runtime_auth_lock(void)
+{
+    charm_auth_mu_lock(NULL);
+}
+
+static void charm_runtime_auth_unlock(void)
+{
+    charm_auth_mu_unlock(NULL);
+}
+
+static void charm_lvgl_lock_sync(const char *arg);
+
+static void charm_runtime_request_ui_sync(void)
+{
+    (void)muse_ui_run_in_lvgl(charm_lvgl_lock_sync, "sync");
+}
 
 #if CONFIG_BT_NIMBLE_ENABLED
 static uint16_t s_ble_conn_handle = BLE_HS_CONN_HANDLE_NONE;
@@ -63,30 +99,49 @@ int __real_muse_ble_gap_event(struct ble_gap_event *ev);
 
 int __wrap_muse_ble_gap_event(struct ble_gap_event *ev)
 {
+    bool notify_lock_ui = false;
+    bool locked_now = false;
     if (ev) {
         switch (ev->type) {
         case BLE_GAP_EVENT_CONNECT:
             if (ev->connect.status == 0) {
-                s_ble_conn_handle = ev->connect.conn_handle;
+                charm_auth_mu_lock(NULL);
+                if (s_ble_conn_handle == BLE_HS_CONN_HANDLE_NONE) {
+                    s_ble_conn_handle = ev->connect.conn_handle;
+                    s_ble_link_secure = false;
+                }
+                charm_auth_mu_unlock(NULL);
+            }
+            break;
+        case BLE_GAP_EVENT_DISCONNECT: {
+            charm_auth_mu_lock(NULL);
+            if (ev->disconnect.conn.conn_handle == s_ble_conn_handle) {
+                s_ble_conn_handle = BLE_HS_CONN_HANDLE_NONE;
                 s_ble_link_secure = false;
+                if (s_auth.initialized) {
+                    charm_auth_ble_update(&s_auth, false, -127, esp_timer_get_time() / 1000);
+                    locked_now = charm_auth_is_locked(&s_auth);
+                    notify_lock_ui = true;
+                }
+            }
+            charm_auth_mu_unlock(NULL);
+            if (notify_lock_ui) {
+                (void)muse_ui_run_in_lvgl(charm_lvgl_lock_sync, locked_now ? "lock" : "unlock");
             }
             break;
-        case BLE_GAP_EVENT_DISCONNECT:
-            s_ble_conn_handle = BLE_HS_CONN_HANDLE_NONE;
-            s_ble_link_secure = false;
-            if (s_auth.initialized) {
-                charm_auth_ble_update(&s_auth, false, -127, esp_timer_get_time() / 1000);
-            }
-            break;
+        }
         case BLE_GAP_EVENT_ENC_CHANGE: {
             struct ble_gap_conn_desc d;
+            bool secure = false;
             if (ev->enc_change.status == 0 &&
                 ble_gap_conn_find(ev->enc_change.conn_handle, &d) == 0) {
-                s_ble_link_secure =
-                    d.sec_state.encrypted && d.sec_state.authenticated && d.sec_state.bonded;
-            } else {
-                s_ble_link_secure = false;
+                secure = d.sec_state.encrypted && d.sec_state.authenticated && d.sec_state.bonded;
             }
+            charm_auth_mu_lock(NULL);
+            if (ev->enc_change.conn_handle == s_ble_conn_handle) {
+                s_ble_link_secure = secure;
+            }
+            charm_auth_mu_unlock(NULL);
             break;
         }
         default:
@@ -119,6 +174,7 @@ static void on_pattern_ui_done(bool success, void *ctx)
 {
     (void)ctx;
     if (success && s_pattern_ui.root) {
+        charm_pattern_ui_reset_stroke(&s_pattern_ui);
         lv_obj_add_flag(s_pattern_ui.root, LV_OBJ_FLAG_HIDDEN);
     }
 }
@@ -126,21 +182,37 @@ static void on_pattern_ui_done(bool success, void *ctx)
 static void charm_lvgl_lock_sync(const char *arg)
 {
     (void)arg;
-    if (!s_auth.initialized) {
+    bool inited = false;
+    bool locked = false;
+    bool pattern_on = false;
+    bool pin_on = false;
+
+    charm_auth_mu_lock(NULL);
+    inited = s_auth.initialized;
+    if (inited) {
+        locked = charm_auth_is_locked(&s_auth);
+        pattern_on = (s_auth.pattern.rec.on != 0u);
+        pin_on = (s_auth.pass.rec.on != 0u);
+    }
+    charm_auth_mu_unlock(NULL);
+
+    if (!inited) {
         return;
     }
-    bool locked = charm_auth_is_locked(&s_auth);
-    if (locked && s_auth.pattern.rec.on) {
+    if (locked && (pattern_on || pin_on)) {
         if (!s_pattern_ui.root) {
             (void)charm_pattern_ui_create(&s_pattern_ui, lv_layer_top(), &s_auth,
                                           CHARM_PATTERN_UI_UNLOCK, charm_esp_now_ms,
-                                          on_pattern_ui_done, NULL, NULL);
+                                          on_pattern_ui_done, NULL, NULL,
+                                          charm_auth_mu_lock, charm_auth_mu_unlock, NULL);
         }
         if (s_pattern_ui.root) {
-            lv_obj_clear_flag(s_pattern_ui.root, LV_OBJ_FLAG_HIDDEN);
-            charm_pattern_ui_refresh(&s_pattern_ui);
+            charm_pattern_ui_reset_stroke(&s_pattern_ui);
+            charm_pattern_ui_set_pin_mode(&s_pattern_ui, !pattern_on && pin_on);
+            lv_obj_remove_flag(s_pattern_ui.root, LV_OBJ_FLAG_HIDDEN);
         }
     } else if (s_pattern_ui.root) {
+        charm_pattern_ui_reset_stroke(&s_pattern_ui);
         lv_obj_add_flag(s_pattern_ui.root, LV_OBJ_FLAG_HIDDEN);
     }
 }
@@ -165,19 +237,33 @@ static bool imu_sample_is_moving(const charm_imu_sample_t *cur)
 
 static void poll_auth_sensors(int64_t now_ms)
 {
-    if (!s_auth.initialized) {
+    charm_auth_mu_lock(NULL);
+    bool inited = s_auth.initialized;
+    charm_auth_mu_unlock(NULL);
+    if (!inited) {
         return;
     }
 #if CONFIG_BT_NIMBLE_ENABLED
     if ((now_ms - s_last_ble_poll_ms) >= 500) {
         s_last_ble_poll_ms = now_ms;
-        if (s_ble_conn_handle != BLE_HS_CONN_HANDLE_NONE && s_ble_link_secure) {
+        uint16_t conn_h = BLE_HS_CONN_HANDLE_NONE;
+        bool link_sec = false;
+        charm_auth_mu_lock(NULL);
+        conn_h = s_ble_conn_handle;
+        link_sec = s_ble_link_secure;
+        charm_auth_mu_unlock(NULL);
+
+        if (conn_h != BLE_HS_CONN_HANDLE_NONE && link_sec) {
             int8_t rssi = -127;
-            if (ble_gap_conn_rssi(s_ble_conn_handle, &rssi) == 0) {
+            if (ble_gap_conn_rssi(conn_h, &rssi) == 0) {
+                charm_auth_mu_lock(NULL);
                 charm_auth_ble_update(&s_auth, true, rssi, now_ms);
+                charm_auth_mu_unlock(NULL);
             }
         } else {
+            charm_auth_mu_lock(NULL);
             charm_auth_ble_update(&s_auth, false, -127, now_ms);
+            charm_auth_mu_unlock(NULL);
         }
     }
 #endif
@@ -186,10 +272,15 @@ static void poll_auth_sensors(int64_t now_ms)
         const charm_i2c_ops_t *i2c = (const charm_i2c_ops_t *)board_charm_i2c_ops();
         charm_imu_sample_t imu = {0};
         if (i2c && charm_imu_read(i2c, &imu) == ESP_OK) {
-            charm_auth_imu_tick(&s_auth, imu_sample_is_moving(&imu), now_ms);
+            bool moving = imu_sample_is_moving(&imu);
+            charm_auth_mu_lock(NULL);
+            charm_auth_imu_tick(&s_auth, moving, now_ms);
+            charm_auth_mu_unlock(NULL);
         }
     }
+    charm_auth_mu_lock(NULL);
     bool locked_now = charm_auth_is_locked(&s_auth);
+    charm_auth_mu_unlock(NULL);
     if (locked_now != s_last_auth_locked) {
         if (muse_ui_run_in_lvgl(charm_lvgl_lock_sync, locked_now ? "lock" : "unlock")) {
             s_last_auth_locked = locked_now;
@@ -202,6 +293,9 @@ static esp_err_t charm_muse_init(void)
     esp_err_t err = board_charm_init();
     if (err != ESP_OK) {
         return err;
+    }
+    if (!s_auth_mu) {
+        s_auth_mu = xSemaphoreCreateMutex();
     }
 
     (void)muse_gpio_button_init(&s_btn_exp_int, CHARM_GPIO_EXP_INT_N);
@@ -256,6 +350,9 @@ static esp_err_t charm_muse_init(void)
     s_runtime.queue = &s_queue;
     s_runtime.cam = NULL; /* Registered via camera_register() */
     s_runtime.now_ms = charm_esp_now_ms;
+    s_runtime.auth_lock = charm_runtime_auth_lock;
+    s_runtime.auth_unlock = charm_runtime_auth_unlock;
+    s_runtime.request_ui_sync = charm_runtime_request_ui_sync;
     return ESP_OK;
 }
 
@@ -281,18 +378,20 @@ static void charm_muse_audio_power(bool on)
 
 static unsigned charm_muse_poll_buttons(void)
 {
-    poll_auth_sensors(charm_esp_now_ms());
-
     charm_exp_t *exp = (charm_exp_t *)board_charm_expander();
     charm_exp_t *exp2 = (charm_exp_t *)board_charm_expander2();
     charm_audio_t *audio = (charm_audio_t *)board_charm_audio();
     charm_privacy_policy_t pol = charm_privacy_policy(CHARM_PRIVACY_LIVE);
     if (exp && exp->initialized && charm_privacy_poll(exp, &pol) == ESP_OK) {
+        charm_auth_mu_lock(NULL);
         charm_auth_apply_privacy(&s_auth, pol.mode);
+        charm_auth_mu_unlock(NULL);
         if (audio) {
             charm_audio_set_mic_muted(audio, !pol.mic_allowed);
         }
     }
+
+    poll_auth_sensors(charm_esp_now_ms());
 
     (void)muse_gpio_button_poll(&s_btn_exp_int);
 
@@ -320,7 +419,9 @@ static unsigned charm_muse_poll_buttons(void)
 
     unsigned pwr_edges = muse_gpio_button_poll(&s_btn_power);
 
+    charm_auth_mu_lock(NULL);
     bool auth_locked = s_auth.initialized && charm_auth_is_locked(&s_auth);
+    charm_auth_mu_unlock(NULL);
     if (auth_locked && ((talk_edges & MUSE_BTN_TALK_PRESS) || (snap_edges & MUSE_BTN_TALK_PRESS))) {
         (void)muse_ui_run_in_lvgl(charm_lvgl_lock_sync, "btn");
     }

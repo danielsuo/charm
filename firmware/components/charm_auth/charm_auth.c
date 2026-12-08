@@ -129,6 +129,7 @@ void charm_auth_ble_set_enabled(charm_auth_t *auth, bool enabled)
     if (!enabled) {
         auth->ble.link_secure = false;
         auth->ble.nearby = false;
+        auth->ble.low_rssi_pending = false;
         auth->ble.low_rssi_since_ms = 0;
     }
 }
@@ -143,6 +144,7 @@ void charm_auth_ble_update(charm_auth_t *auth, bool link_secure, int8_t rssi_dbm
 
     if (!link_secure) {
         auth->ble.nearby = false;
+        auth->ble.low_rssi_pending = false;
         auth->ble.low_rssi_since_ms = 0;
         /* Leaving link range clears an explicit manual lock hold so returning re-arms auto-unlock. */
         if (auth->privacy != CHARM_PRIVACY_LOCK) {
@@ -153,6 +155,7 @@ void charm_auth_ble_update(charm_auth_t *auth, bool link_secure, int8_t rssi_dbm
 
     if (rssi_dbm >= auth->ble.unlock_rssi_dbm) {
         auth->ble.nearby = true;
+        auth->ble.low_rssi_pending = false;
         auth->ble.low_rssi_since_ms = 0;
         auth->imu.last_motion_ms = now_ms;
         if (auth->privacy != CHARM_PRIVACY_LOCK && !auth->manual_lock_hold &&
@@ -161,11 +164,13 @@ void charm_auth_ble_update(charm_auth_t *auth, bool link_secure, int8_t rssi_dbm
         }
     } else if (rssi_dbm < auth->ble.lock_rssi_dbm) {
         if (auth->ble.nearby) {
-            if (auth->ble.low_rssi_since_ms == 0) {
+            if (!auth->ble.low_rssi_pending) {
+                auth->ble.low_rssi_pending = true;
                 auth->ble.low_rssi_since_ms = now_ms;
             }
             if ((now_ms - auth->ble.low_rssi_since_ms) >= (int64_t)auth->ble.debounce_ms) {
                 auth->ble.nearby = false;
+                auth->ble.low_rssi_pending = false;
                 auth->ble.low_rssi_since_ms = 0;
                 if (auth->privacy != CHARM_PRIVACY_LOCK) {
                     auth->manual_lock_hold = false;
@@ -176,6 +181,7 @@ void charm_auth_ble_update(charm_auth_t *auth, bool link_secure, int8_t rssi_dbm
         }
     } else {
         /* Inside hysteresis band [lock_rssi_dbm, unlock_rssi_dbm): preserve nearby, clear dip timer. */
+        auth->ble.low_rssi_pending = false;
         auth->ble.low_rssi_since_ms = 0;
     }
 }

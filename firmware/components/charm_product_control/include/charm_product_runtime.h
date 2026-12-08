@@ -14,6 +14,7 @@ extern "C" {
 #endif
 
 typedef int64_t (*charm_now_ms_fn_t)(void);
+typedef void (*charm_void_fn_t)(void);
 
 typedef struct charm_product_runtime {
     void *radio;
@@ -21,6 +22,9 @@ typedef struct charm_product_runtime {
     void *queue;
     void *cam;
     charm_now_ms_fn_t now_ms;
+    charm_void_fn_t auth_lock;
+    charm_void_fn_t auth_unlock;
+    charm_void_fn_t request_ui_sync;
 } charm_product_runtime_t;
 
 const charm_product_runtime_t *charm_product_runtime_get(void);

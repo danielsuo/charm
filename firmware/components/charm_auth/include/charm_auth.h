@@ -55,6 +55,7 @@ typedef struct {
     bool enabled;
     bool link_secure;
     bool nearby;
+    bool low_rssi_pending;
     int8_t last_rssi_dbm;
     int8_t unlock_rssi_dbm;
     int8_t lock_rssi_dbm;
