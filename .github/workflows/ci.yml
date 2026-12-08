@@ -34,8 +34,9 @@ jobs:
 
       - name: Verify device_guide.md length
         run: |
+          . /opt/esp/idf/export.sh
           cmake -DGUIDE_OUT=/tmp/muse_device_guide.md \
-                -DCONFIG_MUSE_DEVICE_GUIDE=firmware/device_guide.md \
+                -DCONFIG_MUSE_DEVICE_GUIDE="$PWD/firmware/device_guide.md" \
                 -P firmware/third_party/muse-gadget-sdk/esp32/cmake/device_guide.cmake
 
       - name: Build Charm firmware for ESP32-S3
