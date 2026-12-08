@@ -1,0 +1,9 @@
+idf_component_register(
+    SRCS
+        "charm_gnss.c"
+    INCLUDE_DIRS
+        "include"
+    REQUIRES
+        board_charm_v6
+        driver
+)

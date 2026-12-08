@@ -4,6 +4,7 @@
  */
 
 #include <assert.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,6 +13,7 @@
 #include "charm_camera.h"
 #include "charm_cellular.h"
 #include "charm_display.h"
+#include "charm_gnss.h"
 #include "charm_pattern.h"
 #include "charm_sdcard_queue.h"
 #include "expander_pca9535.h"
@@ -468,6 +470,194 @@ static void test_sdcard_queue(void)
     assert(rmdir(dir) == 0);
 }
 
+typedef struct {
+    char tx_buf[256];
+    size_t tx_len;
+    uint8_t rx_buf[512];
+    size_t rx_len;
+    size_t rx_pos;
+    uint32_t baud;
+    bool pins_sleeping;
+    int sleep_true_calls;
+    int sleep_false_calls;
+    uint32_t delay_total_ms;
+    bool fail_write;
+} mock_gnss_t;
+
+static esp_err_t mock_gnss_write(void *ctx, const uint8_t *data, size_t len)
+{
+    mock_gnss_t *m = (mock_gnss_t *)ctx;
+    if (m->fail_write) {
+        return ESP_FAIL;
+    }
+    if (m->tx_len + len < sizeof(m->tx_buf)) {
+        memcpy(m->tx_buf + m->tx_len, data, len);
+        m->tx_len += len;
+        m->tx_buf[m->tx_len] = '\0';
+    }
+    return ESP_OK;
+}
+
+static int mock_gnss_read(void *ctx, uint8_t *out, size_t cap, uint32_t timeout_ms)
+{
+    (void)timeout_ms;
+    mock_gnss_t *m = (mock_gnss_t *)ctx;
+    size_t avail = (m->rx_pos < m->rx_len) ? (m->rx_len - m->rx_pos) : 0u;
+    size_t n = (avail < cap) ? avail : cap;
+    if (n > 0u) {
+        memcpy(out, m->rx_buf + m->rx_pos, n);
+        m->rx_pos += n;
+    }
+    return (int)n;
+}
+
+static esp_err_t mock_gnss_set_baud(void *ctx, uint32_t baud)
+{
+    mock_gnss_t *m = (mock_gnss_t *)ctx;
+    m->baud = baud;
+    return ESP_OK;
+}
+
+static void mock_gnss_pins_sleep(void *ctx, bool sleep_mode)
+{
+    mock_gnss_t *m = (mock_gnss_t *)ctx;
+    m->pins_sleeping = sleep_mode;
+    if (sleep_mode) {
+        m->sleep_true_calls++;
+    } else {
+        m->sleep_false_calls++;
+    }
+}
+
+static void mock_gnss_delay(void *ctx, uint32_t ms)
+{
+    mock_gnss_t *m = (mock_gnss_t *)ctx;
+    m->delay_total_ms += ms;
+}
+
+static void append_nmea_csum(char *dst, size_t cap, const char *body)
+{
+    size_t n = charm_gnss_format_casic(dst, cap, body);
+    assert(n > 0u);
+}
+
+static void test_gnss(sub_pca_t *pca, charm_exp_t *exp, charm_exp_t *exp2)
+{
+    /* 1. CASIC command formatter & NMEA checksum validator */
+    char casic[32] = {0};
+    assert(charm_gnss_format_casic(casic, sizeof(casic), "PCAS04,7") > 0u);
+    assert(strcmp(casic, "$PCAS04,7*1E\r\n") == 0);
+    assert(charm_gnss_format_casic(casic, sizeof(casic), "PCAS01,5") > 0u);
+    assert(strcmp(casic, "$PCAS01,5*19\r\n") == 0);
+
+    assert(charm_gnss_nmea_checksum_ok("$PCAS04,7*1E"));
+    assert(!charm_gnss_nmea_checksum_ok("$PCAS04,7*1F"));
+    assert(!charm_gnss_nmea_checksum_ok("$PCAS04,7"));
+    assert(!charm_gnss_nmea_checksum_ok("PCAS04,7*1E"));
+
+    /* 2. Power-on sequencing (U15 P0.7 TPS22916 +3V3_GNSS, U26 P0.3 RST_N, CASIC baud upgrade) */
+    mock_gnss_t mg = {0};
+    charm_gnss_transport_t tr = {
+        .write_bytes = mock_gnss_write,
+        .read_bytes = mock_gnss_read,
+        .set_baud = mock_gnss_set_baud,
+        .set_pins_sleep = mock_gnss_pins_sleep,
+        .delay_ms = mock_gnss_delay,
+        .ctx = &mg,
+    };
+    charm_gnss_t gnss;
+    assert(charm_gnss_init(&gnss, exp, exp2, &tr) == ESP_OK);
+    assert(gnss.state == CHARM_GNSS_STATE_OFF && !gnss.powered);
+
+    assert(charm_gnss_power_on(&gnss, 7u, CHARM_GNSS_BAUD_FAST) == ESP_OK);
+    assert(gnss.powered && gnss.rf_gnss_active && gnss.state == CHARM_GNSS_STATE_ACQUIRING);
+    assert(gnss.baud == CHARM_GNSS_BAUD_FAST && mg.baud == CHARM_GNSS_BAUD_FAST);
+    assert(!mg.pins_sleeping && mg.sleep_false_calls == 1);
+    assert((charm_exp_get_output_shadow(exp) & CHARM_EXP_GNSS_PWR_EN) != 0u);
+    assert((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_GNSS_RST_N) != 0u);
+    assert((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_RF_SW_GNSS) != 0u);
+    assert(strstr(mg.tx_buf, "$PCAS04,7*1E\r\n") != NULL);
+    assert(strstr(mg.tx_buf, "$PCAS01,5*19\r\n") != NULL);
+
+    /* Explicit RF switch arbitration back to LTE RF1 keeps GNSS warm (+3V3_GNSS ON) */
+    assert(charm_gnss_set_rf_switch(&gnss, false) == ESP_OK);
+    assert(gnss.powered && !gnss.rf_gnss_active);
+    assert((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_RF_SW_GNSS) == 0u);
+    assert(charm_gnss_set_rf_switch(&gnss, true) == ESP_OK);
+    assert(gnss.rf_gnss_active);
+    assert((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_RF_SW_GNSS) != 0u);
+
+    /* 3. Bad checksum + overlong garbage line must NOT corrupt fix state */
+    const char *bad_line = "$GNRMC,123519,A,3725.3188,N,12205.0436,W,0.5,90.0,081226,,,A*00\r\n";
+    assert(charm_gnss_feed_bytes(&gnss, (const uint8_t *)bad_line, strlen(bad_line), 1000) == 0u);
+    assert(gnss.fix.sentences_bad_csum == 1u && !gnss.fix.valid);
+
+    char long_junk[160];
+    long_junk[0] = '$';
+    memset(long_junk + 1, 'X', 150);
+    long_junk[151] = '\n';
+    long_junk[152] = '\0';
+    assert(charm_gnss_feed_bytes(&gnss, (const uint8_t *)long_junk, strlen(long_junk), 1100) == 0u);
+
+    /* 4. Valid split-chunk NMEA RMC + GGA -> FIX_VALID with exact coords/sats/alt/hdop */
+    char rmc[128], gga[128];
+    append_nmea_csum(rmc, sizeof(rmc), "GNRMC,162500.00,A,3725.3188,N,12205.0436,W,1.25,180.5,081226,,,A");
+    append_nmea_csum(gga, sizeof(gga), "GNGGA,162500.00,3725.3188,N,12205.0436,W,1,11,0.85,42.5,M,-30.0,M,,");
+
+    size_t rmc_len = strlen(rmc);
+    size_t gga_len = strlen(gga);
+    assert(rmc_len + gga_len < sizeof(mg.rx_buf));
+    memcpy(mg.rx_buf, rmc, rmc_len);
+    memcpy(mg.rx_buf + rmc_len, gga, gga_len);
+    mg.rx_len = rmc_len + gga_len;
+    mg.rx_pos = 0u;
+
+    assert(charm_gnss_poll(&gnss, 0u, 2000) == ESP_OK);
+    assert(gnss.state == CHARM_GNSS_STATE_FIX_VALID && gnss.fix.valid);
+    assert(gnss.fix.sentences_ok == 2u && gnss.fix.sentences_bad_csum == 1u);
+    assert(gnss.fix.fix_quality == 1u && gnss.fix.sats_used == 11u);
+    assert(fabs(gnss.fix.lat_deg - 37.42198) < 1e-4);
+    assert(fabs(gnss.fix.lon_deg - (-122.08406)) < 1e-4);
+    assert(fabs((double)gnss.fix.alt_m - 42.5) < 0.01);
+    assert(fabs((double)gnss.fix.hdop - 0.85) < 0.01);
+    assert(gnss.fix.last_fix_ms == 2000);
+
+    /* 5. Southern/Eastern hemisphere signs + loss-of-fix transition */
+    char rmc_se[128], gga_nofix[128];
+    append_nmea_csum(rmc_se, sizeof(rmc_se), "GPRMC,162600.00,A,3352.0800,S,15112.5580,E,0.0,0.0,081226,,,A");
+    assert(charm_gnss_feed_bytes(&gnss, (const uint8_t *)rmc_se, strlen(rmc_se), 3000) == 1u);
+    assert(gnss.fix.valid && gnss.fix.lat_deg < -33.86 && gnss.fix.lon_deg > 151.20);
+
+    append_nmea_csum(gga_nofix, sizeof(gga_nofix), "GNGGA,162605.00,,,,,0,00,99.9,,M,,M,,");
+    assert(charm_gnss_feed_bytes(&gnss, (const uint8_t *)gga_nofix, strlen(gga_nofix), 4000) == 1u);
+    assert(!gnss.fix.valid && gnss.state == CHARM_GNSS_STATE_ACQUIRING);
+
+    /* 6. 1PPS input read on U15 P1.1 (bit 1 of INPUT1) */
+    bool pps = true;
+    pca->regs[PCA9535_REG_INPUT1] = 0x00u;
+    assert(charm_gnss_read_1pps(&gnss, &pps) == ESP_OK && !pps);
+    pca->regs[PCA9535_REG_INPUT1] = 0x02u; /* P1.1 = bit 9 -> bit 1 of INPUT1 */
+    assert(charm_gnss_read_1pps(&gnss, &pps) == ESP_OK && pps);
+
+    /* 7. Power-off puts pins to sleep and drops +3V3_GNSS, RST_N, & RF_SW_GNSS LOW */
+    assert(charm_gnss_power_off(&gnss) == ESP_OK);
+    assert(!gnss.powered && !gnss.rf_gnss_active && gnss.state == CHARM_GNSS_STATE_OFF);
+    assert(mg.pins_sleeping && mg.sleep_true_calls == 1);
+    assert((charm_exp_get_output_shadow(exp) & CHARM_EXP_GNSS_PWR_EN) == 0u);
+    assert((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_GNSS_RST_N) == 0u);
+    assert((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_RF_SW_GNSS) == 0u);
+
+    /* 8. Power-on rollback when UART write fails: +3V3_GNSS, RST_N, RF_SW_GNSS, and UART pins must roll back */
+    mg.fail_write = true;
+    assert(charm_gnss_power_on(&gnss, 7u, CHARM_GNSS_BAUD_FAST) == ESP_FAIL);
+    assert(!gnss.powered && !gnss.rf_gnss_active && gnss.state == CHARM_GNSS_STATE_ERROR);
+    assert(mg.pins_sleeping);
+    assert((charm_exp_get_output_shadow(exp) & CHARM_EXP_GNSS_PWR_EN) == 0u);
+    assert((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_GNSS_RST_N) == 0u);
+    assert((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_RF_SW_GNSS) == 0u);
+    charm_gnss_deinit(&gnss);
+}
+
 int main(void)
 {
     sub_pca_t pca = {0};
@@ -487,6 +677,7 @@ int main(void)
     test_display(&exp);
     test_camera(&pca, &exp, &exp2);
     test_sdcard_queue();
+    test_gnss(&pca, &exp, &exp2);
 
     charm_exp_deinit(&exp2);
     charm_exp_deinit(&exp);

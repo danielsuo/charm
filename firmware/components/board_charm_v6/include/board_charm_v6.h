@@ -62,6 +62,7 @@ typedef int gpio_num_t;
 #define GPIO_NUM_48 48
 #define SPI2_HOST   1
 #define UART_NUM_1  1
+#define UART_NUM_2  2
 #endif
 
 #ifdef __cplusplus
@@ -73,7 +74,7 @@ extern "C" {
  * -------------------------------------------------------------------------- */
 #define CHARM_GPIO_BOOT_PAD          GPIO_NUM_0   /* Recovery strap pad (PU=1 SPI boot) */
 #define CHARM_GPIO_BTN_POWER_N       GPIO_NUM_1   /* SW4 POWER, dedicated native RTC wake, ext 10k PU */
-#define CHARM_GPIO_SPARE_2           GPIO_NUM_2   /* Spare GPIO (J7 FP1 dropped in Rev A) */
+#define CHARM_GPIO_GNSS_RXD          GPIO_NUM_2   /* UART2 RX <- AT6558R-5N32 TXD (freed FP1 pin) */
 
 /* Display QSPI (SPI2_HOST — dedicated to 1.78" DO0180FMST08 368x448 SH8601/CO5300 AMOLED) */
 #define CHARM_GPIO_OLED_D0           GPIO_NUM_4
@@ -103,10 +104,10 @@ extern "C" {
 #define CHARM_GPIO_I2C_SCL           GPIO_NUM_14  /* Shared I2C0 400kHz, ext 4.7k PU */
 #define CHARM_GPIO_I2C_SDA           GPIO_NUM_15  /* Shared I2C0 400kHz, ext 4.7k PU */
 
-/* Cellular Cat-1 bis 2-wire UART1 (via U17 SN74AVC4T774RSVR) & Reclaimed Spares */
+/* Cellular Cat-1 bis 2-wire UART1 (via U17 SN74AVC4T774RSVR) & G1 Standalone GNSS UART2 */
 #define CHARM_GPIO_MODEM_TX          GPIO_NUM_16  /* 2-wire UART1 TX -> U17 -> EG800Q-NA */
 #define CHARM_GPIO_MODEM_RX          GPIO_NUM_17  /* 2-wire UART1 RX <- U17 <- EG800Q-NA */
-#define CHARM_GPIO_SPARE_18          GPIO_NUM_18  /* Spare GPIO (J7 FP1 dropped in Rev A) */
+#define CHARM_GPIO_GNSS_TXD          GPIO_NUM_18  /* UART2 TX -> AT6558R-5N32 RXD (freed FP1 pin) */
 #define CHARM_GPIO_USB_D_N           GPIO_NUM_19  /* USB-C D- (USB Serial/JTAG + OTG) */
 #define CHARM_GPIO_USB_D_P           GPIO_NUM_20  /* USB-C D+ (USB Serial/JTAG + OTG) */
 #define CHARM_GPIO_STRAPPING_45      GPIO_NUM_45  /* VDD_SPI=3.3V strap: ext 10k PD R56 kept on PCB (spare, never pull HIGH at boot) */
@@ -138,9 +139,9 @@ extern "C" {
 #define CHARM_EXP_MODEM_EN           (1u << 4)   /* P0.4 Out: U8 EN + U13 ON, 100k PD (S2 J8 Nano-SIM) */
 #define CHARM_EXP_DISP_PWR_EN        (1u << 5)   /* P0.5 Out: U24 TPS22916 +3V3_DISP gate (J4 VCI/VDDIO/DSI_PWR_EN/IM1:0) */
 #define CHARM_EXP_MODEM_RST_CTL      (1u << 6)   /* P0.6 Out: Q4 gate -> U3 RESET_N, 100k PD */
-/* P0.7: spare input (FP_PWR_EN removed in Rev A) */
+#define CHARM_EXP_GNSS_PWR_EN        (1u << 7)   /* P0.7 Out: U28 TPS22916BYFPR +3V3_GNSS gate, 100k PD */
 #define CHARM_EXP_AMP_SD_N           (1u << 8)   /* P1.0 Out: U9 MAX98357A SD_MODE#, 100k PD */
-/* P1.1: spare input (FP_IRQ_N removed in Rev A) */
+#define CHARM_EXP_GNSS_1PPS          (1u << 9)   /* P1.1 In : U29 AT6558R-5N32 1PPS pulse */
 #define CHARM_EXP_LCD_TE             (1u << 10)  /* P1.2 In : DISP1 DO0180FMST08 LCD_TE (J4 Pin 2) */
 #define CHARM_EXP_TP_INT_N           (1u << 11)  /* P1.3 In : TP1 FT3168/CST820 INT# (J4 Pin 12, 10k PU to +3V3_DISP) */
 #define CHARM_EXP_SW3_LOCK_N         (1u << 12)  /* P1.4 In : SW3 Pos1 LOCK, 100k PU */
@@ -151,7 +152,7 @@ extern "C" {
 #define CHARM_EXP_OUTPUT_MASK ( \
     CHARM_EXP_LCD_RST_N | CHARM_EXP_TP_RST_N | CHARM_EXP_CAM_PWR_EN | \
     CHARM_EXP_MODEM_EN | CHARM_EXP_DISP_PWR_EN | CHARM_EXP_MODEM_RST_CTL | \
-    CHARM_EXP_AMP_SD_N)
+    CHARM_EXP_GNSS_PWR_EN | CHARM_EXP_AMP_SD_N)
 
 #define CHARM_EXP_INPUT_MASK ((uint16_t)(~CHARM_EXP_OUTPUT_MASK))
 #define CHARM_EXP_BOOT_OUTPUT_STATE  0x0000u
@@ -162,13 +163,14 @@ extern "C" {
 #define CHARM_EXP2_SW1_TALK_N        (1u << 0)   /* P0.0 In : SW1 TALK button, 10k PU -> U26 INT# */
 #define CHARM_EXP2_SW2_SNAP_N        (1u << 1)   /* P0.1 In : SW2 SNAP button, 10k PU -> U26 INT# */
 #define CHARM_EXP2_MODEM_PWRKEY_CTL  (1u << 2)   /* P0.2 Out: Q3 -> U3 PWRKEY, 100k PD */
-/* P0.3: spare input (FP_CS_N removed in Rev A) */
+#define CHARM_EXP2_GNSS_RST_N        (1u << 3)   /* P0.3 Out: U29 AT6558R-5N32 RST_N (active-LOW) */
 #define CHARM_EXP2_CAM_PWDN          (1u << 4)   /* P0.4 Out: J6 OV5640/OV2640 PWDN (0=Norm, 1=Sleep, 10k PD) */
 #define CHARM_EXP2_CAM_RST_N         (1u << 5)   /* P0.5 Out: J6 OV5640/OV2640 RESET# (0=Reset, 1=Norm, 10k PD) */
+#define CHARM_EXP2_RF_SW_GNSS        (1u << 6)   /* P0.6 Out: U31 BGS12P2L6E6327 CTRL (0=LTE RF1, 1=GNSS RF2, 10k PD) */
 
 #define CHARM_EXP2_OUTPUT_MASK ( \
-    CHARM_EXP2_MODEM_PWRKEY_CTL | \
-    CHARM_EXP2_CAM_PWDN | CHARM_EXP2_CAM_RST_N)
+    CHARM_EXP2_MODEM_PWRKEY_CTL | CHARM_EXP2_GNSS_RST_N | \
+    CHARM_EXP2_CAM_PWDN | CHARM_EXP2_CAM_RST_N | CHARM_EXP2_RF_SW_GNSS)
 
 #define CHARM_EXP2_INPUT_MASK ((uint16_t)(~CHARM_EXP2_OUTPUT_MASK))
 #define CHARM_EXP2_BOOT_OUTPUT_STATE 0x0000u
@@ -218,6 +220,12 @@ extern "C" {
 #define CHARM_MODEM_UART_PORT        UART_NUM_1
 #define CHARM_MODEM_BAUD_INIT        115200
 #define CHARM_MODEM_BAUD_FAST        460800
+
+#define CHARM_GNSS_UART_PORT         UART_NUM_2
+#define CHARM_GNSS_UART_RX_GPIO      CHARM_GPIO_GNSS_RXD
+#define CHARM_GNSS_UART_TX_GPIO      CHARM_GPIO_GNSS_TXD
+#define CHARM_GNSS_BAUD_INIT         9600
+#define CHARM_GNSS_BAUD_FAST         115200
 
 #define CHARM_WIFI_OUTAGE_WAKE_MS    (120u * 1000u)  /* 2 min offline -> wake modem */
 #define CHARM_WIFI_STABLE_OFF_MS     (300u * 1000u)  /* 5 min Wi-Fi stable -> modem OFF */

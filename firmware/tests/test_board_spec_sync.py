@@ -21,6 +21,7 @@ CI_YML = (ROOT / ".github/workflows/ci.yml").read_text()
 EXPECTED_MACROS = {
     "CHARM_GPIO_BOOT_PAD": "GPIO_NUM_0",
     "CHARM_GPIO_BTN_POWER_N": "GPIO_NUM_1",
+    "CHARM_GPIO_GNSS_RXD": "GPIO_NUM_2",
     "CHARM_GPIO_CAM_D0": "GPIO_NUM_3",
     "CHARM_GPIO_OLED_D0": "GPIO_NUM_4",
     "CHARM_GPIO_OLED_D1": "GPIO_NUM_5",
@@ -36,6 +37,7 @@ EXPECTED_MACROS = {
     "CHARM_GPIO_I2C_SDA": "GPIO_NUM_15",
     "CHARM_GPIO_MODEM_TX": "GPIO_NUM_16",
     "CHARM_GPIO_MODEM_RX": "GPIO_NUM_17",
+    "CHARM_GPIO_GNSS_TXD": "GPIO_NUM_18",
     "CHARM_GPIO_USB_D_N": "GPIO_NUM_19",
     "CHARM_GPIO_USB_D_P": "GPIO_NUM_20",
     "CHARM_GPIO_EMMC_CLK": "GPIO_NUM_21",
@@ -75,6 +77,10 @@ EXPECTED_MACROS = {
     "CHARM_OLED_V_RES": "448",
     "CHARM_OLED_CO5300_X_GAP": "16",
     "CHARM_EXP_LCD_TE": "(1u",
+    "CHARM_EXP_GNSS_PWR_EN": "(1u",
+    "CHARM_EXP_GNSS_1PPS": "(1u",
+    "CHARM_EXP2_GNSS_RST_N": "(1u",
+    "CHARM_EXP2_RF_SW_GNSS": "(1u",
     "CHARM_BATTERY_NOMINAL_MAH": "380u",
 }
 
@@ -97,6 +103,7 @@ assert "CONFIG_OV5640_SUPPORT=y" in SDKCFG
 assert "CONFIG_OV2640_SUPPORT=y" in SDKCFG
 assert "CONFIG_ESP_LCD_TOUCH_CST816S_DISABLE_READ_ID=y" in SDKCFG
 assert "CONFIG_LWIP_PPP_SUPPORT=y" in SDKCFG
+assert "CONFIG_CHARM_GNSS_ENABLED=y" in SDKCFG
 assert ("SH8601" in SPEC or "CO5300" in SPEC) and ("FT3168" in SPEC or "CST820" in SPEC)
 assert "PCA9535" in SPEC and "TCA9548" in SPEC
 assert "SD0/SC0" in SPEC and "SD1/SC1" in SPEC and "SD2/SC2" in SPEC
@@ -108,11 +115,15 @@ for doc_text in (SPEC, SPEC_V6):
     assert "ESP32-S3FN8" in doc_text and "APS6404L-3SQR-ZR" in doc_text
     assert "0x21" in doc_text and ("OV5640" in doc_text or "OV2640" in doc_text)
     assert "SMN-305-ARP7" in doc_text
+    for g1_part in ("AT6558R-5N32", "BGS12P2L6E6327", "TA0757A", "MAX2659ELT+T", "1XXD26000MAA", "FXUB16.07.0150AQ"):
+        assert g1_part in doc_text, f"Missing G1 part {g1_part} in spec"
 for bom_text in (BOM, BOM_V6):
     assert "ESP32-S3FN8" in bom_text and "APS6404L-3SQR-ZR" in bom_text
     assert ("OV5640" in bom_text or "OV2640" in bom_text) and "U26" in bom_text
     assert "SMN-305-ARP7" in bom_text and "SN74AVC4T774RSVR" in bom_text
     assert "TXU0204" not in bom_text and "FPC1540" not in bom_text
+    for g1_bom in ("AT6558R-5N32", "C500608", "BGS12P2L6E6327", "C3312945", "TA0757A", "C498204", "MAX2659ELT+T", "C28043", "1XXD26000MAA", "C135223", "FXUB16.07.0150AQ"):
+        assert g1_bom in bom_text, f"Missing G1 BOM item {g1_bom}"
 for doc_text in (SPEC, SPEC_V6):
     for num_str in [str(i) for i in range(0, 22)] + [str(i) for i in range(33, 49)]:
         assert f"`GPIO{num_str}`" in doc_text, f"Missing GPIO{num_str} in board spec"

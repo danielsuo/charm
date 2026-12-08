@@ -1,0 +1,42 @@
+menu "Charm Standalone GNSS (G1 AT6558R-5N32)"
+
+    config CHARM_GNSS_ENABLED
+        bool "Enable G1 standalone AT6558R-5N32 GNSS receiver"
+        default y
+        help
+            Enables the AT6558R-5N32 multi-constellation GNSS receiver on UART2
+            (GPIO2 RXD / GPIO18 TXD) power-gated via U15 P0.7 (TPS22916BYFPR
+            +3V3_GNSS) with U15 P1.1 1PPS and U26 P0.3 RST_N.
+
+    config CHARM_GNSS_BAUD_INIT
+        int "Initial AT6558R-5N32 UART baud rate"
+        default 9600
+        depends on CHARM_GNSS_ENABLED
+        help
+            Factory default NMEA UART baud rate of AT6558R-5N32 after cold boot.
+
+    config CHARM_GNSS_BAUD_FAST
+        int "Operational AT6558R-5N32 UART baud rate"
+        default 115200
+        depends on CHARM_GNSS_ENABLED
+        help
+            Target baud rate switched via CASIC $PCAS01 after power-on
+            (supported: 9600, 19200, 38400, 57600, 115200).
+
+    config CHARM_GNSS_CONSTELLATION_MASK
+        int "CASIC $PCAS04 constellation bitmask (1=GPS, 2=BDS, 4=GLONASS)"
+        range 1 7
+        default 7
+        depends on CHARM_GNSS_ENABLED
+        help
+            Bitmask sent via $PCAS04 after AT6558R reset (7 = GPS+BeiDou+GLONASS).
+
+    config CHARM_GNSS_AUTO_START
+        bool "Power on AT6558R-5N32 GNSS automatically at boot"
+        default n
+        depends on CHARM_GNSS_ENABLED
+        help
+            When disabled (default), +3V3_GNSS stays gated OFF (<1 uA standby)
+            until charm_gnss_power_on() is explicitly requested.
+
+endmenu

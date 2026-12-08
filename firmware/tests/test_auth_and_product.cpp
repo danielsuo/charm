@@ -21,6 +21,7 @@ extern "C" {
 #include "charm_auth.h"
 #include "charm_camera.h"
 #include "charm_cellular.h"
+#include "charm_gnss.h"
 #include "charm_sdcard_queue.h"
 #include "expander_pca9535.h"
 #include "muse_passcode_core.h"
@@ -342,9 +343,30 @@ static int64_t test_now_ms()
 static int s_test_lock_count = 0;
 static int s_test_unlock_count = 0;
 static int s_test_ui_sync_count = 0;
+static int s_test_gnss_lock_count = 0;
+static int s_test_gnss_unlock_count = 0;
 static void test_auth_lock() { s_test_lock_count++; }
 static void test_auth_unlock() { s_test_unlock_count++; }
 static void test_ui_sync() { s_test_ui_sync_count++; }
+static void test_gnss_lock() { s_test_gnss_lock_count++; }
+static void test_gnss_unlock() { s_test_gnss_unlock_count++; }
+
+static esp_err_t pc_gnss_write(void *ctx, const uint8_t *data, size_t len)
+{
+    (void)ctx;
+    (void)data;
+    (void)len;
+    return ESP_OK;
+}
+
+static int pc_gnss_read(void *ctx, uint8_t *out, size_t cap, uint32_t timeout_ms)
+{
+    (void)ctx;
+    (void)out;
+    (void)cap;
+    (void)timeout_ms;
+    return 0;
+}
 
 struct CamMock {
     const uint8_t *jpeg = nullptr;
@@ -386,6 +408,10 @@ static void test_product_control_extension()
     assert(!cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "ok")));
     assert(strcmp(cJSON_GetObjectItem(s_last_result, "error")->valuestring, "auth_uninitialized") == 0);
 
+    assert(PRODUCT_CONTROL_INVOKE("charm.gnss_status", nullptr, 1, "req-0c"));
+    assert(!cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "ok")));
+    assert(strcmp(cJSON_GetObjectItem(s_last_result, "error")->valuestring, "gnss_uninitialized") == 0);
+
     AuthPcaMock pca;
     charm_i2c_ops_t ops = { pca_write, pca_write_read, &pca };
     charm_exp_t exp;
@@ -426,6 +452,7 @@ static void test_product_control_extension()
     cJSON *cmds = cJSON_CreateObject();
     PRODUCT_CONTROL_REGISTER_COMMANDS(cmds);
     assert(cJSON_GetObjectItem(cmds, "charm.status") != nullptr);
+    assert(cJSON_GetObjectItem(cmds, "charm.gnss_status") != nullptr);
     assert(cJSON_GetObjectItem(cmds, "charm.auth_lock") != nullptr);
     assert(cJSON_GetObjectItem(cmds, "charm.locate") != nullptr);
     assert(cJSON_GetObjectItem(cmds, "charm.wipe") != nullptr);
@@ -505,6 +532,34 @@ static void test_product_control_extension()
     assert(PRODUCT_CONTROL_INVOKE("charm.photo_note", nullptr, 1, "req-5d"));
     assert(!cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "ok")));
     assert(strcmp(cJSON_GetObjectItem(s_last_result, "error")->valuestring, "locked") == 0);
+
+    /* charm.gnss_status + charm.status GNSS telemetry */
+    charm_gnss_transport_t gnss_tr = { pc_gnss_write, pc_gnss_read, nullptr, nullptr, nullptr, nullptr };
+    charm_gnss_t gnss;
+    assert(charm_gnss_init(&gnss, &exp, &exp2, &gnss_tr) == ESP_OK);
+    assert(charm_gnss_power_on(&gnss, 7u, CHARM_GNSS_BAUD_FAST) == ESP_OK);
+    char nmea_line[128] = {0};
+    assert(charm_gnss_format_casic(nmea_line, sizeof(nmea_line),
+                                   "GNGGA,162500.00,3725.3188,N,12205.0436,W,1,09,0.9,35.0,M,-30.0,M,,") > 0u);
+    assert(charm_gnss_feed_bytes(&gnss, reinterpret_cast<const uint8_t *>(nmea_line),
+                                 strlen(nmea_line), 12345) == 1u);
+    s_test_gnss_lock_count = 0;
+    s_test_gnss_unlock_count = 0;
+    charm_product_control_bind_gnss(&gnss, test_gnss_lock, test_gnss_unlock);
+
+    assert(PRODUCT_CONTROL_INVOKE("charm.gnss_status", nullptr, 1, "req-5e"));
+    assert(cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "ok")));
+    assert(cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "powered")));
+    assert(cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "rf_gnss_active")));
+    assert(cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "fix_valid")));
+    assert(strcmp(cJSON_GetObjectItem(s_last_result, "state")->valuestring, "fix_valid") == 0);
+    assert(cJSON_GetObjectItem(s_last_result, "sats_used")->valuedouble == 9.0);
+    assert(s_test_gnss_lock_count == 1 && s_test_gnss_unlock_count == 1);
+
+    assert(PRODUCT_CONTROL_INVOKE("charm.status", nullptr, 1, "req-5f"));
+    assert(cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "gnss_powered")));
+    assert(cJSON_IsTrue(cJSON_GetObjectItem(s_last_result, "gnss_fix_valid")));
+    charm_gnss_deinit(&gnss);
 
     /* Unknown command falls through to Muse Gadget SDK */
     assert(!PRODUCT_CONTROL_INVOKE("device.health", nullptr, 1, "req-6"));

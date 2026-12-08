@@ -26,6 +26,7 @@ add_library(charm_host_drivers STATIC
     "${CHARM_FW_DIR}/components/charm_cellular/charm_radio_policy.c"
     "${CHARM_FW_DIR}/components/charm_display/charm_display.c"
     "${CHARM_FW_DIR}/components/charm_display/charm_pattern_ui.c"
+    "${CHARM_FW_DIR}/components/charm_gnss/charm_gnss.c"
     "${CHARM_FW_DIR}/components/charm_camera/charm_camera.c"
     "${CHARM_FW_DIR}/components/charm_camera/charm_sdcard_queue.c"
     "${CHARM_FW_DIR}/components/charm_product_control/charm_board_muse.c"
@@ -37,6 +38,7 @@ target_include_directories(charm_host_drivers PUBLIC
     "${CHARM_FW_DIR}/components/charm_auth/include"
     "${CHARM_FW_DIR}/components/charm_cellular/include"
     "${CHARM_FW_DIR}/components/charm_display/include"
+    "${CHARM_FW_DIR}/components/charm_gnss/include"
     "${CHARM_FW_DIR}/components/charm_camera/include"
     "${CHARM_FW_DIR}/components/charm_product_control/include"
     "${MUSE_SDK_DIR}/components/muse"
@@ -52,17 +54,17 @@ target_link_options(charm_host_drivers PUBLIC
 )
 
 add_executable(test_board_drivers test_board_drivers.c)
-target_link_libraries(test_board_drivers PRIVATE charm_host_drivers)
+target_link_libraries(test_board_drivers PRIVATE charm_host_drivers m)
 target_compile_options(test_board_drivers PRIVATE -Wall -Wextra -Werror)
 add_test(NAME test_board_drivers COMMAND test_board_drivers)
 
 add_executable(test_subsystems test_subsystems.c)
-target_link_libraries(test_subsystems PRIVATE charm_host_drivers)
+target_link_libraries(test_subsystems PRIVATE charm_host_drivers m)
 target_compile_options(test_subsystems PRIVATE -Wall -Wextra -Werror)
 add_test(NAME test_subsystems COMMAND test_subsystems)
 
 add_executable(test_auth_and_product test_auth_and_product.cpp)
-target_link_libraries(test_auth_and_product PRIVATE charm_host_drivers)
+target_link_libraries(test_auth_and_product PRIVATE charm_host_drivers m)
 target_compile_options(test_auth_and_product PRIVATE -Wall -Wextra -Werror -fsanitize=address,undefined)
 add_test(NAME test_auth_and_product COMMAND test_auth_and_product)
 

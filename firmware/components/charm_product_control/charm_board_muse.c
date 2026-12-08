@@ -28,6 +28,7 @@ const charm_product_runtime_t *charm_product_runtime_get(void)
 
 #include "audio_charm.h"
 #include "boards/muse_lcd_bands.h"
+#include "charm_gnss.h"
 #include "charm_pattern_ui.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -57,6 +58,24 @@ static charm_sdcard_queue_t s_queue;
 static charm_modem_transport_t s_modem_tr;
 static charm_cellular_t s_cellular;
 static charm_radio_hysteresis_t s_radio;
+static charm_gnss_transport_t s_gnss_tr;
+static charm_gnss_t s_gnss;
+static SemaphoreHandle_t s_gnss_mu = NULL;
+static int64_t s_last_gnss_poll_ms = 0;
+
+static void charm_runtime_gnss_lock(void)
+{
+    if (s_gnss_mu) {
+        xSemaphoreTake(s_gnss_mu, portMAX_DELAY);
+    }
+}
+
+static void charm_runtime_gnss_unlock(void)
+{
+    if (s_gnss_mu) {
+        xSemaphoreGive(s_gnss_mu);
+    }
+}
 
 static void charm_auth_mu_lock(void *ctx)
 {
@@ -297,6 +316,9 @@ static esp_err_t charm_muse_init(void)
     if (!s_auth_mu) {
         s_auth_mu = xSemaphoreCreateMutex();
     }
+    if (!s_gnss_mu) {
+        s_gnss_mu = xSemaphoreCreateMutex();
+    }
 
     (void)muse_gpio_button_init(&s_btn_exp_int, CHARM_GPIO_EXP_INT_N);
     (void)muse_gpio_button_init(&s_btn_power, CHARM_GPIO_BTN_POWER_N);
@@ -343,16 +365,30 @@ static esp_err_t charm_muse_init(void)
         }
         charm_cellular_bind_hysteresis(&s_radio);
         charm_radio_bind_sdk_hook(&s_radio, &s_cellular);
+
+#if CONFIG_CHARM_GNSS_ENABLED
+        if (charm_gnss_uart2_transport_init(&s_gnss_tr, CONFIG_CHARM_GNSS_BAUD_INIT) == ESP_OK &&
+            charm_gnss_init(&s_gnss, exp, exp2, &s_gnss_tr) == ESP_OK) {
+#if CONFIG_CHARM_GNSS_AUTO_START
+            (void)charm_gnss_power_on(&s_gnss,
+                                      (uint8_t)CONFIG_CHARM_GNSS_CONSTELLATION_MASK,
+                                      (uint32_t)CONFIG_CHARM_GNSS_BAUD_FAST);
+#endif
+        }
+#endif
     }
 
     s_runtime.radio = &s_radio;
     s_runtime.auth = &s_auth;
     s_runtime.queue = &s_queue;
     s_runtime.cam = NULL; /* Registered via camera_register() */
+    s_runtime.gnss = &s_gnss;
     s_runtime.now_ms = charm_esp_now_ms;
     s_runtime.auth_lock = charm_runtime_auth_lock;
     s_runtime.auth_unlock = charm_runtime_auth_unlock;
     s_runtime.request_ui_sync = charm_runtime_request_ui_sync;
+    s_runtime.gnss_lock = charm_runtime_gnss_lock;
+    s_runtime.gnss_unlock = charm_runtime_gnss_unlock;
     return ESP_OK;
 }
 
@@ -391,7 +427,22 @@ static unsigned charm_muse_poll_buttons(void)
         }
     }
 
-    poll_auth_sensors(charm_esp_now_ms());
+    int64_t now_ms = charm_esp_now_ms();
+    poll_auth_sensors(now_ms);
+    if ((now_ms - s_last_gnss_poll_ms) >= 200) {
+        s_last_gnss_poll_ms = now_ms;
+        bool lte_active = s_cellular.initialized && (s_cellular.state != CHARM_MODEM_STATE_OFF);
+        charm_runtime_gnss_lock();
+        if (s_gnss.initialized) {
+            if (lte_active && s_gnss.rf_gnss_active) {
+                (void)charm_gnss_set_rf_switch(&s_gnss, false);
+            }
+            if (s_gnss.powered) {
+                (void)charm_gnss_poll(&s_gnss, 0u, now_ms);
+            }
+        }
+        charm_runtime_gnss_unlock();
+    }
 
     (void)muse_gpio_button_poll(&s_btn_exp_int);
 
@@ -493,6 +544,11 @@ static esp_err_t charm_muse_power_off(void)
     charm_exp_t *exp = (charm_exp_t *)board_charm_expander();
     charm_exp_t *exp2 = (charm_exp_t *)board_charm_expander2();
     const charm_i2c_ops_t *i2c = (const charm_i2c_ops_t *)board_charm_i2c_ops();
+    charm_runtime_gnss_lock();
+    if (s_gnss.initialized && s_gnss.powered) {
+        (void)charm_gnss_power_off(&s_gnss);
+    }
+    charm_runtime_gnss_unlock();
     (void)charm_power_prepare_deep_sleep2(exp, exp2, i2c, false, false);
     return charm_power_enter_deep_sleep(0, false);
 }

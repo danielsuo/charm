@@ -44,6 +44,7 @@ firmware/
     ├── charm_display/              # 1.78" DO0180FMST08 (SH8601+FT3168 0x38 V1 / CO5300+CST820 0x15 V2 behind U25 Ch2) + 3x3 pattern UI
     ├── charm_camera/               # Native OV5640-FF 5MP / OV2640 8-bit DVP (LCD_CAM) + U25 Ch1 SCCB (0x3C/0x30) + /sdcard spool
     ├── charm_cellular/             # EG800Q-NA Cat-1 bis 2-wire UART1 (U17 SN74AVC4T774RSVR) + J8 XUNPU SMN-305-ARP7 Nano-SIM PPPoS
+    ├── charm_gnss/                 # G1 AT6558R-5N32 standalone GNSS (UART2 GPIO2/18, U15 P0.7 +3V3_GNSS, U15 P1.1 1PPS, U26 P0.3 RST_N)
     └── charm_auth/                 # SW3 LOCK/LIVE/MIC-OFF + 3x3 pattern + PIN fallback + BLE proximity + BMI270 motion-hold
 ```
 
@@ -65,9 +66,9 @@ firmware/
 #define CHARM_GPIO_OLED_CS_N         GPIO_NUM_8
 #define CHARM_GPIO_OLED_SCLK         GPIO_NUM_9
 
-/* Spare Test-Pad GPIOs (FP1 / J7 dropped in Rev A) */
-#define CHARM_GPIO_SPARE_2           GPIO_NUM_2   /* Spare test pad */
-#define CHARM_GPIO_SPARE_18          GPIO_NUM_18  /* Spare test pad */
+/* G1 Standalone GNSS (AT6558R-5N32 on UART2, freed FP1 pins) & Strapping */
+#define CHARM_GPIO_GNSS_RXD          GPIO_NUM_2   /* UART2 RX <- AT6558R-5N32 TXD */
+#define CHARM_GPIO_GNSS_TXD          GPIO_NUM_18  /* UART2 TX -> AT6558R-5N32 RXD */
 #define CHARM_GPIO_STRAPPING_45      GPIO_NUM_45  /* Strapping VDD_SPI=3.3V: ext 10k PD kept */
 
 /* Direct 8-bit DVP Camera (J6 OV5640-FF 5MP / OV2640 fallback via LCD_CAM; SCCB on +2V8_CAM behind U25 Ch1) */
@@ -113,9 +114,9 @@ firmware/
 #define CHARM_EXP_MODEM_EN           (1u << 4)   /* P0.4 Out: U8 EN + U13 ON, 100k PD (J8 XUNPU SMN-305-ARP7) */
 #define CHARM_EXP_DISP_PWR_EN        (1u << 5)   /* P0.5 Out: U24 TPS22916 +3V3_DISP gate (J4 VCI/VDDIO/DSI_PWR_EN/IM1:0) */
 #define CHARM_EXP_MODEM_RST_CTL      (1u << 6)   /* P0.6 Out: Q4 gate -> U3 RESET_N */
-/* P0.7: spare input (FP_PWR_EN removed in Rev A) */
+#define CHARM_EXP_GNSS_PWR_EN        (1u << 7)   /* P0.7 Out: U28 TPS22916BYFPR +3V3_GNSS gate */
 #define CHARM_EXP_AMP_SD_N           (1u << 8)   /* P1.0 Out: U9 MAX98357A SD_MODE# */
-/* P1.1: spare input (FP_IRQ_N removed in Rev A) */
+#define CHARM_EXP_GNSS_1PPS          (1u << 9)   /* P1.1 In : U29 AT6558R-5N32 1PPS pulse */
 #define CHARM_EXP_LCD_TE             (1u << 10)  /* P1.2 In : DISP1 DO0180FMST08 LCD_TE (J4 Pin 2) */
 #define CHARM_EXP_TP_INT_N           (1u << 11)  /* P1.3 In : TP1 FT3168/CST820 INT# (J4 Pin 12) */
 #define CHARM_EXP_SW3_LOCK_N         (1u << 12)  /* P1.4 In : SW3 Pos1 LOCK */
@@ -127,9 +128,10 @@ firmware/
 #define CHARM_EXP2_SW1_TALK_N        (1u << 0)   /* P0.0 In : SW1 TALK (10k PU -> U26 INT#) */
 #define CHARM_EXP2_SW2_SNAP_N        (1u << 1)   /* P0.1 In : SW2 SNAP (10k PU -> U26 INT#) */
 #define CHARM_EXP2_MODEM_PWRKEY_CTL  (1u << 2)   /* P0.2 Out: Q3 -> U3 PWRKEY */
-/* P0.3: spare input (FP_CS_N removed in Rev A) */
+#define CHARM_EXP2_GNSS_RST_N        (1u << 3)   /* P0.3 Out: AT6558R-5N32 RST_N (active-LOW) */
 #define CHARM_EXP2_CAM_PWDN          (1u << 4)   /* P0.4 Out: J6 OV5640/OV2640 PWDN (10k PD) */
 #define CHARM_EXP2_CAM_RST_N         (1u << 5)   /* P0.5 Out: J6 OV5640/OV2640 RESET# (10k PD) */
+#define CHARM_EXP2_RF_SW_GNSS        (1u << 6)   /* P0.6 Out: U31 BGS12P2L6E6327 CTRL (0=LTE RF1, 1=GNSS RF2, 10k PD R68) */
 ```
 
 ## 3. Shared Bus & Hardware Arbitration (`board_charm_v6`)
@@ -149,6 +151,7 @@ firmware/
 - **Stacked `502530` Battery (`CHARM_BATTERY_NOMINAL_MAH = 380`):** Stacked under the `1.78"` `DO0180FMST08` module (`502530` `380 mAh` nominal, `350–400 mAh` range), monitored by `U6` (`MAX17048G+T10` `0x36`) and charged by `U5` (`BQ24074RGTR`, `CHG#` on `U15 P0.3`).
 
 - **Cellular Radio Hysteresis (`charm_cellular` + `charm_radio_policy.c`):** `U8` (`TPS63020` `3.8 V`) + `U13` (`TPS22965` `4 A`) + `U3` (`EG800Q-NA` Cat-1 bis) + **`J8` (`XUNPU SMN-305-ARP7` Nano-SIM internal hinged w/ `R52` `100 kΩ` PU to `+1V8_CELL` -> `U3` Pin 79 `USIM_DET`, `22 Ω` series, `SMF05CT1G` TVS)** stay **hard-OFF (`U15 P0.4 = 0`) while Wi-Fi is associated**. After `120 s` offline, assert `U15 P0.4 MODEM_EN = 1`, pulse `U26 P0.2 MODEM_PWRKEY_CTL` (`600 ms`), poll `U15 P1.7 MODEM_STATUS`, emit `AT+QSIMDET=1,1` (Nano-SIM hotplug detect) + multi-IMSI APN (`CONFIG_CHARM_CELLULAR_DEFAULT_APN`, default `"iot.1nce.net"`), and attach `esp_modem` PPPoS (`115200 -> 460800 bps`, 2-wire `TX/RX` via `U17` `SN74AVC4T774RSVR`). After `300 s` stable Wi-Fi, drain `/sdcard` spool, send `AT+QPOWD` (`SIM7080G` fallback uses `AT+CPOWD=1`), and drop `MODEM_EN = 0`.
+- **G1 Standalone GNSS (`charm_gnss`):** `U29` (`AT6558R-5N32` GPS+BeiDou+GLONASS, `C500608`) + `Y2` (`1XXD26000MAA` `26 MHz` TCXO, `C135223`) + `Y3` (`Q13FC13500004` `32.768 kHz`) + `F1` (`TA0757A` `1575 MHz` SAW, `C498204`) + `U30` (`MAX2659ELT+T` LNA, `C28043`) share `J3` `U.FL` (`B2` wideband `Taoglas FXUB16.07.0150AQ` / `C454896` fallback) through **`U31` (`Infineon BGS12P2L6E6327` RF SPDT, `C3312945`)**, gated by `U28` (`TPS22916BYFPR` `C2150095` on `U15 P0.7`). Boot defaults `+3V3_GNSS` OFF (`<1 µA`) and `U26 P0.6 RF_SW_GNSS = 0` (`RF1` LTE via `R68` `10 kΩ` PD) with `UART2` (`GPIO2`/`GPIO18`) Hi-Z to avoid ESD back-power; `charm_gnss_power_on()` pulses `U26 P0.3 RST_N`, configures CASIC `$PCAS04`/`$PCAS01`, switches `U31` to `RF2` (`RF_SW_GNSS = 1`) for fix bursts (yielded back to `0` whenever cellular LTE is active or in sleep), streams `$GNRMC`/`$GNGGA` fixes, and exposes `charm.gnss_status`.
 - **Unlock & Proximity Security (`charm_auth` + `charm_pattern_ui`):** Primary `3×3` Android-style swipe pattern (`charm_pattern.c`, salted SHA-256 + 5-try backoff, rendered on `368×448` AMOLED via `charm_pattern_ui.c`), `muse_passcode_core.c` 4-digit touch PIN fallback, bonded BLE LE Secure Connections + MITM proximity auto-unlock (`-72 dBm` unlock / `-82 dBm` lock / `10 s` debounce), and `BMI270` IMU motion-hold (`300 s` stillness timeout when BLE not nearby).
 - **Privacy (`SW3` + `charm_privacy_lock.c`):** `MIC-OFF` (`U15 P1.5 = 0`) and `LOCK` (`U15 P1.4 = 0`) hardware-cut `MK1` via `Q1`; `LOCK` also locks UI/buttons and overrides BLE proximity auto-unlock.
 - **Deep Sleep (`power_policy.c`):** Active `ext1` wake pins `GPIO1` (`SW4 POWER`), `GPIO11` (`EXP_INT_N` -> `SW1 TALK`, `SW2 SNAP`, `TP_INT_N`, `MODEM_RI_N`), and `GPIO13` (`BMI270` `INT1` active-LOW `0x08u` matching `ESP_EXT1_WAKEUP_ANY_LOW`). When `keep_touch_wake=true`, `DISP_PWR_EN`, `LCD_RST_N` (`SH8601`/`CO5300` in `SLPIN`), and `TP_RST_N` stay preserved; when `false`, all display/touch rails drop together alongside `AMP_SD_N`, `CAM_PWR_EN`, `U26` outputs (`0x0000`), and `BMI270`/`DRV2605L` standby.

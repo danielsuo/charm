@@ -1,6 +1,6 @@
 # Charm Option B Tier 3 — Square OLED + Cat-1 bis (`board-spec.md`)
 
-_Rev A manufacturing-locked architectural specification (`v21 / Option 2D + W1 + S2 - FP1`, Dec 8, 2026) implementing `@dsuo`'s **Option B Tier 3** direction with **100% instant-ship LCSC/JLCPCB sourcing** (zero Global Sourcing waits, zero WLCSP BGAs): `1.78"` `368×448` QSPI AMOLED (`DO0180FMST08`, `SH8601+FT3168` V1 / `CO5300+CST820` V2) stacked over a `502530` `380 mAh` LiPo cell (`BT1`), `ESP32-S3FN8` (`C2913196`) + `APS6404L-3SQR-ZR` `8 MB` Quad PSRAM (`C3040877`), `OV5640-FF` / `OV2640` 24-pin `0.5 mm` DVP camera (`J6` `FPC-05F-24PH15`, `C2856821`, eliminating `HX6538-A`), dual `PCA9535AHF,128` (`U15 @ 0x20`, `U26 @ 0x21`, `C2669654`), single-antenna LTE Cat-1 bis (`EG800Q-NA`) + `ZIISOR TX4G-FPC-4015` (`C454896`) into `J3` `U.FL`, `XUNPU SMN-305-ARP7` (`C720512`) nano-SIM w/ `USIM_DET` (`R52` -> `U3 Pin 79`) + `SMF05CT1G` (`C126996`), bottom mid-mount USB-C (`J1`), coin ERM `M1` (`C0820B006F` `C2894728`), and soldered `32 GB` eMMC (`U_EMMC`) — with top-edge `FP1`/`SPI3` and `U4 MFF2` removed (`-FP1`)._
+_Rev A manufacturing-locked architectural specification (`v22 / Option 2D + W1 + S2 - FP1 + G1`, Dec 8, 2026) implementing `@dsuo`'s **Option B Tier 3 + G1 Standalone GPS** direction with **100% instant-ship LCSC/JLCPCB PCB sourcing** (zero Global Sourcing waits, zero WLCSP BGAs): `1.78"` `368×448` QSPI AMOLED (`DO0180FMST08`, `SH8601+FT3168` V1 / `CO5300+CST820` V2) stacked over a `502530` `380 mAh` LiPo cell (`BT1`), `ESP32-S3FN8` (`C2913196`) + `APS6404L-3SQR-ZR` `8 MB` Quad PSRAM (`C3040877`), `OV5640-FF` / `OV2640` 24-pin `0.5 mm` DVP camera (`J6` `FPC-05F-24PH15`, `C2856821`, eliminating `HX6538-A`), dual `PCA9535AHF,128` (`U15 @ 0x20`, `U26 @ 0x21`, `C2669654`), single-antenna LTE Cat-1 bis (`EG800Q-NA`) + **`G1` Standalone GNSS (`U29 AT6558R-5N32`, `Y2 26 MHz TCXO`, `F1 TA0757A SAW`, `U30 MAX2659ELT+T LNA`, `U28 TPS22916BYFPR` `+3V3_GNSS`) sharing `J3` `U.FL` (`B2 Taoglas FXUB16.07.0150AQ` wideband `LTE+GNSS` FPC / `C454896` fallback) via `U31 Infineon BGS12P2L6E6327` RF SPDT (`C3312945`)**, `XUNPU SMN-305-ARP7` (`C720512`) nano-SIM w/ `USIM_DET` (`R52` -> `U3 Pin 79`) + `SMF05CT1G` (`C126996`), bottom mid-mount USB-C (`J1`), coin ERM `M1` (`C0820B006F` `C2894728`), and soldered `32 GB` eMMC (`U_EMMC`) — with top-edge `FP1`/`SPI3` and `U4 MFF2` removed (`-FP1`)._
 
 ---
 
@@ -12,9 +12,10 @@ _Rev A manufacturing-locked architectural specification (`v21 / Option 2D + W1 +
 | **Display (`W1`)** | `~1.8"` QSPI AMOLED + on-cell touch | **`1.78"` `368 × 448` QSPI AMOLED** (`DO0180FMST08`: `SH8601 + FT3168 0x38` V1 or `CO5300 + CST820 0x15` V2, `32.04 × 39.96 × 1.40 mm` OD) | `W1` portrait AMOLED module on `24-pin 0.5 mm` bottom-contact ZIF FPC (`J4`, `KH-FG0.5-H2.0-24PIN`, `C2797213`), running from **`VCC3V3` only** (`U24 TPS22916BYFPR` `C2150095`, `< 0.5 µA` sleep). **Sourcing flag:** bare panel is vendor sourced (not an LCSC SMT SKU). |
 | **Compute** | `ESP32-S3-PICO-1-N8R8` (`7×7 mm`) | **`ESP32-S3FN8`** (`C2913196`, `2,147` stock, `QFN-56 7.0 × 7.0 × 0.85 mm`, `8 MB` Quad Flash) + **`APS6404L-3SQR-ZR`** (`C3040877`, `816` stock, `USON-8 2.0 × 3.0 × 0.55 mm`, **`8 MB` (`64 Mbit`) `3.3 V` Quad PSRAM**) + **`T201640MFBDE2X`** (`C20885029`, `40 MHz ±10 ppm`) | Preserves **`8 MB` Flash (`partitions_muse_8mb.csv`) + `8 MB` PSRAM** (`N8R8` parity via Quad SPI PSRAM on `SPICS1` `GPIO26` / `GPIO27..32`), **freeing `GPIO33–GPIO37` at `3.3 V`** (`38` usable GPIOs total!) to drive native `OV5640-FF` / `OV2640` 8-bit DVP directly without `HX6538-A`. |
 | **Camera (`CAM1`)** | Compact rear fixed-focus camera | **`OV5640-FF` (`5 MP`) / `OV2640` 24-pin `0.5 mm` DVP flex module** (`8.5 × 8.5 × 4.0 mm`) in rear **`J6` (`FPC-05F-24PH15`, `C2856821`, `844` stock, `1.50 mm` H)** | Eliminates `U16` (`HX6538-A` WLCSP65 `0.4 mm` BGA, `0` stock), `U19` (`W25Q16`), `Y2` (`24 MHz`), and `U20` (`1.8 V` LDO). `SCCB` (`0x3C` `OV5640` / `0x30` `OV2640`) sits behind `U25` `Ch1` (`4.7 kΩ` PU to switched `+3V3_CAM`) so unpowered `CAM1` never clamps `I2C0`. `U21` (`2.8 V` `AVDD`) + `U27` (`XC6206P152MR` / `XC6206P122MR` `C2827649` `1.5 V / 1.2 V` `DVDD`). |
-| **Cellular & RF (`S2`)** | LTE Cat-1 bis (`10/5 Mbps`, 1 antenna) | **Quectel `EG800Q-NA`** (`EG800QNALC-N03-SNNSA`, `C20068931`, `158` stock, `17.7 × 15.8 × 2.40 mm`) + **`B2` `ZIISOR TX4G-FPC-4015`** (`C454896`, `517` stock) into **`J3` (`U.FL`, `C88373`)** | North America `LTE-FDD B2/B4/B5/B12/B13/B66`, `10 Mbps DL / 5 Mbps UL`, single antenna, `3.3–4.3 V (typ 3.8 V)`, `50 µA` off / `0.06 mA` sleep / `4.5 mA` idle, up to **`~2.0 A` peak TX burst**. `J8` (`XUNPU SMN-305-ARP7`, `C720512`) wires `USIM_DET` (`R52` `100 kΩ` PU to `+1V8_CELL` -> **`U3 Pin 79`**), `R53–R55` `22 Ω` series, and `D_SIM_TVS` (`SMF05CT1G`, `C126996`); `U4` `MFF2` removed. `TX4G-FPC-4015` snaps into `J3` inside the shell's L-RF pocket for **100% in-stock LCSC sourcing**. |
+| **Cellular & RF (`S2`)** | LTE Cat-1 bis (`10/5 Mbps`, 1 antenna) | **Quectel `EG800Q-NA`** (`EG800QNALC-N03-SNNSA`, `C20068931`, `158` stock, `17.7 × 15.8 × 2.40 mm`) + **`U31` `BGS12P2L6E6327`** (`C3312945`) + **`B2` `Taoglas FXUB16.07.0150AQ`** into **`J3` (`U.FL`, `C88373`)** | North America `LTE-FDD B2/B4/B5/B12/B13/B66`, `10 Mbps DL / 5 Mbps UL`, single antenna, `3.3–4.3 V (typ 3.8 V)`, `50 µA` off / `0.06 mA` sleep / `4.5 mA` idle, up to **`~2.0 A` peak TX burst**. `J8` (`XUNPU SMN-305-ARP7`, `C720512`) wires `USIM_DET` (`R52` `100 kΩ` PU to `+1V8_CELL` -> **`U3 Pin 79`**), `R53–R55` `22 Ω` series, and `D_SIM_TVS` (`SMF05CT1G`, `C126996`); `U4` `MFF2` removed. `U31` RF SPDT shares `J3` (`FXUB16.07.0150AQ` primary / `TX4G-FPC-4015` `C454896` fallback) between LTE (`RF1`, boot default) and GNSS (`RF2`, `40–54 dB` isolation). |
+| **Standalone GPS (`G1`)** | Multi-constellation GNSS (`0.00 mm` shell growth) | **`U29` `AT6558R-5N32`** (`C500608`, `5.0 × 5.0 × 0.90 mm`) + **`Y2` `1XXD26000MAA`** (`C135223`) + **`F1` `TA0757A`** (`C498204`) + **`U30` `MAX2659ELT+T`** (`C28043`) + **`U28` `TPS22916BYFPR`** (`C2150095`) | Power-gated (`+3V3_GNSS` on `U15 P0.7`, `< 1 µA` standby), `UART2` on freed `FP1` pins `GPIO2` (`GNSS_RXD`) / `GPIO18` (`GNSS_TXD`), `U15 P1.1` (`1PPS`), `U26 P0.3` (`RST_N`), `U26 P0.6` (`RF_SW_GNSS`). `U31` isolates `F1` (`+15 dBm` max) to `-17 dBm` during `+23 dBm` LTE TX. |
 | **Storage** | Soldered `eMMC` (`<= 1.0 mm`) preferred over `SD-NAND` | **Samsung `KLMBG2JETD-B041` (`32 GB` eMMC 5.1)** (`C2803245`, `596` stock, `FBGA-153 11.5 × 13.0 × 0.80 mm`) | `149.5 mm²` at `0.80 mm` height fits cleanly on the front face of the 6-layer PCB (`1-bit` SDMMC `CLK/CMD/D0` on `GPIO21/38/39`; outer-2-row BGA fanout without blind/buried vias). |
-| **Fingerprint (`-FP1`)** | Dropped in Rev A (`W1 + S2 - FP1`) | **Removed (`-FP1`)** | Top-edge `FP1` / `J7` / `Q5` / `Q6` / `SPI3` removed in Rev A to maximize `B2` / `ANT2` RF keepout clearance and simplify BOM (`U15 P0.7`, `U15 P1.1`, `U26 P0.3`, `GPIO2/18/45` cleanly freed as spares). |
+| **Fingerprint (`-FP1`)** | Dropped in Rev A (`W1 + S2 - FP1`) | **Removed (`-FP1`)** | Top-edge `FP1` / `J7` / `Q5` / `Q6` / `SPI3` removed in Rev A; freed pins (`GPIO2/18`, `U15 P0.7`, `U15 P1.1`, `U26 P0.3`) reassigned to `G1` GNSS while keeping `GPIO45` `R56` `10 kΩ` PD strap intact. |
 | **Bottom Edge** | Mid-mount USB-C `J1` | **Hanbo `MC-109-C16-EP16`** (`C22374573`, `3,833` stock, `3.16 mm` body) | Sunk into a stepped bottom PCB notch (`1.40 + 0.15 + 3.16 + 0.55 = 5.26 mm <= 6.30 mm`). |
 | **Speaker** | Ultra-thin `SPK1` | **Dragonstate `HDK-150806ZA-1P`** (`C19725765`, `46` stock, `15.0 × 8.0 × 2.5/2.9 mm`, `6 Ω`, `0.7 W`, `IP67` spring pads) | Fits inside PCB cutout (`5.10 mm` Z). Alt: `Same Sky CMS-150803-088S-X8` (`C20181964`, `8` stock, `15.0 × 8.0 × 3.0 mm`, `8 Ω`, `IPX8`). |
 
@@ -70,7 +71,7 @@ With `W1` (`32.04 × 39.96 mm`) + stacked `BT1` (`502530` `30.0 × 25.0 × 5.0 m
   - `Q1` (`AO3401A`, `3.0 × 2.9 × 1.12 mm`): `8.7 mm²`
   - `U12` (`DRV2605LDGST` `VSSOP-10`, `3.0 × 4.9 × 1.10 mm`): `14.7 mm²`
   - `ESD_USB` (`USBLC6-2SC6`, `3.0 × 2.8 × 1.45 mm`) + `D_SIM_TVS` (`SMF05CT1G`, `2.1 × 2.0 × 1.10 mm`): `12.6 mm²`
-  - `J3` (`U.FL-R-SMT-1(10)`, `3.0 × 3.0 × 1.25 mm`, populated for `B2` `TX4G-FPC-4015`): `9.0 mm²`
+  - `J3` (`U.FL-R-SMT-1(10)`, `3.0 × 3.0 × 1.25 mm`, populated for `B2` `FXUB16.07.0150AQ` / `TX4G-FPC-4015` fallback): `9.0 mm²`
 
 ### 1.4 Honest Zone-by-Zone Z-Stack Budget (`6.30 mm` Proto Special / `6.10 mm` `0.60 mm` Spec)
 
@@ -111,7 +112,7 @@ With `W1` (`32.04 × 39.96 mm`) + stacked `BT1` (`502530` `30.0 × 25.0 × 5.0 m
 
 ---
 
-## 4. Cellular Cat-1 bis & L-Shaped Perimeter RF (`U3`, `ANT1`, `ANT2`, `J8`)
+## 4. Cellular Cat-1 bis, `G1` Standalone GNSS & L-Shaped Perimeter RF (`U3`, `U28..U31`, `F1`, `Y2/Y3`, `B2`, `ANT2`, `J8`)
 
 | Ref | Part | LCSC / Stock | Notes |
 |---|---|---|---|
@@ -120,14 +121,18 @@ With `W1` (`32.04 × 39.96 mm`) + stacked `BT1` (`502530` `30.0 × 25.0 × 5.0 m
 | `U23` | **`TXU0102DCTR`** | `C5217871` (`1,413` stock) | `2-bit` push-pull `1.8 V -> 3.3 V` translator (`VSSOP-8`, `0.90 mm` -> front-mounted) for `MODEM_RI_N` & `MODEM_STATUS` (`OE` -> `U3 VDD_EXT` w/ `10 kΩ` PD). |
 | `Q3`, `Q4` | **`2N7002KN`** | `C49009905` (`14,547` stock) | `DFN1006-3L` (`1.0 × 0.6 × 0.50 mm`) low-side drivers for `U3 PWRKEY` (`U26 P0.2`, `100 kΩ` PD) & `U3 RESET_N` (`U15 P0.6`). |
 | `J8`, `D_SIM_TVS` | **`XUNPU SMN-305-ARP7`** (`C720512`) + **`SMF05CT1G`** (`C126996`) | LCSC in stock | `S2 Rev A` internal hinged nano-SIM socket (`13.0 × 14.1 × 1.40 mm`, rear-mounted) with **`USIM_DET`** switch (`R52` `100 kΩ` PU to `+1V8_CELL` -> **`U3 Pin 79`**), `R53–R55` `22 Ω` series, `C_SIM1` `100 nF` + `C_SIM2` `22 pF`, and `SMF05CT1G` ESD array. (`U4` `MFF2` removed.) |
-| `J3`, `B2` | **Hirose `U.FL-R-SMT-1(10)`** (`C88373`) + **`ZIISOR TX4G-FPC-4015`** (`C454896`) | `48,001` / `517` stock (`$0.21` / `$0.385`) | **Rev A Instant-Ship Cellular Antenna Path:** `J3` is SMT-populated on the rear PCB; `B2` (`40 × 15 mm` flexible PCB sticker antenna + IPEX-1 coax, `698–2700 MHz`) snaps into `J3` at bench assembly and adheres along the **`6.70 mm` L-shaped metal-free shell pocket (`357.1 mm²`)** strictly clear of `DISP1` shield (`0.0 mm` overlap). |
+| `J3`, `B2` | **Hirose `U.FL-R-SMT-1(10)`** (`C88373`) + **`Taoglas FXUB16.07.0150AQ`** | `48,001` LCSC / Mouser `73` (`~$2.75`) | **Rev A + G1 Wideband LTE+GNSS Antenna Path:** `J3` is SMT-populated on the rear PCB; `B2` (`90.4 × 15.0 × 0.24 mm` wideband `617–6000 MHz` FPC + `150 mm` I-PEX MHF1 coax) snaps into `J3` and folds along the left+rear inner shell (`0.0 mm` overlap over `DISP1` shield; LCSC zero-wrap fallback `ZIISOR TX4G-FPC-4015` `C454896`). |
+| `U31` | **Infineon `BGS12P2L6E6327`** RF SPDT | `C3312945` (`3,830` stock, `$0.37`) | `XFDFN-6 0.70 × 1.10 × 0.31 mm`, `+37 dBm` max RF power, `0.20–0.25 dB` IL, `40–54 dB` `RF1↔RF2` isolation (`CTRL` = `U26 P0.6` `RF_SW_GNSS` + `R68` `10 kΩ` PD + `C93` `1 nF`). `J3 -> C76 100 pF -> U31.5 RFIN`; `U31.3 RF1 (CTRL=0) -> C52 33 pF -> L4 0R -> U3.35`; `U31.1 RF2 (CTRL=1) -> C77 100 pF -> F1` (`-17 dBm` max leakage at `+23 dBm` LTE TX). |
+| `U28` | **`TPS22916BYFPR`** | `C2150095` (`11,620` stock) | `DSBGA-4` (`0.7 × 0.7 × 0.50 mm`) load switch gating `+3V3_GNSS` (`U15 P0.7` `GNSS_PWR_EN` + `R64` `100 kΩ` PD -> `< 1 µA` standby). |
+| `U29`, `Y2`, `Y3` | **`AT6558R-5N32`** (`C500608`) + **`1XXD26000MAA`** (`C135223`) + **`Q13FC13500004`** (`C32346`) | `5,479` / `15,159` / `314.8k` stock | `5.0 × 5.0 × 0.90 mm` QFN-40 multi-constellation GNSS (`GPS+BDS+GLONASS`) + `26 MHz` TCXO + `32.768 kHz` RTC crystal (`UART2` `GPIO2`/`GPIO18` via `22 Ω` `R65/R66`, `1PPS` `U15 P1.1`, `RST_N` `U26 P0.3` w/ `R67` `10 kΩ` PU to `+3V3_GNSS`). |
+| `F1`, `U30` | **`TA0757A`** (`C498204`) + **`MAX2659ELT+T`** (`C28043`) | `2,180` / `13,987` stock | `1575.42 MHz` SAW (`+15 dBm` max, behind `U31 RF2`) -> `C78 470 pF` + `L7 6.8 nH` -> `MAX2659ELT+T` LNA (`+20.5 dB` gain) -> `C79 100 pF` + `L8 6.2 nH` -> `U29.40 RF_IN`. |
 | `ANT2` | **Johanson `2450AT42A100E`** | `C2917719` (`1,401` stock) | `5.0 × 2.0 × 1.1 mm` `2.4 GHz` Wi-Fi/BLE ceramic antenna in the **Bottom-Right keepout (`X = 45.3..52.0, Y = 2.0..14.0`, `80.4 mm²`)** (`0.0 mm` overlap with `DISP1` shield, `>= 34 mm` from `B2` feed, `>= 13.8 mm` from `J1`), fed from `U1 LNA_IN` via `~6 mm` `50 Ω` CPWG + `CLC` match (`2 × 1.8 pF` `C1553` + `2.4 nH` `C22727`). |
 
 ---
 
 ## 5. Direct `OV5640-FF` / `OV2640` Camera (`CAM1`), Audio, Sensors & NFC (`-FP1`)
 
-- **Fingerprint (`-FP1`):** Removed in Rev A (`W1 + S2 - FP1`); `U15 P0.7`, `U15 P1.1`, `U26 P0.3`, and `GPIO2/18/45` are clean spares (no `J7`, `Q5`, `Q6`, or `SPI3_HOST`).
+- **Fingerprint (`-FP1`) & Standalone GNSS (`+G1`):** Top-edge `FP1` / `J7` / `Q5` / `Q6` / `SPI3_HOST` removed in Rev A; freed pins (`GPIO2/18`, `U15 P0.7`, `U15 P1.1`, `U26 P0.3`) now drive the **`G1` `AT6558R-5N32` GNSS subsystem** (`+ U26 P0.6` for `U31` RF SPDT), keeping `GPIO45` `R56` `10 kΩ` PD strap intact.
 - **Direct 8-Bit DVP Camera (`CAM1`, `J6`, `U18`, `U21`, `U27` — Zero `HX6538-A` / Zero WLCSP):**
   - Replaces `U16` (`HX6538-A` WLCSP65 `0.4 mm` BGA, `0` LCSC stock), `U19` (`W25Q16`), `Y2` (`24 MHz`), and `U20` (`1.8 V` LDO) with a standard **`OV5640-FF` (`5 MP`) / `OV2640` 24-pin `0.5 mm` DVP flex module (`8.5 × 8.5 × 4.0 mm`)** plugged into rear-mounted **`J6` (`FPC-05F-24PH15`, `C2856821`, `844` stock, `1.50 mm` H, bottom-contact)**.
   - **Exact 24-pin `J6` (`SCH_ESP32-S3-EYE-MB V2.2` `J4` compatible):** Pin 1 `NC`, 2 `GND`, 3 `SDA` (`U25 SD1`), 4 `AVDD` (`2.8 V` via `U21 RT9013-28GB`), 5 `SCL` (`U25 SC1`), 6 `RESET#` (`U26 P0.5` + `10 kΩ` PU to `+3V3_CAM`), 7 `VSYNC` (`GPIO37`), 8 `PWDN` (`U26 P0.4` + `10 kΩ` PD), 9 `HREF` (`GPIO44`), 10 `DVDD` (`1.5 V` for `OV5640-FF` / `1.2 V` for `OV2640` via `U27 XC6206P152MR` / `XC6206P122MR`, `C2827649`, fed from `+3V3_CAM`), 11 `DOVDD` (`+3V3_CAM` from `U18 TPS22916BYFPR`), 12 `Y9/D7` (`GPIO46` + `10 kΩ` PD), 13 `XCLK` (`GPIO48`), 14 `Y8/D6` (`GPIO36`), 15 `GND`, 16 `Y7/D5` (`GPIO35`), 17 `PCLK` (`GPIO47`), 18 `Y6/D4` (`GPIO34`), 19 `Y2/D0` (`GPIO3`), 20 `Y5/D3` (`GPIO33`), 21 `Y3/D1` (`GPIO10`), 22 `Y4/D2` (`GPIO12`), 23–24 `NC`.
@@ -159,7 +164,7 @@ With `W1` (`32.04 × 39.96 mm`) + stacked `BT1` (`502530` `30.0 × 25.0 × 5.0 m
 |---|---|---|---|---|
 | `GPIO0` | `BOOT_PAD` | Recovery pad | In | Strapping (`Boot`): internal PU = `1` |
 | `GPIO1` | `SW4_PWR_N` | `SW4` POWER | In | **Dedicated native RTC wake**, `10 kΩ` PU |
-| `GPIO2` | `SPARE_GPIO2` | Spare (`-FP1`) | — | Unconnected in Rev A |
+| `GPIO2` | `GNSS_RXD` | `UART2` RX <- `U29` `AT6558R-5N32` TXD (`22 Ω` `R65`) | In | Freed `FP1` pin; set Hi-Z when `+3V3_GNSS` off |
 | `GPIO3` | `CAM_D0` | `J6` `CAM1` Y2 | In | JTAG strap (`1` floating / `CAM1` off at boot) |
 | `GPIO4` | `OLED_D0` | `DISP1` QSPI SIO0 (`SPI2`) | I/O | Dedicated `SPI2_HOST` |
 | `GPIO5` | `OLED_D1` | `DISP1` QSPI SIO1 (`SPI2`) | I/O | Dedicated `SPI2_HOST` |
@@ -175,7 +180,7 @@ With `W1` (`32.04 × 39.96 mm`) + stacked `BT1` (`502530` `30.0 × 25.0 × 5.0 m
 | `GPIO15` | `I2C_SDA` | Shared `I2C0` (`400 kHz`) | I/O | `4.7 kΩ` PU |
 | `GPIO16` | `MODEM_TX` | `UART1` TX -> `U17` -> `U3` | Out | 2-wire `UART1` (`3.3 V` side) |
 | `GPIO17` | `MODEM_RX` | `UART1` RX <- `U17` <- `U3` | In | 2-wire `UART1` (`3.3 V` side) |
-| `GPIO18` | `SPARE_GPIO18` | Spare (`-FP1`) | — | Unconnected in Rev A |
+| `GPIO18` | `GNSS_TXD` | `UART2` TX -> `U29` `AT6558R-5N32` RXD (`22 Ω` `R66`) | Out | Freed `FP1` pin; set Hi-Z when `+3V3_GNSS` off |
 | `GPIO19` | `USB_D_N` | `J1` USB-C `D-` | USB | Native USB-Serial/JTAG + OTG |
 | `GPIO20` | `USB_D_P` | `J1` USB-C `D+` | USB | Native USB-Serial/JTAG + OTG |
 | `GPIO21` | `EMMC_CLK` | `U_EMMC` 1-bit `SDMMC` CLK | Out | `40 MHz` (`5 MB/s`) |
@@ -209,10 +214,10 @@ With `W1` (`32.04 × 39.96 mm`) + stacked `BT1` (`502530` `30.0 × 25.0 × 5.0 m
 | `U15 P0.4` | `MODEM_EN` | Out | `U8` (`TPS63020`) `EN` + `U13` `ON` | `0` (`100 kΩ` PD) |
 | `U15 P0.5` | `DISP_PWR_EN` | Out | `U24` (`TPS22916`) `DISP1` `3.3 V` gate | `0` (`100 kΩ` PD -> `<0.5 µA`) |
 | `U15 P0.6` | `MODEM_RST_CTL` | Out | `Q4` -> `U3 RESET_N` | `0` (`100 kΩ` PD) |
-| `U15 P0.7` | `U15_SPARE_07` | — | Spare (`-FP1`) | Unconnected |
+| `U15 P0.7` | `GNSS_PWR_EN` | Out | `U28` (`TPS22916BYFPR`) `+3V3_GNSS` gate (`G1`) | `0` (`100 kΩ` `R64` PD -> `<1 µA`) |
 | `U15 P1.0` | `AMP_SD_N` | Out | `U9` `MAX98357A` `SD_MODE#` | `0` (`100 kΩ` PD) |
-| `U15 P1.1` | `U15_SPARE_11` | — | Spare (`-FP1`) | Unconnected |
-| `U15 P1.2` | `U15_SPARE_12` | — | Spare (freed by removing `U16`) | Unconnected |
+| `U15 P1.1` | `GNSS_1PPS` | In | `U29` `AT6558R-5N32` `1PPS` (`G1`) | Floating/Hi-Z when `+3V3_GNSS` off |
+| `U15 P1.2` | `LCD_TE` | In | `DISP1` `DO0180FMST08` `LCD_TE` (`J4` Pin 2) | Tearing-effect sync |
 | `U15 P1.3` | `TP_INT_N` | In | `TP1` `FT3168`/`CST820` `INT#` | `100 kΩ` PU -> `EXP_INT_N` |
 | `U15 P1.4` | `SW3_LOCK_N` | In | `SW3` pos 1 (`LOCK`) | `100 kΩ` PU |
 | `U15 P1.5` | `SW3_MICOFF_N` | In | `SW3` pos 3 (`MIC-OFF`) | `100 kΩ` PU |
@@ -221,10 +226,11 @@ With `W1` (`32.04 × 39.96 mm`) + stacked `BT1` (`502530` `30.0 × 25.0 × 5.0 m
 | **`U26 P0.0`** | `SW1_TALK_N` | In | `SW1` TALK button | `10 kΩ` PU -> `U26 INT# -> EXP_INT_N` |
 | **`U26 P0.1`** | `SW2_SNAP_N` | In | `SW2` SNAP button | `10 kΩ` PU -> `U26 INT# -> EXP_INT_N` |
 | **`U26 P0.2`** | `MODEM_PWRKEY_CTL` | Out | `Q3` -> `U3 PWRKEY` | `0` (`100 kΩ` PD) |
-| **`U26 P0.3`** | `U26_SPARE_03` | — | Spare (`-FP1`) | Unconnected |
+| **`U26 P0.3`** | `GNSS_RST_N` | Out | `U29` `AT6558R-5N32` `nRST` (`10 kΩ` `R67` PU to `+3V3_GNSS`) | `0` (`+3V3_GNSS` off) |
 | **`U26 P0.4`** | `CAM_PWDN` | Out | `J6` `CAM1` `PWDN` (`0=Norm, 1=Sleep`) | `0` (`10 kΩ` PD) |
 | **`U26 P0.5`** | `CAM_RST_N` | Out | `J6` `CAM1` `RESET#` (`0=Reset, 1=Norm`) | `0` (`10 kΩ` PD) |
-| **`U26 P0.6..P1.7`** | `U26_SPARE` | — | `10` spare expander pins (`A2=0,A1=0,A0=1` -> `0x21`) | Unconnected |
+| **`U26 P0.6`** | `RF_SW_GNSS` | Out | `U31` `BGS12P2L6E6327` `CTRL` (`0=LTE RF1, 1=GNSS RF2`) | `0` (`10 kΩ` `R68` PD -> `LTE RF1`) |
+| **`U26 P0.7..P1.7`** | `U26_SPARE` | — | `9` spare expander pins (`A2=0,A1=0,A0=1` -> `0x21`) | Unconnected |
 
 ### 7.3 Complete `I2C0` Bus Address Map (`0` Conflicts)
 

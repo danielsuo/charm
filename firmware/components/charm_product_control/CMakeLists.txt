@@ -10,6 +10,7 @@ idf_component_register(
         charm_camera
         charm_cellular
         charm_display
+        charm_gnss
         esp_timer
         mbedtls
         muse

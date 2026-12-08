@@ -15,8 +15,8 @@ radio, and LTE Cat-1 bis (`EG800Q-NA` + `Nano-SIM`) cellular fallback.
 - Automatically fails over from Wi-Fi to LTE Cat-1 bis (`EG800Q-NA` PPPoS)
   after 2 min offline, and returns to Wi-Fi-only (modem powered off) after
   5 min stable Wi-Fi.
-- `charm.status`, `charm.locate`, `charm.wipe`, and `charm.photo_note` expose
-  hardware telemetry, coarse network location, and PIN-gated remote wipe.
+- `charm.status`, `charm.gnss_status`, `charm.auth_lock`, `charm.locate`, `charm.wipe`, and `charm.photo_note` expose
+  hardware telemetry, standalone `AT6558R-5N32` GPS/GNSS fix status, immediate lock, and PIN-gated remote wipe.
 - `device.health` reports battery voltage/SoC and charging state.
 
 ## Controls

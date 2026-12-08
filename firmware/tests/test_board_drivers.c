@@ -286,6 +286,10 @@ static void test_pca9535_boot_and_masks(void)
     assert(cfg == CHARM_EXP_INPUT_MASK);
     assert((CHARM_EXP_INPUT_MASK & CHARM_EXP_OUTPUT_MASK) == 0u);
     assert((CHARM_EXP_INPUT_MASK | CHARM_EXP_OUTPUT_MASK) == 0xFFFFu);
+    assert((CHARM_EXP_OUTPUT_MASK & CHARM_EXP_GNSS_PWR_EN) != 0u);
+    assert((CHARM_EXP_INPUT_MASK & CHARM_EXP_GNSS_1PPS) != 0u);
+    assert((CHARM_EXP2_OUTPUT_MASK & CHARM_EXP2_GNSS_RST_N) != 0u);
+    assert((CHARM_EXP2_OUTPUT_MASK & CHARM_EXP2_RF_SW_GNSS) != 0u);
 
     /* Setting input bits must be ignored by update_outputs */
     assert(charm_exp_update_outputs(&exp, CHARM_EXP_LCD_TE | CHARM_EXP_CAM_PWR_EN, 0u) == ESP_OK);
@@ -534,11 +538,15 @@ static void test_i2c0_sensors_and_power(void)
     assert((charm_exp_get_output_shadow(&exp) &
             (CHARM_EXP_DISP_PWR_EN | CHARM_EXP_LCD_RST_N | CHARM_EXP_TP_RST_N)) ==
            (CHARM_EXP_DISP_PWR_EN | CHARM_EXP_LCD_RST_N | CHARM_EXP_TP_RST_N));
-    /* P1 regression: charm_power_prepare_deep_sleep2 drops U26 modem/camera pins cleanly to 0x0000. */
+    /* P1 regression: charm_power_prepare_deep_sleep2 drops U15 GNSS_PWR_EN & U26 modem/GNSS/camera pins cleanly to 0x0000. */
+    assert(charm_exp_update_outputs(&exp, CHARM_EXP_GNSS_PWR_EN, 0u) == ESP_OK);
     assert(charm_exp_update_outputs(&exp2,
-                                    CHARM_EXP2_MODEM_PWRKEY_CTL | CHARM_EXP2_CAM_PWDN | CHARM_EXP2_CAM_RST_N,
+                                    CHARM_EXP2_MODEM_PWRKEY_CTL | CHARM_EXP2_GNSS_RST_N |
+                                    CHARM_EXP2_CAM_PWDN | CHARM_EXP2_CAM_RST_N |
+                                    CHARM_EXP2_RF_SW_GNSS,
                                     0u) == ESP_OK);
     assert(charm_power_prepare_deep_sleep2(&exp, &exp2, &ops, true, false) == ESP_OK);
+    assert((charm_exp_get_output_shadow(&exp) & CHARM_EXP_GNSS_PWR_EN) == 0u);
     assert(charm_exp_get_output_shadow(&exp2) == 0x0000u);
     charm_i2c0_set_default_mux_mask(CHARM_I2C_MUX_CH_NONE);
     charm_exp_deinit(&exp2);

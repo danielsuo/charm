@@ -14,6 +14,7 @@
 #include "charm_auth.h"
 #include "charm_camera.h"
 #include "charm_cellular.h"
+#include "charm_gnss.h"
 #include "charm_sdcard_queue.h"
 #include "charm_product_runtime.h"
 
@@ -28,20 +29,24 @@ static charm_radio_hysteresis_t *s_ctrl_radio = nullptr;
 static charm_auth_t *s_ctrl_auth = nullptr;
 static charm_sdcard_queue_t *s_ctrl_queue = nullptr;
 static charm_camera_t *s_ctrl_cam = nullptr;
+static charm_gnss_t *s_ctrl_gnss = nullptr;
 static charm_now_ms_fn_t s_ctrl_now_ms = nullptr;
 static charm_void_fn_t s_ctrl_auth_lock = nullptr;
 static charm_void_fn_t s_ctrl_auth_unlock = nullptr;
 static charm_void_fn_t s_ctrl_request_ui_sync = nullptr;
+static charm_void_fn_t s_ctrl_gnss_lock = nullptr;
+static charm_void_fn_t s_ctrl_gnss_unlock = nullptr;
 
 static inline void charm_ctrl_sync_runtime(void)
 {
-    if (!s_ctrl_auth && !s_ctrl_radio && !s_ctrl_queue && !s_ctrl_cam) {
+    if (!s_ctrl_auth && !s_ctrl_radio && !s_ctrl_queue && !s_ctrl_cam && !s_ctrl_gnss) {
         const charm_product_runtime_t *rt = charm_product_runtime_get();
         if (rt) {
             s_ctrl_radio = static_cast<charm_radio_hysteresis_t *>(rt->radio);
             s_ctrl_auth = static_cast<charm_auth_t *>(rt->auth);
             s_ctrl_queue = static_cast<charm_sdcard_queue_t *>(rt->queue);
             s_ctrl_cam = static_cast<charm_camera_t *>(rt->cam);
+            s_ctrl_gnss = static_cast<charm_gnss_t *>(rt->gnss);
             if (rt->now_ms) {
                 s_ctrl_now_ms = rt->now_ms;
             }
@@ -53,6 +58,12 @@ static inline void charm_ctrl_sync_runtime(void)
             }
             if (rt->request_ui_sync) {
                 s_ctrl_request_ui_sync = rt->request_ui_sync;
+            }
+            if (rt->gnss_lock) {
+                s_ctrl_gnss_lock = rt->gnss_lock;
+            }
+            if (rt->gnss_unlock) {
+                s_ctrl_gnss_unlock = rt->gnss_unlock;
             }
         }
     }
@@ -69,6 +80,20 @@ static inline void charm_ctrl_auth_unlock(void)
 {
     if (s_ctrl_auth_unlock) {
         s_ctrl_auth_unlock();
+    }
+}
+
+static inline void charm_ctrl_gnss_lock(void)
+{
+    if (s_ctrl_gnss_lock) {
+        s_ctrl_gnss_lock();
+    }
+}
+
+static inline void charm_ctrl_gnss_unlock(void)
+{
+    if (s_ctrl_gnss_unlock) {
+        s_ctrl_gnss_unlock();
     }
 }
 
@@ -96,6 +121,20 @@ static inline void charm_product_control_bind(charm_radio_hysteresis_t *radio,
     s_ctrl_queue = queue;
     s_ctrl_cam = cam;
     s_ctrl_now_ms = now_ms_fn;
+    if (!auth) {
+        s_ctrl_gnss = nullptr;
+        s_ctrl_gnss_lock = nullptr;
+        s_ctrl_gnss_unlock = nullptr;
+    }
+}
+
+static inline void charm_product_control_bind_gnss(charm_gnss_t *gnss,
+                                                   charm_void_fn_t lock_fn,
+                                                   charm_void_fn_t unlock_fn)
+{
+    s_ctrl_gnss = gnss;
+    s_ctrl_gnss_lock = lock_fn;
+    s_ctrl_gnss_unlock = unlock_fn;
 }
 
 static cJSON *charm_bool_param(const char *description)
@@ -114,7 +153,11 @@ static void charm_product_register_commands(cJSON *commands)
         return;
     }
     add_command(commands, "charm.status",
-                "Read Charm v6 privacy, battery, radio hysteresis, and /sdcard eMMC queue status.",
+                "Read Charm v6 privacy, battery, radio hysteresis, GNSS, and /sdcard eMMC queue status.",
+                nullptr, nullptr);
+
+    add_command(commands, "charm.gnss_status",
+                "Read Charm v6 G1 standalone AT6558R-5N32 GNSS fix and telemetry status.",
                 nullptr, nullptr);
 
     add_command(commands, "charm.auth_lock",
@@ -186,6 +229,51 @@ static bool charm_product_invoke(const char *command,
                                 s_ctrl_queue ? (double)charm_sdcard_queue_count(s_ctrl_queue) : 0.0);
         cJSON_AddBoolToObject(res, "locate_active",
                               s_ctrl_radio ? s_ctrl_radio->locate_active : false);
+        bool gnss_powered = false;
+        bool gnss_fix_valid = false;
+        if (s_ctrl_gnss && s_ctrl_gnss->initialized) {
+            charm_ctrl_gnss_lock();
+            gnss_powered = s_ctrl_gnss->powered;
+            gnss_fix_valid = s_ctrl_gnss->fix.valid;
+            charm_ctrl_gnss_unlock();
+        }
+        cJSON_AddBoolToObject(res, "gnss_powered", gnss_powered);
+        cJSON_AddBoolToObject(res, "gnss_fix_valid", gnss_fix_valid);
+        queue_result(generation, request_id, res);
+        return true;
+    }
+
+    if (strcmp(command, "charm.gnss_status") == 0) {
+        cJSON *res = cJSON_CreateObject();
+        if (!s_ctrl_gnss || !s_ctrl_gnss->initialized) {
+            cJSON_AddBoolToObject(res, "ok", false);
+            cJSON_AddStringToObject(res, "error", "gnss_uninitialized");
+            queue_result(generation, request_id, res);
+            return true;
+        }
+        charm_ctrl_gnss_lock();
+        bool powered = s_ctrl_gnss->powered;
+        bool rf_gnss_active = s_ctrl_gnss->rf_gnss_active;
+        charm_gnss_state_t st = s_ctrl_gnss->state;
+        charm_gnss_fix_t fix = s_ctrl_gnss->fix;
+        uint32_t baud = s_ctrl_gnss->baud;
+        charm_ctrl_gnss_unlock();
+
+        cJSON_AddBoolToObject(res, "ok", true);
+        cJSON_AddStringToObject(res, "state", charm_gnss_state_str(st));
+        cJSON_AddBoolToObject(res, "powered", powered);
+        cJSON_AddBoolToObject(res, "rf_gnss_active", rf_gnss_active);
+        cJSON_AddBoolToObject(res, "fix_valid", fix.valid);
+        cJSON_AddNumberToObject(res, "fix_quality", (double)fix.fix_quality);
+        cJSON_AddNumberToObject(res, "sats_used", (double)fix.sats_used);
+        cJSON_AddNumberToObject(res, "lat_deg", fix.valid ? fix.lat_deg : 0.0);
+        cJSON_AddNumberToObject(res, "lon_deg", fix.valid ? fix.lon_deg : 0.0);
+        cJSON_AddNumberToObject(res, "alt_m", fix.valid ? (double)fix.alt_m : 0.0);
+        cJSON_AddNumberToObject(res, "hdop", (double)fix.hdop);
+        cJSON_AddNumberToObject(res, "baud", (double)baud);
+        cJSON_AddNumberToObject(res, "sentences_ok", (double)fix.sentences_ok);
+        cJSON_AddNumberToObject(res, "sentences_bad_csum", (double)fix.sentences_bad_csum);
+        cJSON_AddNumberToObject(res, "last_fix_ms", (double)fix.last_fix_ms);
         queue_result(generation, request_id, res);
         return true;
     }
