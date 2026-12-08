@@ -183,12 +183,12 @@ esp_err_t charm_display_reset_panel_and_touch(charm_exp_t *exp)
         return err;
     }
 #if defined(ESP_PLATFORM)
-    vTaskDelay(pdMS_TO_TICKS(10));
+    vTaskDelay(pdMS_TO_TICKS(20));
 #endif
     err = charm_exp_update_outputs(exp, CHARM_EXP_LCD_RST_N | CHARM_EXP_TP_RST_N, 0u);
 #if defined(ESP_PLATFORM)
     if (err == ESP_OK) {
-        vTaskDelay(pdMS_TO_TICKS(200));
+        vTaskDelay(pdMS_TO_TICKS(300));
     }
 #endif
     return err;
@@ -284,11 +284,13 @@ lv_display_t *charm_display_start(lv_indev_t **touch_out)
         if (esp_lcd_new_panel_co5300(s_io, &panel_cfg, &s_panel) != ESP_OK) {
             return NULL;
         }
-        if (esp_lcd_panel_set_gap(s_panel, charm_display_x_gap_for_touch(touch_ic), 0) != ESP_OK) {
+        const uint16_t x_gap = charm_display_x_gap_for_touch(touch_ic);
+        if (esp_lcd_panel_set_gap(s_panel, x_gap, 0) != ESP_OK) {
             return NULL;
         }
+        muse_lcd_bands_set_gap((int)x_gap, 0);
         ESP_LOGI(TAG, "DO0180FMST08 V2 detected: CO5300 + CST820 (0x15, x_gap=%u)",
-                 (unsigned)charm_display_x_gap_for_touch(touch_ic));
+                 (unsigned)x_gap);
     } else {
         sh8601_vendor_config_t vendor_cfg = {
             .init_cmds = s_sh8601_init,
@@ -304,6 +306,7 @@ lv_display_t *charm_display_start(lv_indev_t **touch_out)
         if (esp_lcd_new_panel_sh8601(s_io, &panel_cfg, &s_panel) != ESP_OK) {
             return NULL;
         }
+        muse_lcd_bands_set_gap((int)charm_display_x_gap_for_touch(touch_ic), 0);
         ESP_LOGI(TAG, "DO0180FMST08 V1 selected: SH8601%s (x_gap=0)",
                  (touch_ic == CHARM_TOUCH_IC_FT3168) ? " + FT3168 (0x38)" : " display-only");
     }

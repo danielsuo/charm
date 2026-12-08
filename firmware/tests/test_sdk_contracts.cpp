@@ -38,6 +38,9 @@ static_assert(std::is_same<decltype(&muse_board_get), const muse_board_t *(*)(vo
 static_assert(std::is_same<decltype(&muse_lcd_bands_register),
                            lv_display_t *(*)(esp_lv_adapter_display_config_t, int, size_t)>::value,
               "muse_lcd_bands_register signature mismatch");
+static_assert(std::is_same<decltype(&muse_lcd_bands_set_gap),
+                           void (*)(int, int)>::value,
+              "muse_lcd_bands_set_gap signature mismatch");
 static_assert(std::is_same<decltype(&muse_lcd_bands_frame),
                            void (*)(int, int, int, int, int, muse_lcd_fill_fn, void *)>::value,
               "muse_lcd_bands_frame signature mismatch");
