@@ -66,11 +66,14 @@ Key pin & driver changes vs `v5` (and `v19`):
 #define CHARM_I2C_ADDR_FUEL_GAUGE    0x36  // U6 MAX17048G+T10
 #define CHARM_I2C_ADDR_NFC_USER      0x53  // U11 ST25DV04KC user memory
 #define CHARM_I2C_ADDR_NFC_SYS       0x57  // U11 ST25DV04KC system memory
-#define CHARM_I2C_ADDR_TOUCH         0x5A  // TP1 CST9220 (direct on I2C0)
+#define CHARM_I2C_ADDR_TOUCH         0x5A  // TP1 CST9220 behind U25 SD2/SC2 (ch 2 = 0x04)
 #define CHARM_I2C_ADDR_IMU           0x68  // U10 BMI270
 #define CHARM_I2C_ADDR_MUX           0x70  // U25 TCA9548APWR (all ch off at POR)
 #define CHARM_I2C_ADDR_HAPTIC        0x5A  // U12 DRV2605L behind U25 SD0/SC0 (ch 0 = 0x01)
 #define CHARM_I2C_ADDR_OV2640        0x30  // J6 OV2640 SCCB behind U25 SD1/SC1 (ch 1 = 0x02)
+#define CHARM_I2C_MUX_CH_HAPTIC      0x01
+#define CHARM_I2C_MUX_CH_CAM         0x02
+#define CHARM_I2C_MUX_CH_TOUCH       0x04
 
 // Cellular Cat-1 bis 2-wire UART1 (Quectel EG800Q-NA via U17 TXU0204PWR; RTS/CTS dropped)
 #define CHARM_MODEM_UART_NUM         UART_NUM_1
@@ -138,9 +141,10 @@ Key pin & driver changes vs `v5` (and `v19`):
     - Lifecycle & power: `.init`, `.safe_init`, `.safe_key`, `.safe_display_off`, `.read_power`, `.power_off`
     - Display & LVGL: `.display_start`, `.display_lock`, `.display_unlock`, `.set_brightness`, `.panel_sleep`, `.display_pause`, plus `muse_lcd_bands_register(disp_cfg, 120, 480 * 8 * 2)` (`DRAW_BUF_LINES = 120`, 4 bands in internal DMA SRAM) wired to `.draw_frame = muse_lcd_bands_frame`, `.draw_windows = muse_lcd_bands_windows`, `.panel_writes = muse_lcd_bands_writes`, `.panel_stack_free = muse_lcd_bands_stack_free`
     - Audio & buttons: `.audio_init`, `.poll_buttons`, `.wait_buttons`
-- **Haptic & Camera `U25` (`TCA9548APWR` @ `0x70`) Mux Seams:** Because `TP1` (`CST9220`) and `U12` (`DRV2605L`) share `0x5A`, and `OV2640` (`0x30`) is power-gated when `CAM_PWR_EN = 0`, `TP1` remains directly on `I2C0` while under a shared `I2C0` mutex:
-  - Haptic writes select `U25` Channel 0 (`0x01` -> `0x70`), write `U12` (`0x5A`), and deselect (`0x00` -> `0x70`).
-  - Camera `SCCB` init/register writes assert `CHARM_EXP1_CAM_PWR_EN = 1`, drive `CHARM_EXP2_CAM_PWDN = 0` + `CHARM_EXP2_CAM_RST_N = 1`, select `U25` Channel 1 (`0x02` -> `0x70`), configure `OV2640` (`0x30`), and deselect (`0x00` -> `0x70`).
+- **Haptic, Camera & Touch `U25` (`TCA9548APWR` @ `0x70`) Mux Seams:** Because `TP1` (`CST9220`) and `U12` (`DRV2605L`) share `0x5A`, `OV2640` (`0x30`) is power-gated when `CAM_PWR_EN = 0`, and `TCA9548APWR` is a passive pass-FET switch, all three sit on disjoint `U25` channels serialized under `s_i2c0.lock`:
+  - Haptic writes select `U25` Channel 0 (`0x01` -> `0x70`), write `U12` (`0x5A`), and restore the default mask (`CHARM_I2C_MUX_CH_TOUCH` `0x04` while display is active, `0x00` in sleep).
+  - Camera `SCCB` init/register writes assert `CHARM_EXP1_CAM_PWR_EN = 1`, drive `CHARM_EXP2_CAM_PWDN = 0` + `CHARM_EXP2_CAM_RST_N = 1`, select `U25` Channel 1 (`0x02` -> `0x70`), configure `OV2640` (`0x30`), and restore the default mask (`0x04` or `0x00`).
+  - Touch reads select `U25` Channel 2 (`0x04` -> `0x70`), read `TP1` (`0x5A`), and keep `s_i2c0.lock` held across the full bracket.
 
 ---
 

@@ -16,6 +16,7 @@
 
 static const char *TAG = "charm.fp";
 static spi_device_handle_t s_fp_spi = NULL;
+static charm_exp_t *s_fp_exp2 = NULL;
 
 static void esp_fp_delay(void *ctx, uint32_t ms)
 {
@@ -40,6 +41,15 @@ static bool esp_fp_irq_active(void *ctx)
     return (inputs & CHARM_EXP_FP_IRQ_N) == 0u;
 }
 
+static void esp_fp_set_cs(void *ctx, bool active_low)
+{
+    (void)ctx;
+    if (s_fp_exp2 && s_fp_exp2->initialized) {
+        /* Active-LOW CS on U26 P0.3: active_low=true -> pin 0, deselected -> pin 1. */
+        (void)charm_exp_set_pin(s_fp_exp2, CHARM_EXP2_FP_CS_N, !active_low);
+    }
+}
+
 static esp_err_t esp_fp_xfer(void *ctx, const uint8_t *tx, uint8_t *rx, size_t len)
 {
     (void)ctx;
@@ -55,12 +65,20 @@ static esp_err_t esp_fp_xfer(void *ctx, const uint8_t *tx, uint8_t *rx, size_t l
 }
 #endif
 
-esp_err_t charm_fp_esp_transport_init(charm_fp_transport_t *out_transport, charm_exp_t *exp)
+esp_err_t charm_fp_esp_transport_init(charm_fp_transport_t *out_transport,
+                                      charm_exp_t *exp,
+                                      charm_exp_t *exp2)
 {
     if (!out_transport) {
         return ESP_ERR_INVALID_ARG;
     }
 #if defined(ESP_PLATFORM)
+    if (!exp2 || !exp2->initialized) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    s_fp_exp2 = exp2;
+    (void)charm_exp_set_pin(exp2, CHARM_EXP2_FP_CS_N, true);
+
     if (!charm_spi3_is_initialized()) {
         esp_err_t err = charm_spi3_init();
         if (err != ESP_OK) {
@@ -71,7 +89,7 @@ esp_err_t charm_fp_esp_transport_init(charm_fp_transport_t *out_transport, charm
         const spi_device_interface_config_t dev_cfg = {
             .clock_speed_hz = CHARM_SPI3_FP_HZ,
             .mode = 0,
-            .spics_io_num = CHARM_GPIO_FP_CS_N,
+            .spics_io_num = -1, /* Software CS on U26 P0.3 (CHARM_EXP2_FP_CS_N) */
             .queue_size = 4,
         };
         esp_err_t err = spi_bus_add_device(CHARM_AUX_SPI_HOST, &dev_cfg, &s_fp_spi);
@@ -81,6 +99,7 @@ esp_err_t charm_fp_esp_transport_init(charm_fp_transport_t *out_transport, charm
         }
     }
     out_transport->xfer = esp_fp_xfer;
+    out_transport->set_cs = esp_fp_set_cs;
     out_transport->irq_active = esp_fp_irq_active;
     out_transport->now_ms = esp_fp_now_ms;
     out_transport->delay_ms = esp_fp_delay;
@@ -88,6 +107,7 @@ esp_err_t charm_fp_esp_transport_init(charm_fp_transport_t *out_transport, charm
     return ESP_OK;
 #else
     (void)exp;
+    (void)exp2;
     memset(out_transport, 0, sizeof(*out_transport));
     return ESP_ERR_NOT_SUPPORTED;
 #endif
@@ -196,6 +216,10 @@ static esp_err_t fp_spi_transact(charm_fp_t *fp, uint8_t opcode,
         return err;
     }
 
+    if (fp->transport.set_cs) {
+        fp->transport.set_cs(fp->transport.ctx, true);
+    }
+
     err = fp->transport.xfer(fp->transport.ctx, tx, NULL, tx_len);
     if (err == ESP_OK) {
         uint8_t hdr_rx[5] = {0};
@@ -214,6 +238,10 @@ static esp_err_t fp_spi_transact(charm_fp_t *fp, uint8_t opcode,
                 }
             }
         }
+    }
+
+    if (fp->transport.set_cs) {
+        fp->transport.set_cs(fp->transport.ctx, false);
     }
 
     (void)charm_spi3_release(CHARM_SPI3_DEV_FP);

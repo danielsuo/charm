@@ -25,23 +25,6 @@ static charm_spi3_state_t s_spi3 = {
     .mutex = NULL,
 };
 
-#if defined(ESP_PLATFORM)
-static void spi3_deselect_all_cs(void)
-{
-    const gpio_config_t cs_cfg = {
-        .pin_bit_mask = (1ULL << CHARM_GPIO_CAM_CS_N) |
-                        (1ULL << CHARM_GPIO_FP_CS_N),
-        .mode = GPIO_MODE_OUTPUT,
-        .pull_up_en = GPIO_PULLUP_ENABLE,
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type = GPIO_INTR_DISABLE,
-    };
-    gpio_config(&cs_cfg);
-    gpio_set_level(CHARM_GPIO_CAM_CS_N, 1);
-    gpio_set_level(CHARM_GPIO_FP_CS_N, 1);
-}
-#endif
-
 esp_err_t charm_spi3_init(void)
 {
     if (s_spi3.initialized) {
@@ -49,8 +32,6 @@ esp_err_t charm_spi3_init(void)
     }
 
 #if defined(ESP_PLATFORM)
-    spi3_deselect_all_cs();
-
     s_spi3.mutex = xSemaphoreCreateRecursiveMutex();
     if (!s_spi3.mutex) {
         return ESP_ERR_NO_MEM;
@@ -101,7 +82,7 @@ esp_err_t charm_spi3_acquire(charm_spi3_dev_t dev, uint32_t timeout_ms)
     if (!s_spi3.initialized) {
         return ESP_ERR_INVALID_STATE;
     }
-    if (dev != CHARM_SPI3_DEV_CAM && dev != CHARM_SPI3_DEV_FP) {
+    if (dev != CHARM_SPI3_DEV_FP) {
         return ESP_ERR_INVALID_ARG;
     }
 

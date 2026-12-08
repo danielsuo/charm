@@ -45,6 +45,9 @@ esp_err_t charm_power_sample_status(charm_exp_t *exp, const charm_i2c_ops_t *i2c
                                     bool vbus_level, charm_power_status_t *out);
 
 /* Prepare all switched rails, IMU, haptics, and wakeup GPIOs for deep sleep. */
+esp_err_t charm_power_prepare_deep_sleep2(charm_exp_t *exp, charm_exp_t *exp2,
+                                          const charm_i2c_ops_t *i2c,
+                                          bool enable_imu_wake, bool keep_touch_wake);
 esp_err_t charm_power_prepare_deep_sleep(charm_exp_t *exp, const charm_i2c_ops_t *i2c,
                                          bool enable_imu_wake, bool keep_touch_wake);
 

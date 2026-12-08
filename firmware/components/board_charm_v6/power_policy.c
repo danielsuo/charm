@@ -59,8 +59,9 @@ esp_err_t charm_power_sample_status(charm_exp_t *exp, const charm_i2c_ops_t *i2c
     return ESP_OK;
 }
 
-esp_err_t charm_power_prepare_deep_sleep(charm_exp_t *exp, const charm_i2c_ops_t *i2c,
-                                         bool enable_imu_wake, bool keep_touch_wake)
+esp_err_t charm_power_prepare_deep_sleep2(charm_exp_t *exp, charm_exp_t *exp2,
+                                          const charm_i2c_ops_t *i2c,
+                                          bool enable_imu_wake, bool keep_touch_wake)
 {
     if (!exp || !i2c) {
         return ESP_ERR_INVALID_ARG;
@@ -68,7 +69,19 @@ esp_err_t charm_power_prepare_deep_sleep(charm_exp_t *exp, const charm_i2c_ops_t
     charm_i2c0_set_default_mux_mask(keep_touch_wake ? CHARM_I2C_MUX_CH_TOUCH : CHARM_I2C_MUX_CH_NONE);
     (void)charm_haptics_standby(i2c);
     (void)charm_imu_sleep(i2c, enable_imu_wake);
+    if (exp2 && exp2->initialized) {
+        esp_err_t err2 = charm_exp_prepare_sleep2(exp2);
+        if (err2 != ESP_OK) {
+            return err2;
+        }
+    }
     return charm_exp_prepare_sleep(exp, keep_touch_wake);
+}
+
+esp_err_t charm_power_prepare_deep_sleep(charm_exp_t *exp, const charm_i2c_ops_t *i2c,
+                                         bool enable_imu_wake, bool keep_touch_wake)
+{
+    return charm_power_prepare_deep_sleep2(exp, NULL, i2c, enable_imu_wake, keep_touch_wake);
 }
 
 esp_err_t charm_power_enter_deep_sleep(uint32_t timer_wakeup_sec, bool keep_touch_wake)

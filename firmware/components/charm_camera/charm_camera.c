@@ -8,14 +8,14 @@
 #include <string.h>
 
 #if defined(ESP_PLATFORM)
-#include "driver/gpio.h"
-#include "driver/spi_master.h"
+#include "driver/ledc.h"
+#include "esp_camera.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "i2c0_devices.h"
 
 static const char *TAG = "charm.camera";
-static spi_device_handle_t s_cam_spi = NULL;
 
 static void esp_cam_delay(void *ctx, uint32_t ms)
 {
@@ -23,63 +23,96 @@ static void esp_cam_delay(void *ctx, uint32_t ms)
     vTaskDelay(pdMS_TO_TICKS(ms));
 }
 
-static bool esp_cam_sync_ready(void *ctx)
+static esp_err_t cam_init_mux_cb(void *ctx)
 {
-    charm_exp_t *exp = (charm_exp_t *)ctx;
-    uint16_t inputs = 0;
-    if (!exp || !exp->initialized || charm_exp_read_inputs(exp, &inputs) != ESP_OK) {
-        return true;
-    }
-    return (inputs & CHARM_EXP_CAM_SYNC) != 0u;
+    return esp_camera_init((const camera_config_t *)ctx);
 }
 
-static esp_err_t esp_cam_xfer(void *ctx, const uint8_t *tx, uint8_t *rx, size_t len)
+static esp_err_t cam_deinit_mux_cb(void *ctx)
 {
     (void)ctx;
-    if (!s_cam_spi || len == 0) {
-        return ESP_ERR_INVALID_STATE;
-    }
-    spi_transaction_t t = {
-        .length = len * 8u,
-        .tx_buffer = tx,
-        .rx_buffer = rx,
+    return esp_camera_deinit();
+}
+
+static esp_err_t esp_cam_capture_jpeg(void *ctx,
+                                      uint8_t *jpeg_out,
+                                      size_t jpeg_cap,
+                                      size_t *jpeg_len_out,
+                                      uint32_t timeout_ms)
+{
+    (void)ctx;
+    (void)timeout_ms;
+    camera_config_t cfg = {
+        .pin_pwdn = -1,   /* U26 P0.4 CHARM_EXP2_CAM_PWDN */
+        .pin_reset = -1,  /* U26 P0.5 CHARM_EXP2_CAM_RST_N */
+        .pin_xclk = CHARM_GPIO_CAM_XCLK,
+        .pin_sccb_sda = -1,
+        .pin_sccb_scl = -1,
+        .sccb_i2c_port = CHARM_I2C_PORT,
+        .pin_d7 = CHARM_GPIO_CAM_D7,
+        .pin_d6 = CHARM_GPIO_CAM_D6,
+        .pin_d5 = CHARM_GPIO_CAM_D5,
+        .pin_d4 = CHARM_GPIO_CAM_D4,
+        .pin_d3 = CHARM_GPIO_CAM_D3,
+        .pin_d2 = CHARM_GPIO_CAM_D2,
+        .pin_d1 = CHARM_GPIO_CAM_D1,
+        .pin_d0 = CHARM_GPIO_CAM_D0,
+        .pin_vsync = CHARM_GPIO_CAM_VSYNC,
+        .pin_href = CHARM_GPIO_CAM_HREF,
+        .pin_pclk = CHARM_GPIO_CAM_PCLK,
+        .xclk_freq_hz = (int)CHARM_CAM_XCLK_HZ,
+        .ledc_timer = LEDC_TIMER_0,
+        .ledc_channel = LEDC_CHANNEL_0,
+        .pixel_format = PIXFORMAT_JPEG,
+        .frame_size = FRAMESIZE_VGA,
+        .jpeg_quality = 14,
+        .fb_count = 1,
+        .fb_location = CAMERA_FB_IN_PSRAM,
+        .grab_mode = CAMERA_GRAB_WHEN_EMPTY,
+        .jpeg_buffer_size = 0,
     };
-    return spi_device_polling_transmit(s_cam_spi, &t);
+
+    esp_err_t err = charm_i2c0_run_with_mux(CHARM_I2C_MUX_CH_CAM, cam_init_mux_cb, &cfg);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "esp_camera_init(OV2640) failed: %s", esp_err_to_name(err));
+        return err;
+    }
+
+    camera_fb_t *fb = esp_camera_fb_get();
+    if (!fb) {
+        err = ESP_ERR_TIMEOUT;
+    } else if (fb->len > jpeg_cap || fb->len > CHARM_CAM_MAX_FRAME_BYTES) {
+        err = ESP_ERR_NO_MEM;
+    } else {
+        memcpy(jpeg_out, fb->buf, fb->len);
+        *jpeg_len_out = fb->len;
+        err = ESP_OK;
+    }
+    if (fb) {
+        esp_camera_fb_return(fb);
+    }
+    (void)charm_i2c0_run_with_mux(CHARM_I2C_MUX_CH_CAM, cam_deinit_mux_cb, NULL);
+    return err;
 }
 #endif
 
-esp_err_t charm_camera_esp_transport_init(charm_cam_transport_t *out_transport, charm_exp_t *exp)
+esp_err_t charm_camera_esp_transport_init(charm_cam_transport_t *out_transport,
+                                          charm_exp_t *exp,
+                                          charm_exp_t *exp2)
 {
     if (!out_transport) {
         return ESP_ERR_INVALID_ARG;
     }
 #if defined(ESP_PLATFORM)
-    if (!charm_spi3_is_initialized()) {
-        esp_err_t err = charm_spi3_init();
-        if (err != ESP_OK) {
-            return err;
-        }
-    }
-    if (!s_cam_spi) {
-        const spi_device_interface_config_t dev_cfg = {
-            .clock_speed_hz = CHARM_SPI3_CAM_HZ,
-            .mode = 0,
-            .spics_io_num = CHARM_GPIO_CAM_CS_N,
-            .queue_size = 4,
-        };
-        esp_err_t err = spi_bus_add_device(CHARM_AUX_SPI_HOST, &dev_cfg, &s_cam_spi);
-        if (err != ESP_OK) {
-            ESP_LOGE(TAG, "spi_bus_add_device failed: %s", esp_err_to_name(err));
-            return err;
-        }
-    }
-    out_transport->xfer = esp_cam_xfer;
-    out_transport->sync_ready = esp_cam_sync_ready;
+    (void)exp;
+    (void)exp2;
+    out_transport->capture_jpeg = esp_cam_capture_jpeg;
     out_transport->delay_ms = esp_cam_delay;
-    out_transport->ctx = exp;
+    out_transport->ctx = NULL;
     return ESP_OK;
 #else
     (void)exp;
+    (void)exp2;
     memset(out_transport, 0, sizeof(*out_transport));
     return ESP_ERR_NOT_SUPPORTED;
 #endif
@@ -87,28 +120,26 @@ esp_err_t charm_camera_esp_transport_init(charm_cam_transport_t *out_transport, 
 
 void charm_camera_esp_transport_deinit(void)
 {
-#if defined(ESP_PLATFORM)
-    if (s_cam_spi) {
-        spi_bus_remove_device(s_cam_spi);
-        s_cam_spi = NULL;
-    }
-#endif
 }
 
 esp_err_t charm_camera_init(charm_camera_t *cam,
                             charm_exp_t *exp,
+                            charm_exp_t *exp2,
                             const charm_cam_transport_t *transport)
 {
-    if (!cam || !exp || !exp->initialized || !transport || !transport->xfer) {
+    if (!cam || !exp || !exp->initialized || !exp2 || !exp2->initialized ||
+        !transport || !transport->capture_jpeg) {
         return ESP_ERR_INVALID_ARG;
     }
     memset(cam, 0, sizeof(*cam));
     cam->exp = exp;
+    cam->exp2 = exp2;
     cam->transport = *transport;
     cam->powered = false;
     cam->flash_on = false;
     cam->initialized = true;
     (void)charm_exp_update_outputs(exp, 0u, CHARM_EXP_CAM_PWR_EN);
+    (void)charm_exp_update_outputs(exp2, 0u, CHARM_EXP2_CAM_PWDN | CHARM_EXP2_CAM_RST_N);
     return ESP_OK;
 }
 
@@ -128,11 +159,34 @@ esp_err_t charm_camera_set_power(charm_camera_t *cam, bool on)
     if (!cam || !cam->initialized) {
         return ESP_ERR_INVALID_STATE;
     }
-    esp_err_t err = charm_exp_set_pin(cam->exp, CHARM_EXP_CAM_PWR_EN, on);
+    if (!on) {
+        /* Keep PWDN=0 and RST_N=0 before cutting +3V3_CAM to avoid parasitic clamp. */
+        esp_err_t err2 = charm_exp_update_outputs(
+            cam->exp2, 0u, CHARM_EXP2_CAM_PWDN | CHARM_EXP2_CAM_RST_N);
+        esp_err_t err1 = charm_exp_set_pin(cam->exp, CHARM_EXP_CAM_PWR_EN, false);
+        cam->powered = false;
+        return (err2 != ESP_OK) ? err2 : err1;
+    }
+
+    esp_err_t err = charm_exp_set_pin(cam->exp, CHARM_EXP_CAM_PWR_EN, true);
+    if (err != ESP_OK) {
+        return err;
+    }
+    if (cam->transport.delay_ms) {
+        cam->transport.delay_ms(cam->transport.ctx, 20);
+    }
+    /* OV2640 active: PWDN=0 (normal), pulse RST_N LOW->HIGH. */
+    err = charm_exp_update_outputs(cam->exp2, 0u, CHARM_EXP2_CAM_PWDN | CHARM_EXP2_CAM_RST_N);
     if (err == ESP_OK) {
-        cam->powered = on;
-        if (on && cam->transport.delay_ms) {
-            cam->transport.delay_ms(cam->transport.ctx, 80);
+        if (cam->transport.delay_ms) {
+            cam->transport.delay_ms(cam->transport.ctx, 10);
+        }
+        err = charm_exp_set_pin(cam->exp2, CHARM_EXP2_CAM_RST_N, true);
+    }
+    if (err == ESP_OK) {
+        cam->powered = true;
+        if (cam->transport.delay_ms) {
+            cam->transport.delay_ms(cam->transport.ctx, 20);
         }
     }
     return err;
@@ -174,79 +228,18 @@ esp_err_t charm_camera_capture_jpeg(charm_camera_t *cam,
         }
     }
 
-    esp_err_t err = charm_spi3_acquire(CHARM_SPI3_DEV_CAM, timeout_ms);
+    size_t len = 0;
+    esp_err_t err = cam->transport.capture_jpeg(
+        cam->transport.ctx, jpeg_out, jpeg_cap, &len, timeout_ms);
     if (err != ESP_OK) {
         return err;
     }
-
-    /* Trigger SSCMA capture command ("AT+SAMPLE=1\r\n") and poll available bytes. */
-    static const char capture_cmd[] = "AT+SAMPLE=1\r\n";
-    uint8_t cmd_pkt[4 + sizeof(capture_cmd) - 1] = {
-        CHARM_SSCMA_SPI_FEAT_CMD,
-        CHARM_SSCMA_SPI_CMD_WRITE,
-        (uint8_t)((sizeof(capture_cmd) - 1) >> 8),
-        (uint8_t)((sizeof(capture_cmd) - 1) & 0xFFu),
-    };
-    memcpy(&cmd_pkt[4], capture_cmd, sizeof(capture_cmd) - 1);
-    err = cam->transport.xfer(cam->transport.ctx, cmd_pkt, NULL, sizeof(cmd_pkt));
-    if (err != ESP_OK) {
-        goto out;
+    if (len < 4u || len > jpeg_cap || len > CHARM_CAM_MAX_FRAME_BYTES) {
+        return ESP_ERR_NO_MEM;
     }
-
-    uint32_t waited = 0;
-    const uint32_t step_ms = 10u;
-    uint16_t avail = 0;
-    while (waited <= timeout_ms) {
-        if (!cam->transport.sync_ready || cam->transport.sync_ready(cam->transport.ctx)) {
-            uint8_t poll_tx[4] = {CHARM_SSCMA_SPI_FEAT_CMD, CHARM_SSCMA_SPI_CMD_AVAIL, 0, 0};
-            uint8_t poll_rx[4] = {0};
-            err = cam->transport.xfer(cam->transport.ctx, poll_tx, poll_rx, sizeof(poll_tx));
-            if (err != ESP_OK) {
-                goto out;
-            }
-            avail = (uint16_t)(((uint16_t)poll_rx[2] << 8) | poll_rx[3]);
-            if (avail >= 4u) {
-                break;
-            }
-        }
-        if (cam->transport.delay_ms) {
-            cam->transport.delay_ms(cam->transport.ctx, step_ms);
-        }
-        waited += step_ms;
+    if (!charm_camera_is_valid_jpeg(jpeg_out, len)) {
+        return ESP_FAIL;
     }
-
-    if (avail < 4u) {
-        err = ESP_ERR_TIMEOUT;
-        goto out;
-    }
-    size_t frame_len = avail;
-    if (frame_len > jpeg_cap || frame_len > CHARM_CAM_MAX_FRAME_BYTES) {
-        err = ESP_ERR_NO_MEM;
-        goto out;
-    }
-
-    uint8_t read_hdr[4] = {
-        CHARM_SSCMA_SPI_FEAT_CMD,
-        CHARM_SSCMA_SPI_CMD_READ,
-        (uint8_t)(avail >> 8),
-        (uint8_t)(avail & 0xFFu),
-    };
-    err = cam->transport.xfer(cam->transport.ctx, read_hdr, NULL, sizeof(read_hdr));
-    if (err != ESP_OK) {
-        goto out;
-    }
-    err = cam->transport.xfer(cam->transport.ctx, NULL, jpeg_out, avail);
-    if (err != ESP_OK) {
-        goto out;
-    }
-    if (!charm_camera_is_valid_jpeg(jpeg_out, avail)) {
-        err = ESP_FAIL;
-        goto out;
-    }
-
-    *jpeg_len_out = avail;
-
-out:
-    (void)charm_spi3_release(CHARM_SPI3_DEV_CAM);
-    return err;
+    *jpeg_len_out = len;
+    return ESP_OK;
 }

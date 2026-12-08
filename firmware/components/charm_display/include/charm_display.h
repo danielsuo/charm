@@ -6,7 +6,7 @@
  *   - Panel power: U15 PCA9535AHF P0.5 (CHARM_EXP_DISP_PWR_EN) -> U24 TPS22916
  *   - Panel reset: U15 P0.0 (CHARM_EXP_LCD_RST_N)
  *   - Touch reset: U15 P0.1 (CHARM_EXP_TP_RST_N)
- *   - Dedicated SPI2_HOST QSPI @ 40 MHz (GPIO4..9) + I2C0 CST9220 @ 0x5A
+ *   - Dedicated SPI2_HOST QSPI @ 40 MHz (GPIO4..9) + U25 Ch2 CST9220 @ 0x5A
  */
 #pragma once
 

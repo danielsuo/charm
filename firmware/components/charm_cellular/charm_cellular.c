@@ -122,8 +122,10 @@ static void esp_delay_ms(void *ctx, uint32_t ms)
 
 static void esp_set_pwrkey(void *ctx, bool active)
 {
-    (void)ctx;
-    gpio_set_level(CHARM_GPIO_MODEM_PWRKEY_CTL, active ? 1 : 0);
+    charm_exp_t *exp2 = (charm_exp_t *)ctx;
+    if (exp2 && exp2->initialized) {
+        (void)charm_exp_set_pin(exp2, CHARM_EXP2_MODEM_PWRKEY_CTL, active);
+    }
 }
 
 static esp_err_t esp_send_at(void *ctx, const char *cmd, char *resp_buf,
@@ -165,30 +167,26 @@ static esp_err_t esp_send_at(void *ctx, const char *cmd, char *resp_buf,
 #endif
 
 esp_err_t charm_cellular_uart1_transport_init(charm_modem_transport_t *out_transport,
+                                              charm_exp_t *exp2,
                                               uint32_t baud_rate)
 {
     if (!out_transport) {
         return ESP_ERR_INVALID_ARG;
     }
 #if defined(ESP_PLATFORM)
+    if (!exp2 || !exp2->initialized) {
+        return ESP_ERR_INVALID_ARG;
+    }
     if (!s_uart1_ready) {
-        const gpio_config_t pwr_cfg = {
-            .pin_bit_mask = (1ULL << CHARM_GPIO_MODEM_PWRKEY_CTL),
-            .mode = GPIO_MODE_OUTPUT,
-            .pull_up_en = GPIO_PULLUP_DISABLE,
-            .pull_down_en = GPIO_PULLDOWN_ENABLE,
-            .intr_type = GPIO_INTR_DISABLE,
-        };
-        gpio_config(&pwr_cfg);
-        gpio_set_level(CHARM_GPIO_MODEM_PWRKEY_CTL, 0);
+        (void)charm_exp_set_pin(exp2, CHARM_EXP2_MODEM_PWRKEY_CTL, false);
 
         const uart_config_t ucfg = {
             .baud_rate = (int)(baud_rate ? baud_rate : CHARM_MODEM_BAUD_INIT),
             .data_bits = UART_DATA_8_BITS,
             .parity = UART_PARITY_DISABLE,
             .stop_bits = UART_STOP_BITS_1,
-            .flow_ctrl = UART_HW_FLOWCTRL_CTS_RTS,
-            .rx_flow_ctrl_thresh = 122,
+            .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
+            .rx_flow_ctrl_thresh = 0,
             .source_clk = UART_SCLK_DEFAULT,
         };
         esp_err_t err = uart_driver_install(CHARM_MODEM_UART_PORT, 2048, 512, 0, NULL, 0);
@@ -198,7 +196,7 @@ esp_err_t charm_cellular_uart1_transport_init(charm_modem_transport_t *out_trans
         err = uart_param_config(CHARM_MODEM_UART_PORT, &ucfg);
         if (err == ESP_OK) {
             err = uart_set_pin(CHARM_MODEM_UART_PORT, CHARM_GPIO_MODEM_TX,
-                               CHARM_GPIO_MODEM_RX, CHARM_GPIO_MODEM_RTS, CHARM_GPIO_MODEM_CTS);
+                               CHARM_GPIO_MODEM_RX, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
         }
         if (err != ESP_OK) {
             uart_driver_delete(CHARM_MODEM_UART_PORT);
@@ -209,9 +207,10 @@ esp_err_t charm_cellular_uart1_transport_init(charm_modem_transport_t *out_trans
     out_transport->send_at = esp_send_at;
     out_transport->set_pwrkey = esp_set_pwrkey;
     out_transport->delay_ms = esp_delay_ms;
-    out_transport->ctx = NULL;
+    out_transport->ctx = exp2;
     return ESP_OK;
 #else
+    (void)exp2;
     (void)baud_rate;
     memset(out_transport, 0, sizeof(*out_transport));
     return ESP_ERR_NOT_SUPPORTED;

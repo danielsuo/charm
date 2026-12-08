@@ -139,7 +139,7 @@ Unlike `v5`'s portrait upper-PCB / lower-battery split (`53 × 98 mm`), Option B
 - **Audio (`MK1`, `U9`, `SPK1`, `Q1`):** `ICS-43434` (`C5656610`, `5,173` stock, `3.5×2.65×0.98 mm` I2S mic) hardware-cut by rear `Q1` (`AO3401A`) via `SW3` `LIVE` pole; `MAX98357AETE+T` (`C910544`, `30,734` stock, `3×3×0.8 mm`) driving **`SPK1` `Dragonstate HDK-150806ZA-1P` (`C19725765`, `46` stock, `15.0 × 8.0 × 2.5/2.9 mm`, `6 Ω`, `0.7 W`, `IP67` spring-contact)** in its PCB cutout (`Same Sky CMS-150803-088S-X8` `C20181964` drop-in `8 Ω` alt).
 - **Sensors, Haptics & Camera/Touch `I2C0` Isolation (`U10`, `U11`, `U12`, `U25`, `U26`, `M1`):**
   - `U10`: **Bosch `BMI270`** (`C2836813`, `24,134` stock, `2.5 × 3.0 × 0.80 mm`, `I2C0` `0x68`, `INT1 -> GPIO13` WoM, natively supported by `muse-gadget-sdk` `espressif/bmi270_sensor`).
-  - **`U25` (`TCA9548APWR`, `0x70`) + `U12` + `M1`:** Both `TP1` (`CST9220`) and `U12` (`DRV2605LDGST` `C425927`) use fixed 7-bit address **`0x5A`**. **`U25` (`C130026`, `14,733` stock, rear-mounted)** sits on `I2C0` (`0x70`, all channels OFF at POR), isolating **`U12` (`0x5A`) on `Ch0` (`SD0/SC0`)** and **`OV2640` `SCCB` (`0x30`) on `Ch1` (`SD1/SC1`)**, leaving `TP1` (`0x5A`) directly on `I2C0` with zero touch latency and zero address conflicts across `U15 (0x20)`, `U26 (0x21)`, `U6 (0x36)`, `U11 (0x53/57)`, `TP1 (0x5A)`, `U10 (0x68)`, and `U25 (0x70)`. `U12` drives `M1` (`VC1027`, `Ø 10.0 × 2.7 mm` ERM in PCB cutout).
+  - **`U25` (`TCA9548APWR`, `0x70`) + `U12` + `M1`:** Both `TP1` (`CST9220`) and `U12` (`DRV2605LDGST` `C425927`) use fixed 7-bit address **`0x5A`**. Because **`U25` (`C130026`, `14,733` stock, rear-mounted)** is a passive pass-FET bus switch (all channels OFF at POR), it isolates all three switched devices onto disjoint downstream channels: **`U12` (`0x5A`) on `Ch0` (`SD0/SC0`)**, **`OV2640` `SCCB` (`0x30`) on `Ch1` (`SD1/SC1`, `4.7 kΩ` PU to `+3V3_CAM`)**, and **`TP1` (`0x5A`) on `Ch2` (`SD2/SC2`, `2 × 4.7 kΩ` `C25900` PU to `+3V3_DISP`)** — eliminating `0x5A` pass-FET ACK collisions and unpowered `OV2640` clamping with zero address conflicts across `U15 (0x20)`, `U26 (0x21)`, `U6 (0x36)`, `U11 (0x53/57)`, `U10 (0x68)`, and `U25 (0x70)`. `U12` drives `M1` (`VC1027`, `Ø 10.0 × 2.7 mm` ERM in PCB cutout).
   - `U11`: **`ST25DV04KC-JF6L3`** (`C5267457`, `3,641` stock, `WLCSP-10 1.5 × 1.6 × 0.55 mm`, `I2C0` `0x53/0x57`) + `~20 × 32 mm` rear perimeter coil over the Bottom-Left `BT1` zone backed by a `0.15 mm` MnZn ferrite absorber sheet (`>= 15 mm` clear of `B2`/`ANT1`).
 - **Edge Switches (`SW1–SW4`, rear-mounted at perimeter edges):** `K2-1107ST-A4DW-06` (`C118141`) for `SW4 POWER` (**dedicated native RTC wake `GPIO1`**, `10 kΩ` PU), `SW1 TALK` (`U26 P0.0`, `10 kΩ` PU -> `U26 INT# -> GPIO11` wake), `SW2 SNAP` (`U26 P0.1`, `10 kΩ` PU -> `U26 INT# -> GPIO11` wake), and `SW3` `K3-1311S-F1` (`C2911497`, `1.40 mm` H) 3-pos privacy slider (`LOCK` -> `U15 P1.4` / `LIVE` -> `Q1` gate / `MIC-OFF` -> `U15 P1.5`).
 
@@ -175,7 +175,7 @@ Unlike `v5`'s portrait upper-PCB / lower-battery split (`53 × 98 mm`), Option B
 | `GPIO11` | `EXP_INT_N` | Wired-OR `U15 INT#` + `U26 INT#` | In | **RTC wake**, `10 kΩ` PU (open-drain INTs) |
 | `GPIO12` | `CAM_D2` | `J6` `OV2640` Y4 (`LCD_CAM`) | In | DVP 8-bit data |
 | `GPIO13` | `IMU_INT1` | `U10` `BMI270` `INT1` | In | **RTC wake** (WoM) |
-| `GPIO14` | `I2C_SCL` | Shared `I2C0` (`400 kHz`) | Out | `4.7 kΩ` PU (`U15 0x20`, `U26 0x21`, `U6 0x36`, `U11 0x53/57`, `TP1 0x5A`, `U10 0x68`, `U25 0x70`) |
+| `GPIO14` | `I2C_SCL` | Shared `I2C0` (`400 kHz`) | Out | `4.7 kΩ` PU (`U15 0x20`, `U26 0x21`, `U6 0x36`, `U11 0x53/57`, `U10 0x68`, `U25 0x70 -> Ch0 U12 0x5A / Ch1 OV2640 0x30 / Ch2 TP1 0x5A`) |
 | `GPIO15` | `I2C_SDA` | Shared `I2C0` (`400 kHz`) | I/O | `4.7 kΩ` PU |
 | `GPIO16` | `MODEM_TX` | `UART1` TX -> `U17` -> `U3` | Out | 2-wire `UART1` (`3.3 V` side) |
 | `GPIO17` | `MODEM_RX` | `UART1` RX <- `U17` <- `U3` | In | 2-wire `UART1` (`3.3 V` side) |
@@ -238,8 +238,8 @@ Unlike `v5`'s portrait upper-PCB / lower-battery split (`53 × 98 mm`), Option B
 | `0x21` | `U26` (`PCA9535AHF,128` #2) | Direct `I2C0` | `A2=0, A1=0, A0=1`; `INT#` wired-OR to `GPIO11` |
 | `0x36` | `U6` (`MAX17048G+T10`) | Direct `I2C0` | Fuel gauge |
 | `0x53` / `0x57` | `U11` (`ST25DV04KC`) | Direct `I2C0` | NFC user memory / system config |
-| `0x5A` | `TP1` (`CST9220`) | Direct `I2C0` | Capacitive touch (no `U12` collision) |
 | `0x68` | `U10` (`BMI270`) | Direct `I2C0` | 6-axis IMU (`SDO=GND`) |
 | `0x70` | `U25` (`TCA9548APWR`) | Direct `I2C0` | `A2=0, A1=0, A0=0`; all channels OFF at POR |
-| `0x5A` (Mux Ch0) | `U12` (`DRV2605LDGST`) | `U25` `SD0/SC0` | Isolated from `TP1` `0x5A` |
+| `0x5A` (Mux Ch0) | `U12` (`DRV2605LDGST`) | `U25` `SD0/SC0` | `4.7 kΩ` PU to `+3V3`; isolated from `TP1` `0x5A` |
 | `0x30` (Mux Ch1) | `J6` (`OV2640` `SCCB`) | `U25` `SD1/SC1` | `4.7 kΩ` PU to `+3V3_CAM`; isolated when `CAM_PWR_EN=0` |
+| `0x5A` (Mux Ch2) | `TP1` (`CST9220`) | `U25` `SD2/SC2` | `2 × 4.7 kΩ` (`C25900`) PU to `+3V3_DISP`; isolated from `U12` `0x5A` |

@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * J7 top-edge bare SPI capacitive fingerprint strip (FPC1540/GF3208-class)
- * over shared SPI3_HOST (CS=GPIO12, 8 MHz; arbitrated via charm_spi3_acquire).
+ * over dedicated SPI3_HOST (MOSI=GPIO2, MISO=GPIO18, SCLK=GPIO45, 8 MHz;
+ * software CS=U26 P0.3 CHARM_EXP2_FP_CS_N).
  * Power-gated via U15 PCA9535 FP_PWR_EN (P0.7), wake IRQ via FP_IRQ_N (P1.1).
  */
 #pragma once
@@ -32,6 +33,7 @@ extern "C" {
 
 typedef struct {
     esp_err_t (*xfer)(void *ctx, const uint8_t *tx, uint8_t *rx, size_t len);
+    void (*set_cs)(void *ctx, bool active_low);
     bool (*irq_active)(void *ctx);
     int64_t (*now_ms)(void *ctx);
     void (*delay_ms)(void *ctx, uint32_t ms);
@@ -66,8 +68,10 @@ esp_err_t charm_fp_decode_resp(const uint8_t *frame, size_t frame_len,
                                uint8_t *payload_out, uint16_t payload_cap,
                                uint16_t *payload_len_out);
 
-/* ESP-IDF SPI3 transport helper (CS=GPIO12, FP_IRQ_N via PCA9535 P1.1). */
-esp_err_t charm_fp_esp_transport_init(charm_fp_transport_t *out_transport, charm_exp_t *exp);
+/* ESP-IDF SPI3 transport helper (software CS=U26 P0.3, FP_IRQ_N via U15 P1.1). */
+esp_err_t charm_fp_esp_transport_init(charm_fp_transport_t *out_transport,
+                                      charm_exp_t *exp,
+                                      charm_exp_t *exp2);
 void charm_fp_esp_transport_deinit(void);
 
 esp_err_t charm_fp_init(charm_fp_t *fp, charm_exp_t *exp,

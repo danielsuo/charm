@@ -55,7 +55,9 @@ static esp_err_t read_u16_reg(const charm_exp_t *exp, uint8_t reg, uint16_t *out
     return ESP_OK;
 }
 
-esp_err_t charm_exp_init(charm_exp_t *exp, const charm_i2c_ops_t *i2c, uint8_t addr7)
+esp_err_t charm_exp_init_cfg(charm_exp_t *exp, const charm_i2c_ops_t *i2c,
+                             uint8_t addr7, uint16_t output_mask,
+                             uint16_t boot_output_state)
 {
     if (!exp || !i2c || !i2c->write || !i2c->write_read) {
         return ESP_ERR_INVALID_ARG;
@@ -63,7 +65,8 @@ esp_err_t charm_exp_init(charm_exp_t *exp, const charm_i2c_ops_t *i2c, uint8_t a
     memset(exp, 0, sizeof(*exp));
     exp->i2c = *i2c;
     exp->addr7 = addr7 ? addr7 : CHARM_I2C_ADDR_PCA9535;
-    exp->out_shadow = CHARM_EXP_BOOT_OUTPUT_STATE;
+    exp->output_mask = output_mask;
+    exp->out_shadow = boot_output_state & output_mask;
 
 #if defined(ESP_PLATFORM)
     exp->lock = xSemaphoreCreateMutex();
@@ -72,15 +75,15 @@ esp_err_t charm_exp_init(charm_exp_t *exp, const charm_i2c_ops_t *i2c, uint8_t a
     }
 #endif
 
-    /* Critical boot order: write Output=0 and Polarity=0 BEFORE switching Config
-     * outputs out of Hi-Z POR so rails (MODEM_EN, CAM_PWR_EN, DISP_PWR_EN,
-     * FP_PWR_EN) never glitch HIGH during bring-up. */
+    /* Critical boot order: write Output and Polarity=0 BEFORE switching Config
+     * outputs out of Hi-Z POR so rails never glitch during bring-up. */
+    uint16_t input_mask = (uint16_t)(~exp->output_mask);
     esp_err_t err = write_u16_reg(exp, PCA9535_REG_OUTPUT0, exp->out_shadow);
     if (err == ESP_OK) {
         err = write_u16_reg(exp, PCA9535_REG_POL0, 0x0000u);
     }
     if (err == ESP_OK) {
-        err = write_u16_reg(exp, PCA9535_REG_CONFIG0, CHARM_EXP_INPUT_MASK);
+        err = write_u16_reg(exp, PCA9535_REG_CONFIG0, input_mask);
     }
     if (err != ESP_OK) {
         charm_exp_deinit(exp);
@@ -94,6 +97,17 @@ esp_err_t charm_exp_init(charm_exp_t *exp, const charm_i2c_ops_t *i2c, uint8_t a
         exp->inputs_valid = true;
     }
     return ESP_OK;
+}
+
+esp_err_t charm_exp_init(charm_exp_t *exp, const charm_i2c_ops_t *i2c, uint8_t addr7)
+{
+    uint8_t resolved = addr7 ? addr7 : CHARM_I2C_ADDR_PCA9535;
+    if (resolved == CHARM_I2C_ADDR_PCA9535_2) {
+        return charm_exp_init_cfg(exp, i2c, resolved,
+                                  CHARM_EXP2_OUTPUT_MASK, CHARM_EXP2_BOOT_OUTPUT_STATE);
+    }
+    return charm_exp_init_cfg(exp, i2c, resolved,
+                              CHARM_EXP_OUTPUT_MASK, CHARM_EXP_BOOT_OUTPUT_STATE);
 }
 
 void charm_exp_deinit(charm_exp_t *exp)
@@ -116,8 +130,8 @@ esp_err_t charm_exp_update_outputs(charm_exp_t *exp, uint16_t set_mask, uint16_t
     if (!exp || !exp->initialized) {
         return ESP_ERR_INVALID_STATE;
     }
-    uint16_t masked_set = set_mask & CHARM_EXP_OUTPUT_MASK;
-    uint16_t masked_clear = clear_mask & CHARM_EXP_OUTPUT_MASK;
+    uint16_t masked_set = set_mask & exp->output_mask;
+    uint16_t masked_clear = clear_mask & exp->output_mask;
 
     exp_lock_take(exp);
     uint16_t next = (uint16_t)((exp->out_shadow & ~masked_clear) | masked_set);
@@ -167,8 +181,9 @@ esp_err_t charm_exp_poll_changes(charm_exp_t *exp, uint16_t *out_inputs,
     uint16_t cur = 0;
     esp_err_t err = read_u16_reg(exp, PCA9535_REG_INPUT0, &cur);
     if (err == ESP_OK) {
+        uint16_t input_mask = (uint16_t)(~exp->output_mask);
         uint16_t prev = exp->inputs_valid ? exp->last_inputs : cur;
-        uint16_t diff = (uint16_t)((cur ^ prev) & CHARM_EXP_INPUT_MASK);
+        uint16_t diff = (uint16_t)((cur ^ prev) & input_mask);
         if (out_rising) {
             *out_rising = (uint16_t)(diff & cur);
         }
@@ -185,6 +200,56 @@ esp_err_t charm_exp_poll_changes(charm_exp_t *exp, uint16_t *out_inputs,
     return err;
 }
 
+esp_err_t charm_exp_buttons_poll(charm_exp_t *exp2,
+                                 charm_exp_btn_debounce_t *db,
+                                 uint16_t watch_mask,
+                                 uint16_t *out_pressed_edges,
+                                 uint16_t *out_released_edges)
+{
+    if (!exp2 || !exp2->initialized || !db) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (out_pressed_edges) {
+        *out_pressed_edges = 0u;
+    }
+    if (out_released_edges) {
+        *out_released_edges = 0u;
+    }
+    uint16_t inputs = 0;
+    esp_err_t err = charm_exp_read_inputs(exp2, &inputs);
+    if (err != ESP_OK) {
+        return err;
+    }
+    /* Active-LOW: pressed bit = 1 when input pin reads 0. */
+    uint16_t raw_pressed = (uint16_t)((~inputs) & watch_mask);
+    if (!db->seeded) {
+        db->pressed_mask = raw_pressed;
+        db->candidate_mask = raw_pressed;
+        db->stable_ticks = 0u;
+        db->seeded = true;
+        return ESP_OK;
+    }
+    if (raw_pressed == db->candidate_mask) {
+        if (db->stable_ticks < 2u) {
+            db->stable_ticks++;
+        }
+    } else {
+        db->candidate_mask = raw_pressed;
+        db->stable_ticks = 1u;
+    }
+    if (db->stable_ticks >= 2u && db->candidate_mask != db->pressed_mask) {
+        uint16_t diff = (uint16_t)(db->candidate_mask ^ db->pressed_mask);
+        if (out_pressed_edges) {
+            *out_pressed_edges = (uint16_t)(diff & db->candidate_mask);
+        }
+        if (out_released_edges) {
+            *out_released_edges = (uint16_t)(diff & db->pressed_mask);
+        }
+        db->pressed_mask = db->candidate_mask;
+    }
+    return ESP_OK;
+}
+
 esp_err_t charm_exp_prepare_sleep(charm_exp_t *exp, bool keep_touch_rst)
 {
     if (!exp || !exp->initialized) {
@@ -198,4 +263,16 @@ esp_err_t charm_exp_prepare_sleep(charm_exp_t *exp, bool keep_touch_rst)
         clear |= CHARM_EXP_DISP_PWR_EN | CHARM_EXP_LCD_RST_N | CHARM_EXP_TP_RST_N;
     }
     return charm_exp_update_outputs(exp, 0u, clear);
+}
+
+esp_err_t charm_exp_prepare_sleep2(charm_exp_t *exp2)
+{
+    if (!exp2 || !exp2->initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    /* Keep FP_CS_N deselected HIGH (10k PU); drop modem/camera control lines LOW. */
+    return charm_exp_update_outputs(
+        exp2,
+        CHARM_EXP2_FP_CS_N,
+        CHARM_EXP2_MODEM_PWRKEY_CTL | CHARM_EXP2_CAM_PWDN | CHARM_EXP2_CAM_RST_N);
 }

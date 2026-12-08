@@ -2,8 +2,8 @@
  * Copyright (c) 2026 Charm Contributors
  * SPDX-License-Identifier: Apache-2.0
  *
- * Shared SPI3_HOST bus ownership & arbitration across U16 (HX6538 SSCMA CAM1,
- * CS=GPIO10) and J7 (top-edge bare SPI FP1 strip, CS=GPIO12).
+ * Dedicated SPI3_HOST bus ownership for J7 (top-edge bare SPI FP1 strip,
+ * MOSI=GPIO2, MISO=GPIO18, SCLK=GPIO45, software CS=U26 P0.3 FP_CS_N).
  * SPI2_HOST is dedicated exclusively to DISP1 CO5300 QSPI AMOLED.
  */
 #pragma once
@@ -20,8 +20,7 @@ extern "C" {
 
 typedef enum {
     CHARM_SPI3_DEV_NONE = 0,
-    CHARM_SPI3_DEV_CAM = 1,
-    CHARM_SPI3_DEV_FP = 2,
+    CHARM_SPI3_DEV_FP = 1,
 } charm_spi3_dev_t;
 
 typedef struct {

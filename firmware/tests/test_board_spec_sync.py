@@ -8,7 +8,9 @@ import subprocess
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 HEADER = (ROOT / "firmware/components/board_charm_v6/include/board_charm_v6.h").read_text()
 SPEC = (ROOT / "docs/board-spec.md").read_text()
+SPEC_V6 = (ROOT / "docs/board-spec-v6-square.md").read_text()
 BOM = (ROOT / "hardware/bom.csv").read_text()
+BOM_V6 = (ROOT / "hardware/bom-v6-square.csv").read_text()
 PARTS = (ROOT / "firmware/partitions_charm.csv").read_text()
 SDKCFG = (ROOT / "firmware/sdkconfig.defaults").read_text()
 NOTICE = (ROOT / "NOTICE").read_text()
@@ -18,39 +20,46 @@ CI_YML = (ROOT / ".github/workflows/ci.yml").read_text()
 
 EXPECTED_MACROS = {
     "CHARM_GPIO_BOOT_PAD": "GPIO_NUM_0",
-    "CHARM_GPIO_BTN_TALK_N": "GPIO_NUM_1",
-    "CHARM_GPIO_BTN_SNAP_N": "GPIO_NUM_2",
-    "CHARM_GPIO_BTN_POWER_N": "GPIO_NUM_3",
+    "CHARM_GPIO_BTN_POWER_N": "GPIO_NUM_1",
+    "CHARM_GPIO_SPI3_MOSI": "GPIO_NUM_2",
+    "CHARM_GPIO_CAM_D0": "GPIO_NUM_3",
     "CHARM_GPIO_OLED_D0": "GPIO_NUM_4",
     "CHARM_GPIO_OLED_D1": "GPIO_NUM_5",
     "CHARM_GPIO_OLED_D2": "GPIO_NUM_6",
     "CHARM_GPIO_OLED_D3": "GPIO_NUM_7",
     "CHARM_GPIO_OLED_CS_N": "GPIO_NUM_8",
     "CHARM_GPIO_OLED_SCLK": "GPIO_NUM_9",
-    "CHARM_GPIO_CAM_CS_N": "GPIO_NUM_10",
+    "CHARM_GPIO_CAM_D1": "GPIO_NUM_10",
     "CHARM_GPIO_EXP_INT_N": "GPIO_NUM_11",
-    "CHARM_GPIO_FP_CS_N": "GPIO_NUM_12",
+    "CHARM_GPIO_CAM_D2": "GPIO_NUM_12",
     "CHARM_GPIO_IMU_INT1": "GPIO_NUM_13",
     "CHARM_GPIO_I2C_SCL": "GPIO_NUM_14",
     "CHARM_GPIO_I2C_SDA": "GPIO_NUM_15",
     "CHARM_GPIO_MODEM_TX": "GPIO_NUM_16",
     "CHARM_GPIO_MODEM_RX": "GPIO_NUM_17",
-    "CHARM_GPIO_MODEM_RTS": "GPIO_NUM_18",
+    "CHARM_GPIO_SPI3_MISO": "GPIO_NUM_18",
     "CHARM_GPIO_USB_D_N": "GPIO_NUM_19",
     "CHARM_GPIO_USB_D_P": "GPIO_NUM_20",
     "CHARM_GPIO_EMMC_CLK": "GPIO_NUM_21",
+    "CHARM_GPIO_CAM_D3": "GPIO_NUM_33",
+    "CHARM_GPIO_CAM_D4": "GPIO_NUM_34",
+    "CHARM_GPIO_CAM_D5": "GPIO_NUM_35",
+    "CHARM_GPIO_CAM_D6": "GPIO_NUM_36",
+    "CHARM_GPIO_CAM_VSYNC": "GPIO_NUM_37",
     "CHARM_GPIO_EMMC_CMD": "GPIO_NUM_38",
     "CHARM_GPIO_EMMC_D0": "GPIO_NUM_39",
     "CHARM_GPIO_I2S_BCLK": "GPIO_NUM_40",
     "CHARM_GPIO_I2S_WS": "GPIO_NUM_41",
     "CHARM_GPIO_I2S_DIN": "GPIO_NUM_42",
     "CHARM_GPIO_I2S_DOUT": "GPIO_NUM_43",
-    "CHARM_GPIO_SPI3_MOSI": "GPIO_NUM_44",
-    "CHARM_GPIO_MODEM_CTS": "GPIO_NUM_45",
-    "CHARM_GPIO_MODEM_PWRKEY_CTL": "GPIO_NUM_46",
-    "CHARM_GPIO_SPI3_MISO": "GPIO_NUM_47",
-    "CHARM_GPIO_SPI3_SCLK": "GPIO_NUM_48",
+    "CHARM_GPIO_CAM_HREF": "GPIO_NUM_44",
+    "CHARM_GPIO_SPI3_SCLK": "GPIO_NUM_45",
+    "CHARM_GPIO_CAM_D7": "GPIO_NUM_46",
+    "CHARM_GPIO_CAM_PCLK": "GPIO_NUM_47",
+    "CHARM_GPIO_CAM_XCLK": "GPIO_NUM_48",
     "CHARM_I2C_ADDR_PCA9535": "0x20u",
+    "CHARM_I2C_ADDR_PCA9535_2": "0x21u",
+    "CHARM_I2C_ADDR_CAM": "0x30u",
     "CHARM_I2C_ADDR_MAX17048": "0x36u",
     "CHARM_I2C_ADDR_ST25DV_USER": "0x53u",
     "CHARM_I2C_ADDR_ST25DV_SYS": "0x57u",
@@ -59,7 +68,8 @@ EXPECTED_MACROS = {
     "CHARM_I2C_ADDR_BMI270": "0x68u",
     "CHARM_I2C_ADDR_MUX": "0x70u",
     "CHARM_I2C_MUX_CH_HAPTIC": "0x01u",
-    "CHARM_I2C_MUX_CH_TOUCH": "0x02u",
+    "CHARM_I2C_MUX_CH_CAM": "0x02u",
+    "CHARM_I2C_MUX_CH_TOUCH": "0x04u",
     "CHARM_OLED_H_RES": "480",
     "CHARM_OLED_V_RES": "480",
 }
@@ -69,37 +79,52 @@ for macro, expected in EXPECTED_MACROS.items():
     assert m, f"Missing macro {macro} in board_charm_v6.h"
     assert m.group(1) == expected, f"{macro}: expected {expected}, got {m.group(1)}"
 
-# Verify critical partition rows and 8MB flash + 8MB Octal PSRAM sizing
-for required_part in ["nvs,", "otadata,", "ota_0,", "ota_1,", "apps,", "files,", "mg_queue,"]:
+# Verify critical partition rows and 8MB flash + 2MB Quad PSRAM sizing (ESP32-S3FN8 + external Quad PSRAM)
+for required_part in ["nvs,", "otadata,", "phy_init,", "ota_0,", "ota_1,", "prod_data,", "prod_bak,"]:
     assert required_part in PARTS, f"Missing partition {required_part}"
 assert "CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y" in SDKCFG
 assert "CONFIG_SPIRAM=y" in SDKCFG
-assert "CONFIG_SPIRAM_MODE_OCT=y" in SDKCFG
+assert "CONFIG_SPIRAM_MODE_QUAD=y" in SDKCFG
+assert "CONFIG_SPIRAM_MODE_OCT=y" not in SDKCFG
 assert "CONFIG_CHARM_MODEM_CAT1BIS=y" in SDKCFG
 assert "CONFIG_LWIP_PPP_SUPPORT=y" in SDKCFG
 assert "CO5300" in SPEC and "CST9220" in SPEC and "PCA9535" in SPEC and "TCA9548" in SPEC
-assert "SD0/SC0" in SPEC and "SD1/SC1" in SPEC
-assert "BMI270" in SPEC and "EG800Q-NA" in SPEC and "KLMBG2JETD-B041" in SPEC
-assert "TCA9548APWR" in BOM and "SD1/SC1" in BOM and "ESP32-S3-PICO-1-N8R8" in BOM and "KLMBG2JETD-B041" in BOM
+assert "SD0/SC0" in SPEC and "SD1/SC1" in SPEC and "SD2/SC2" in SPEC
+assert "BMI270" in SPEC and "EG800Q-NA" in SPEC and "KLMBG2JETD-B041" in SPEC and "OV2640" in SPEC
+assert "TCA9548APWR" in BOM and "SD1/SC1" in BOM and "SD2/SC2" in BOM
+assert "ESP32-S3FN8" in BOM and "KLMBG2JETD-B041" in BOM and "OV2640" in BOM
+assert "C31150506" not in BOM and "WLCSP65" not in BOM and "Himax" not in BOM and "HX6538" not in NOTICE
+for doc_text in (SPEC, SPEC_V6):
+    assert "ESP32-S3FN8" in doc_text and "APS6404L-3SQR-ZR" in doc_text
+    assert "0x21" in doc_text and "OV2640" in doc_text and "SPI3_HOST" in doc_text
+for bom_text in (BOM, BOM_V6):
+    assert "ESP32-S3FN8" in bom_text and "APS6404L-3SQR-ZR" in bom_text
+    assert "OV2640" in bom_text and "U26" in bom_text
+for num_str in [str(i) for i in range(0, 22)] + [str(i) for i in range(33, 49)]:
+    assert f"`GPIO{num_str}`" in SPEC_V6, f"Missing GPIO{num_str} in docs/board-spec-v6-square.md"
 BOARD_C = (ROOT / "firmware/components/board_charm_v6/board_charm_v6.c").read_text()
 assert "charm_haptics_init(&s_board.i2c0_ops, false)" in BOARD_C, "M1 VC1027 is 3V ERM (lra_mode=false)"
-assert "muse-gadget-sdk" in NOTICE and "esp_lcd_co5300" in NOTICE
+assert "muse-gadget-sdk" in NOTICE and "esp_lcd_co5300" in NOTICE and "esp32-camera" in NOTICE
 assert "FreeInkDisplay" not in NOTICE
 
-# 1. Zero duplicate GPIO assignments across CHARM_GPIO_* and GPIO33..37 reserved for Octal PSRAM
+# 1. Zero duplicate GPIO assignments across CHARM_GPIO_* and GPIO26..32 reserved for Flash + Quad PSRAM
 gpio_matches = re.findall(r"#define\s+(CHARM_GPIO_\w+)\s+GPIO_NUM_(\d+)", HEADER)
 seen_gpios = {}
 for name, num in gpio_matches:
     gpio_int = int(num)
-    assert not (33 <= gpio_int <= 37), f"Reserved Octal PSRAM GPIO_NUM_{num} assigned to {name}"
+    assert not (26 <= gpio_int <= 32), f"Reserved Flash/Quad-PSRAM GPIO_NUM_{num} assigned to {name}"
     assert num not in seen_gpios, f"Duplicate GPIO_NUM_{num}: {seen_gpios[num]} and {name}"
     seen_gpios[num] = name
-assert len(seen_gpios) == 33, f"Expected 33 usable GPIOs, got {len(seen_gpios)}"
+assert len(seen_gpios) == 38, f"Expected 38 usable GPIOs, got {len(seen_gpios)}"
 
-# 2. U15 PCA9535 OUTPUT_MASK + INPUT_MASK partition 16 bits disjointly
+# 2. Both U15 (0x20) and U26 (0x21) PCA9535 OUTPUT_MASK + INPUT_MASK macros present
 m_out = re.search(r"#define\s+CHARM_EXP_OUTPUT_MASK\s+\(([^)]+)\)", HEADER)
 m_in = re.search(r"#define\s+CHARM_EXP_INPUT_MASK\s+\(([^)]+)\)", HEADER)
 assert m_out and m_in, "Missing CHARM_EXP_OUTPUT_MASK or CHARM_EXP_INPUT_MASK"
+m2_out = re.search(r"#define\s+CHARM_EXP2_OUTPUT_MASK\s+\(([^)]+)\)", HEADER)
+m2_in = re.search(r"#define\s+CHARM_EXP2_INPUT_MASK\s+\(([^)]+)\)", HEADER)
+assert m2_out and m2_in, "Missing CHARM_EXP2_OUTPUT_MASK or CHARM_EXP2_INPUT_MASK"
+assert "CHARM_EXP2_BOOT_OUTPUT_STATE CHARM_EXP2_FP_CS_N" in HEADER
 
 # 3. 8MB partition table math (non-overlapping, <= 8MB)
 def _parse_part_num(val: str) -> int:

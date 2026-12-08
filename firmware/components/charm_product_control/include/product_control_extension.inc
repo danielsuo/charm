@@ -109,12 +109,12 @@ static void charm_product_register_commands(cJSON *commands)
     cJSON_AddItemToObject(photo_opt, "prompt",
                           string_param("Optional note or prompt attached to captured photo."));
     add_command(commands, "charm.photo_note",
-                "Capture HX6538 JPEG and queue or attach photo note.",
+                "Capture OV2640 JPEG and queue or attach photo note.",
                 nullptr, photo_opt);
 
     if (!cJSON_GetObjectItem(commands, "camera.capture")) {
         add_command(commands, "camera.capture",
-                    "Capture one still JPEG frame from Charm HX6538 camera.",
+                    "Capture one still JPEG frame from Charm OV2640 camera.",
                     nullptr, nullptr);
     }
 }

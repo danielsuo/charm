@@ -159,19 +159,20 @@ static void queue_result(noise_ctrl_session_generation_t gen,
 #include "product_control_extension.h"
 #include "product_control_extension.inc"
 
-/* --- PCA9535 I2C Mock --- */
+/* --- Dual PCA9535 I2C Mock --- */
 struct AuthPcaMock {
     uint8_t regs[8] = {0};
+    uint8_t regs2[8] = {0};
 };
 
 static esp_err_t pca_write(void *ctx, uint8_t addr, const uint8_t *data, size_t len)
 {
-    (void)addr;
     auto *m = static_cast<AuthPcaMock *>(ctx);
+    uint8_t *regs = (addr == CHARM_I2C_ADDR_PCA9535_2) ? m->regs2 : m->regs;
     if (len >= 3 && data[0] < 8) {
-        m->regs[data[0]] = data[1];
+        regs[data[0]] = data[1];
         if (data[0] + 1 < 8) {
-            m->regs[data[0] + 1] = data[2];
+            regs[data[0] + 1] = data[2];
         }
     }
     return ESP_OK;
@@ -181,11 +182,11 @@ static esp_err_t pca_write_read(void *ctx, uint8_t addr,
                                 const uint8_t *tx, size_t tx_len,
                                 uint8_t *rx, size_t rx_len)
 {
-    (void)addr;
     auto *m = static_cast<AuthPcaMock *>(ctx);
+    uint8_t *regs = (addr == CHARM_I2C_ADDR_PCA9535_2) ? m->regs2 : m->regs;
     if (tx_len >= 1 && tx[0] < 8) {
         for (size_t i = 0; i < rx_len; i++) {
-            rx[i] = (tx[0] + i < 8) ? m->regs[tx[0] + i] : 0;
+            rx[i] = (tx[0] + i < 8) ? regs[tx[0] + i] : 0;
         }
     }
     return ESP_OK;
@@ -324,6 +325,7 @@ static void test_privacy_lock_and_auth()
     FpMock fp_mock;
     charm_fp_transport_t fp_tr = {
         fp_spi_xfer,
+        nullptr,
         fp_irq_active,
         fp_now_ms,
         fp_delay_ms,
@@ -403,32 +405,23 @@ struct CamMock {
     size_t jpeg_len = 0;
 };
 
-static bool cam_sync_ready(void *ctx)
+static esp_err_t cam_capture_jpeg(void *ctx, uint8_t *out_buf, size_t out_cap,
+                                  size_t *out_len, uint32_t timeout_ms)
 {
-    (void)ctx;
-    return true;
+    (void)timeout_ms;
+    auto *m = static_cast<CamMock *>(ctx);
+    if (!out_buf || !out_len || out_cap < m->jpeg_len) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    memcpy(out_buf, m->jpeg, m->jpeg_len);
+    *out_len = m->jpeg_len;
+    return ESP_OK;
 }
 
 static void cam_delay_ms(void *ctx, uint32_t ms)
 {
     (void)ctx;
     s_test_now_ms += ms;
-}
-
-static esp_err_t cam_xfer(void *ctx, const uint8_t *tx, uint8_t *rx, size_t len)
-{
-    auto *m = static_cast<CamMock *>(ctx);
-    if (!rx || len == 0) {
-        return ESP_OK;
-    }
-    memset(rx, 0, len);
-    if (tx && tx[0] == CHARM_SSCMA_SPI_FEAT_CMD && tx[1] == CHARM_SSCMA_SPI_CMD_AVAIL && len == 4) {
-        rx[2] = static_cast<uint8_t>(m->jpeg_len >> 8);
-        rx[3] = static_cast<uint8_t>(m->jpeg_len & 0xFFu);
-    } else if (!tx && len == m->jpeg_len) {
-        memcpy(rx, m->jpeg, m->jpeg_len);
-    }
-    return ESP_OK;
 }
 
 static void test_product_control_extension()
@@ -450,7 +443,10 @@ static void test_product_control_extension()
     AuthPcaMock pca;
     charm_i2c_ops_t ops = { pca_write, pca_write_read, &pca };
     charm_exp_t exp;
+    charm_exp_t exp2;
     assert(charm_exp_init(&exp, &ops, CHARM_I2C_ADDR_PCA9535) == ESP_OK);
+    assert(charm_exp_init_cfg(&exp2, &ops, CHARM_I2C_ADDR_PCA9535_2,
+                              CHARM_EXP2_OUTPUT_MASK, CHARM_EXP2_BOOT_OUTPUT_STATE) == ESP_OK);
 
     charm_radio_hysteresis_t radio;
     charm_radio_hysteresis_init(&radio);
@@ -463,10 +459,9 @@ static void test_product_control_extension()
 
     static const uint8_t fake_jpeg[] = {0xFFu, 0xD8u, 0xFFu, 0xE0u, 0x11u, 0x22u, 0xFFu, 0xD9u};
     CamMock cam_mock{fake_jpeg, sizeof(fake_jpeg)};
-    assert(charm_spi3_init() == ESP_OK);
-    charm_cam_transport_t cam_tr = { cam_xfer, cam_sync_ready, cam_delay_ms, &cam_mock };
+    charm_cam_transport_t cam_tr = { cam_capture_jpeg, cam_delay_ms, &cam_mock };
     charm_camera_t cam;
-    assert(charm_camera_init(&cam, &exp, &cam_tr) == ESP_OK);
+    assert(charm_camera_init(&cam, &exp, &exp2, &cam_tr) == ESP_OK);
 
     char tmpl[] = "/tmp/charm_pc_q_XXXXXX";
     char *dir = mkdtemp(tmpl);
@@ -553,7 +548,7 @@ static void test_product_control_extension()
     }
     assert(rmdir(dir) == 0);
     charm_camera_deinit(&cam);
-    charm_spi3_deinit();
+    charm_exp_deinit(&exp2);
     charm_exp_deinit(&exp);
 }
 

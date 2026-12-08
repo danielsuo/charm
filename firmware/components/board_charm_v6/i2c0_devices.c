@@ -309,6 +309,7 @@ static esp_err_t i2c0_scan_unlocked(const charm_i2c_ops_t *i2c, charm_i2c0_inven
     }
 
     out_inv->pca9535 = probe_addr(i2c, CHARM_I2C_ADDR_PCA9535, 0x00u, NULL);
+    out_inv->pca9535_2 = probe_addr(i2c, CHARM_I2C_ADDR_PCA9535_2, 0x00u, NULL);
     out_inv->max17048 = probe_addr(i2c, CHARM_I2C_ADDR_MAX17048, 0x08u, NULL);
 
     uint8_t chip_id = 0;
@@ -321,13 +322,16 @@ static esp_err_t i2c0_scan_unlocked(const charm_i2c_ops_t *i2c, charm_i2c0_inven
     out_inv->st25dv_sys = (i2c->write_read(i2c->ctx, CHARM_I2C_ADDR_ST25DV_SYS, reg16, 2, &rx, 1) == ESP_OK);
 
     if (out_inv->tca9548) {
+        if (charm_i2c_mux_select(i2c, CHARM_I2C_MUX_CH_HAPTIC) == ESP_OK) {
+            out_inv->drv2605 = probe_addr(i2c, CHARM_I2C_ADDR_DRV2605L, 0x00u, NULL);
+        }
+        if (charm_i2c_mux_select(i2c, CHARM_I2C_MUX_CH_CAM) == ESP_OK) {
+            out_inv->ov2640 = probe_addr(i2c, CHARM_I2C_ADDR_CAM, 0x0Au, NULL);
+        }
         if (charm_i2c_mux_select(i2c, CHARM_I2C_MUX_CH_TOUCH) == ESP_OK) {
             const uint8_t cst_reg16[2] = {0xD0u, 0x00u};
             uint8_t cst_rx[7] = {0};
             out_inv->cst9220 = (i2c->write_read(i2c->ctx, CHARM_I2C_ADDR_TOUCH, cst_reg16, 2, cst_rx, 1) == ESP_OK);
-        }
-        if (charm_i2c_mux_select(i2c, CHARM_I2C_MUX_CH_HAPTIC) == ESP_OK) {
-            out_inv->drv2605 = probe_addr(i2c, CHARM_I2C_ADDR_DRV2605L, 0x00u, NULL);
         }
         (void)charm_i2c_mux_select(i2c, s_default_mux_mask);
     }

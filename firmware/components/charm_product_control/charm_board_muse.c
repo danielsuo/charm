@@ -36,9 +36,9 @@ const charm_product_runtime_t *charm_product_runtime_get(void)
 
 static const char *TAG = "charm.muse_board";
 
-static muse_gpio_button_t s_btn_talk;
-static muse_gpio_button_t s_btn_snap;
+static muse_gpio_button_t s_btn_exp_int;
 static muse_gpio_button_t s_btn_power;
+static charm_exp_btn_debounce_t s_exp2_btn_db = {0};
 
 static charm_fp_transport_t s_fp_tr;
 static charm_fp_t s_fp;
@@ -65,15 +65,16 @@ static esp_err_t charm_muse_init(void)
         return err;
     }
 
-    (void)muse_gpio_button_init(&s_btn_talk, CHARM_GPIO_BTN_TALK_N);
-    (void)muse_gpio_button_init(&s_btn_snap, CHARM_GPIO_BTN_SNAP_N);
+    (void)muse_gpio_button_init(&s_btn_exp_int, CHARM_GPIO_EXP_INT_N);
     (void)muse_gpio_button_init(&s_btn_power, CHARM_GPIO_BTN_POWER_N);
+    memset(&s_exp2_btn_db, 0, sizeof(s_exp2_btn_db));
 
     charm_exp_t *exp = (charm_exp_t *)board_charm_expander();
+    charm_exp_t *exp2 = (charm_exp_t *)board_charm_expander2();
     charm_audio_t *audio = (charm_audio_t *)board_charm_audio();
 
-    if (exp && exp->initialized) {
-        if (charm_fp_esp_transport_init(&s_fp_tr, exp) == ESP_OK) {
+    if (exp && exp->initialized && exp2 && exp2->initialized) {
+        if (charm_fp_esp_transport_init(&s_fp_tr, exp, exp2) == ESP_OK) {
             (void)charm_fp_init(&s_fp, exp, &s_fp_tr);
         }
         (void)charm_auth_init(&s_auth, &s_fp, NULL, false,
@@ -87,13 +88,13 @@ static esp_err_t charm_muse_init(void)
             }
         }
 
-        if (charm_camera_register_muse(exp) != ESP_OK) {
-            ESP_LOGW(TAG, "HX6538 Muse camera registration unavailable");
+        if (charm_camera_register_muse(exp, exp2) != ESP_OK) {
+            ESP_LOGW(TAG, "OV2640 DVP Muse camera registration unavailable");
         }
         (void)charm_sdcard_queue_init(&s_queue, "/sdcard/charm_q", 128u);
 
         charm_radio_hysteresis_init(&s_radio);
-        if (charm_cellular_uart1_transport_init(&s_modem_tr, CHARM_MODEM_BAUD_INIT) == ESP_OK) {
+        if (charm_cellular_uart1_transport_init(&s_modem_tr, exp2, CHARM_MODEM_BAUD_INIT) == ESP_OK) {
             (void)charm_cellular_init(&s_cellular, exp,
                                       charm_modem_profile_default(),
                                       &s_modem_tr,
@@ -106,14 +107,14 @@ static esp_err_t charm_muse_init(void)
     s_runtime.radio = &s_radio;
     s_runtime.auth = &s_auth;
     s_runtime.queue = &s_queue;
-    s_runtime.cam = NULL; /* Registered via camera_register() / camera_sscma */
+    s_runtime.cam = NULL; /* Registered via camera_register() */
     s_runtime.now_ms = charm_esp_now_ms;
     return ESP_OK;
 }
 
 static bool charm_muse_safe_key(void)
 {
-    return muse_gpio_safe_key(CHARM_GPIO_BTN_TALK_N, false);
+    return muse_gpio_safe_key(CHARM_GPIO_BTN_POWER_N, false);
 }
 
 static esp_err_t charm_muse_audio_init(esp_codec_dev_handle_t *spk,
@@ -134,6 +135,7 @@ static void charm_muse_audio_power(bool on)
 static unsigned charm_muse_poll_buttons(void)
 {
     charm_exp_t *exp = (charm_exp_t *)board_charm_expander();
+    charm_exp_t *exp2 = (charm_exp_t *)board_charm_expander2();
     charm_audio_t *audio = (charm_audio_t *)board_charm_audio();
     charm_privacy_policy_t pol = charm_privacy_policy(CHARM_PRIVACY_LIVE);
     if (exp && exp->initialized && charm_privacy_poll(exp, &pol) == ESP_OK) {
@@ -143,8 +145,30 @@ static unsigned charm_muse_poll_buttons(void)
         }
     }
 
-    unsigned talk_edges = muse_gpio_button_poll(&s_btn_talk);
-    unsigned snap_edges = muse_gpio_button_poll(&s_btn_snap);
+    (void)muse_gpio_button_poll(&s_btn_exp_int);
+
+    unsigned talk_edges = 0;
+    unsigned snap_edges = 0;
+    uint16_t pressed_edges = 0;
+    uint16_t released_edges = 0;
+    if (exp2 && exp2->initialized &&
+        charm_exp_buttons_poll(exp2, &s_exp2_btn_db,
+                               CHARM_EXP2_SW1_TALK_N | CHARM_EXP2_SW2_SNAP_N,
+                               &pressed_edges, &released_edges) == ESP_OK) {
+        if (pressed_edges & CHARM_EXP2_SW1_TALK_N) {
+            talk_edges |= MUSE_BTN_TALK_PRESS;
+        }
+        if (released_edges & CHARM_EXP2_SW1_TALK_N) {
+            talk_edges |= MUSE_BTN_TALK_RELEASE;
+        }
+        if (pressed_edges & CHARM_EXP2_SW2_SNAP_N) {
+            snap_edges |= MUSE_BTN_TALK_PRESS;
+        }
+        if (released_edges & CHARM_EXP2_SW2_SNAP_N) {
+            snap_edges |= MUSE_BTN_TALK_RELEASE;
+        }
+    }
+
     unsigned pwr_edges = muse_gpio_button_poll(&s_btn_power);
 
     unsigned out = 0;
@@ -170,8 +194,8 @@ static unsigned charm_muse_poll_buttons(void)
 
 static void charm_muse_wait_buttons(int timeout_ms)
 {
-    muse_gpio_button_t *const lines[] = {&s_btn_talk, &s_btn_snap, &s_btn_power};
-    muse_gpio_buttons_wait(lines, 3, timeout_ms);
+    muse_gpio_button_t *const lines[] = {&s_btn_exp_int, &s_btn_power};
+    muse_gpio_buttons_wait(lines, 2, timeout_ms);
 }
 
 static esp_err_t charm_muse_read_power(muse_power_t *out)

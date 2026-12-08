@@ -25,6 +25,7 @@ static struct {
     bool initialized;
     charm_i2c_ops_t i2c0_ops;
     charm_exp_t exp;
+    charm_exp_t exp2;
     charm_audio_t audio;
 } s_board = {0};
 
@@ -33,9 +34,7 @@ static void configure_direct_gpios(void)
 {
     /* Active-low inputs with external 10k pull-ups + IMU_INT1. */
     const gpio_config_t in_cfg = {
-        .pin_bit_mask = (1ULL << CHARM_GPIO_BTN_TALK_N) |
-                        (1ULL << CHARM_GPIO_BTN_SNAP_N) |
-                        (1ULL << CHARM_GPIO_BTN_POWER_N) |
+        .pin_bit_mask = (1ULL << CHARM_GPIO_BTN_POWER_N) |
                         (1ULL << CHARM_GPIO_EXP_INT_N) |
                         (1ULL << CHARM_GPIO_IMU_INT1),
         .mode = GPIO_MODE_INPUT,
@@ -69,7 +68,12 @@ esp_err_t board_charm_init(void)
     }
     err = charm_exp_init(&s_board.exp, &s_board.i2c0_ops, CHARM_I2C_ADDR_PCA9535);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "PCA9535 init failed: %s", esp_err_to_name(err));
+        ESP_LOGE(TAG, "U15 PCA9535 (0x20) init failed: %s", esp_err_to_name(err));
+        return err;
+    }
+    err = charm_exp_init(&s_board.exp2, &s_board.i2c0_ops, CHARM_I2C_ADDR_PCA9535_2);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "U26 PCA9535 (0x21) init failed: %s", esp_err_to_name(err));
         return err;
     }
 #endif
@@ -106,6 +110,7 @@ void board_charm_deinit(void)
     charm_audio_deinit(&s_board.audio);
     charm_emmc_unmount();
     charm_spi3_deinit();
+    charm_exp_deinit(&s_board.exp2);
     charm_exp_deinit(&s_board.exp);
     charm_i2c0_bus_deinit();
     memset(&s_board, 0, sizeof(s_board));
@@ -128,6 +133,11 @@ bool board_charm_pwr_btn_pressed(void)
 void *board_charm_expander(void)
 {
     return &s_board.exp;
+}
+
+void *board_charm_expander2(void)
+{
+    return &s_board.exp2;
 }
 
 void *board_charm_audio(void)

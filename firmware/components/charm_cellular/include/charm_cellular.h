@@ -129,8 +129,9 @@ esp_err_t charm_cellular_query_status(charm_cellular_t *ctx, charm_cellular_stat
 bool charm_cellular_parse_csq(const char *resp, uint8_t *out_rssi, int16_t *out_dbm);
 bool charm_cellular_parse_cereg(const char *resp, uint8_t *out_stat);
 
-/* Default ESP-IDF UART1 transport helper. */
+/* Default ESP-IDF 2-wire UART1 transport helper (PWRKEY on U26 P0.2). */
 esp_err_t charm_cellular_uart1_transport_init(charm_modem_transport_t *out_transport,
+                                              charm_exp_t *exp2,
                                               uint32_t baud_rate);
 void charm_cellular_uart1_transport_deinit(void);
 

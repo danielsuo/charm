@@ -17,19 +17,33 @@
 #include "expander_pca9535.h"
 #include "spi3_bus.h"
 
-/* Minimal PCA9535 I2C mock shared across subsystem tests. */
+/* Minimal PCA9535 + TCA9548 I2C mock shared across subsystem tests. */
 typedef struct {
     uint8_t regs[8];
+    uint8_t regs2[8];
+    uint8_t mux_mask;
 } sub_pca_t;
 
 static esp_err_t sub_pca_write(void *ctx, uint8_t addr7, const uint8_t *tx, size_t len)
 {
     sub_pca_t *p = (sub_pca_t *)ctx;
-    if (addr7 != CHARM_I2C_ADDR_PCA9535 || len < 2) {
+    if (addr7 == CHARM_I2C_ADDR_MUX && len == 1) {
+        p->mux_mask = tx[0];
+        return ESP_OK;
+    }
+    uint8_t *regs = NULL;
+    if (addr7 == CHARM_I2C_ADDR_PCA9535) {
+        regs = p->regs;
+    } else if (addr7 == CHARM_I2C_ADDR_PCA9535_2) {
+        regs = p->regs2;
+    } else {
         return ESP_ERR_NOT_FOUND;
     }
+    if (len < 2) {
+        return ESP_ERR_INVALID_ARG;
+    }
     for (size_t i = 1; i < len && (tx[0] + i - 1) < 8; i++) {
-        p->regs[tx[0] + i - 1] = tx[i];
+        regs[tx[0] + i - 1] = tx[i];
     }
     return ESP_OK;
 }
@@ -38,11 +52,19 @@ static esp_err_t sub_pca_write_read(void *ctx, uint8_t addr7, const uint8_t *tx,
                                     uint8_t *rx, size_t rx_len)
 {
     sub_pca_t *p = (sub_pca_t *)ctx;
-    if (addr7 != CHARM_I2C_ADDR_PCA9535 || tx_len != 1) {
+    uint8_t *regs = NULL;
+    if (addr7 == CHARM_I2C_ADDR_PCA9535) {
+        regs = p->regs;
+    } else if (addr7 == CHARM_I2C_ADDR_PCA9535_2) {
+        regs = p->regs2;
+    } else {
         return ESP_ERR_NOT_FOUND;
     }
+    if (tx_len != 1) {
+        return ESP_ERR_INVALID_ARG;
+    }
     for (size_t i = 0; i < rx_len && (tx[0] + i) < 8; i++) {
-        rx[i] = p->regs[tx[0] + i];
+        rx[i] = regs[tx[0] + i];
     }
     return ESP_OK;
 }
@@ -210,43 +232,58 @@ static void test_display(charm_exp_t *exp)
             (CHARM_EXP_DISP_PWR_EN | CHARM_EXP_LCD_RST_N | CHARM_EXP_TP_RST_N)) == 0u);
 }
 
-/* --- Camera Mock --- */
+/* --- DVP OV2640 Camera Mock --- */
 typedef struct {
     const uint8_t *jpeg;
     size_t jpeg_len;
-    int stage;
+    int captures;
 } mock_cam_t;
 
-static esp_err_t mock_cam_xfer(void *ctx, const uint8_t *tx, uint8_t *rx, size_t len)
+static esp_err_t mock_cam_capture_jpeg(void *ctx, uint8_t *out_buf, size_t out_cap,
+                                       size_t *out_len, uint32_t timeout_ms)
 {
+    (void)timeout_ms;
     mock_cam_t *c = (mock_cam_t *)ctx;
-    if (tx && tx[0] == CHARM_SSCMA_SPI_FEAT_CMD && tx[1] == CHARM_SSCMA_SPI_CMD_AVAIL && rx && len == 4) {
-        rx[2] = (uint8_t)(c->jpeg_len >> 8);
-        rx[3] = (uint8_t)(c->jpeg_len & 0xFFu);
-    } else if (!tx && rx && len == c->jpeg_len) {
-        memcpy(rx, c->jpeg, c->jpeg_len);
+    if (!out_buf || !out_len || out_cap < c->jpeg_len) {
+        return ESP_ERR_INVALID_ARG;
     }
-    c->stage++;
+    memcpy(out_buf, c->jpeg, c->jpeg_len);
+    *out_len = c->jpeg_len;
+    c->captures++;
     return ESP_OK;
 }
 
-static void test_camera(charm_exp_t *exp)
+static void mock_cam_delay_ms(void *ctx, uint32_t ms)
+{
+    (void)ctx;
+    (void)ms;
+}
+
+static void test_camera(charm_exp_t *exp, charm_exp_t *exp2)
 {
     static const uint8_t fake_jpeg[] = {0xFFu, 0xD8u, 0xFFu, 0xE0u, 0x11u, 0x22u, 0xFFu, 0xD9u};
-    mock_cam_t mc = {.jpeg = fake_jpeg, .jpeg_len = sizeof(fake_jpeg), .stage = 0};
-    charm_cam_transport_t tr = {.xfer = mock_cam_xfer, .ctx = &mc};
+    mock_cam_t mc = {.jpeg = fake_jpeg, .jpeg_len = sizeof(fake_jpeg)};
+    charm_cam_transport_t tr = {
+        .capture_jpeg = mock_cam_capture_jpeg,
+        .delay_ms = mock_cam_delay_ms,
+        .ctx = &mc,
+    };
     charm_camera_t cam;
-    assert(charm_camera_init(&cam, exp, &tr) == ESP_OK);
+    assert(charm_camera_init(&cam, exp, exp2, &tr) == ESP_OK);
 
     uint8_t out[64] = {0};
     size_t out_len = 0;
     assert(charm_camera_capture_jpeg(&cam, out, sizeof(out), &out_len, 200) == ESP_OK);
+    assert(mc.captures == 1);
     assert(out_len == sizeof(fake_jpeg));
     assert(charm_camera_is_valid_jpeg(out, out_len));
     assert((charm_exp_get_output_shadow(exp) & CHARM_EXP_CAM_PWR_EN) != 0u);
+    assert((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_CAM_RST_N) != 0u);
+    assert((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_CAM_PWDN) == 0u);
 
     charm_camera_deinit(&cam);
     assert((charm_exp_get_output_shadow(exp) & CHARM_EXP_CAM_PWR_EN) == 0u);
+    assert((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_CAM_RST_N) == 0u);
 }
 
 /* --- Fingerprint SPI3 Mock --- */
@@ -255,6 +292,9 @@ typedef struct {
     size_t rx_len;
     size_t rx_off;
     int64_t now_ms;
+    int cs_asserts;
+    int cs_deasserts;
+    bool cs_active;
 } mock_fp_t;
 
 static void queue_fp_resp(mock_fp_t *mf, uint8_t opcode, uint8_t status,
@@ -278,10 +318,22 @@ static void queue_fp_resp(mock_fp_t *mf, uint8_t opcode, uint8_t status,
     mf->rx_len += (size_t)(6u + plen);
 }
 
+static void mock_fp_set_cs(void *ctx, bool active_low)
+{
+    mock_fp_t *mf = (mock_fp_t *)ctx;
+    mf->cs_active = active_low;
+    if (active_low) {
+        mf->cs_asserts++;
+    } else {
+        mf->cs_deasserts++;
+    }
+}
+
 static esp_err_t mock_fp_xfer(void *ctx, const uint8_t *tx, uint8_t *rx, size_t len)
 {
     (void)tx;
     mock_fp_t *mf = (mock_fp_t *)ctx;
+    assert(mf->cs_active);
     if (rx) {
         if (mf->rx_off + len > mf->rx_len) {
             return ESP_ERR_TIMEOUT;
@@ -333,6 +385,7 @@ static void test_fingerprint(charm_exp_t *exp)
 
     charm_fp_transport_t tr = {
         .xfer = mock_fp_xfer,
+        .set_cs = mock_fp_set_cs,
         .irq_active = NULL,
         .now_ms = mock_fp_now,
         .delay_ms = mock_fp_delay,
@@ -342,9 +395,11 @@ static void test_fingerprint(charm_exp_t *exp)
     assert(charm_fp_init(&fp, exp, &tr) == ESP_OK);
     assert(charm_fp_handshake(&fp) == ESP_OK);
     assert(fp.chip_id == 0x1540u);
+    assert(mf.cs_asserts == 1 && mf.cs_deasserts == 1 && !mf.cs_active);
     charm_fp_match_t match = {0};
     assert(charm_fp_verify(&fp, &match, 500) == ESP_OK);
     assert(match.matched && match.page_id == 2u && match.score == 200u);
+    assert(mf.cs_asserts == 3 && mf.cs_deasserts == 3 && !mf.cs_active);
     assert(charm_fp_set_power(&fp, false) == ESP_OK);
     int64_t off_at = mf.now_ms;
     assert(charm_fp_set_power(&fp, true) == ESP_OK);
@@ -405,16 +460,20 @@ int main(void)
         .ctx = &pca,
     };
     charm_exp_t exp;
+    charm_exp_t exp2;
     assert(charm_exp_init(&exp, &ops, CHARM_I2C_ADDR_PCA9535) == ESP_OK);
+    assert(charm_exp_init_cfg(&exp2, &ops, CHARM_I2C_ADDR_PCA9535_2,
+                              CHARM_EXP2_OUTPUT_MASK, CHARM_EXP2_BOOT_OUTPUT_STATE) == ESP_OK);
     assert(charm_spi3_init() == ESP_OK);
 
     test_cellular_profiles(&exp);
     test_display(&exp);
-    test_camera(&exp);
+    test_camera(&exp, &exp2);
     test_fingerprint(&exp);
     test_sdcard_queue();
 
     charm_spi3_deinit();
+    charm_exp_deinit(&exp2);
     charm_exp_deinit(&exp);
     printf("test_subsystems: ALL PASS\n");
     return 0;
