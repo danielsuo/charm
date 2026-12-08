@@ -12,10 +12,9 @@
 #include "charm_camera.h"
 #include "charm_cellular.h"
 #include "charm_display.h"
-#include "charm_fingerprint.h"
+#include "charm_pattern.h"
 #include "charm_sdcard_queue.h"
 #include "expander_pca9535.h"
-#include "spi3_bus.h"
 
 /* Minimal PCA9535 + TCA9548 I2C mock shared across subsystem tests. */
 typedef struct {
@@ -125,13 +124,85 @@ static bool has_cmd(const mock_modem_t *m, const char *prefix)
     return false;
 }
 
+/* --- Cellular Profile Tests (Nano-SIM hotplug + eSIM profile) --- */
+static bool pat_test_sha256(const uint8_t *data, size_t len, uint8_t out[32])
+{
+    uint64_t h[4] = {0x6a09e667f3bcc908ULL, 0xbb67ae8584caa73bULL,
+                   0x3c6ef372fe94f82bULL, 0xa54ff53a5f1d36f1ULL};
+    for (size_t i = 0; i < len; i++) {
+        for (int k = 0; k < 4; k++) {
+            h[k] ^= (uint64_t)(data[i] + (uint8_t)(k * 17));
+            h[k] *= 0x100000001b3ULL;
+            h[k] ^= h[k] >> 23;
+        }
+    }
+    memcpy(out, h, 32);
+    return true;
+}
+
+static void test_pattern_lock_core(void)
+{
+    charm_pattern_geom_t g;
+    charm_pattern_geom_init(&g, 368, 448);
+
+    /* Android midpoint auto-bridge: 0->2 inserts 1; 0->8 inserts 4; 2->6 inserts 4; 1->7 inserts 4. */
+    assert(charm_pattern_midpoint(0, 2) == 1);
+    assert(charm_pattern_midpoint(2, 0) == 1);
+    assert(charm_pattern_midpoint(0, 8) == 4);
+    assert(charm_pattern_midpoint(2, 6) == 4);
+    assert(charm_pattern_midpoint(1, 7) == 4);
+    assert(charm_pattern_midpoint(0, 5) == -1); /* knight move has no midpoint */
+
+    /* Stroke across 0 -> 2 -> 8 -> 6 auto-inserts 1 and 4 (already visited 4 skipped on 8->6). */
+    charm_pattern_stroke_t st;
+    assert(charm_pattern_stroke_down(&st, &g, (int)g.node_x[0], (int)g.node_y[0]));
+    assert(charm_pattern_stroke_move(&st, &g, (int)g.node_x[2], (int)g.node_y[2])); /* inserts 1,2 */
+    assert(charm_pattern_stroke_move(&st, &g, (int)g.node_x[8], (int)g.node_y[8])); /* inserts 5,8 */
+    assert(charm_pattern_stroke_move(&st, &g, (int)g.node_x[6], (int)g.node_y[6])); /* inserts 7,6 */
+    uint8_t seq[CHARM_PATTERN_MAX_LEN] = {0};
+    size_t len = charm_pattern_stroke_up(&st, seq);
+    assert(len == 7u);
+    assert(seq[0] == 0u && seq[1] == 1u && seq[2] == 2u &&
+           seq[3] == 5u && seq[4] == 8u && seq[5] == 7u && seq[6] == 6u);
+
+    /* Enroll, verify, reject <4 dots, 5 wrong tries -> 30s backoff, unreadable fail-closed. */
+    charm_pattern_t pat;
+    charm_pattern_init(&pat, NULL, 1000);
+    assert(!pat.rec.on && !pat.locked);
+
+    const uint8_t salt[CHARM_PATTERN_SALT_LEN] = {1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16};
+    const uint8_t short_seq[3] = {0, 1, 2};
+    assert(!charm_pattern_set(&pat, short_seq, 3u, salt, pat_test_sha256));
+    assert(charm_pattern_set(&pat, seq, len, salt, pat_test_sha256));
+    assert(pat.rec.on == 1u && !pat.locked && pat.dirty);
+
+    charm_pattern_t boot;
+    charm_pattern_init(&boot, &pat.rec, 2000);
+    assert(boot.locked);
+    assert(charm_pattern_check(&boot, short_seq, 3u, 2500, pat_test_sha256) == CHARM_PATTERN_TOO_SHORT);
+    const uint8_t wrong_seq[4] = {0, 3, 6, 7};
+    for (int i = 0; i < 4; i++) {
+        assert(charm_pattern_check(&boot, wrong_seq, 4u, 3000 + i * 1000, pat_test_sha256) ==
+               CHARM_PATTERN_WRONG);
+    }
+    assert(charm_pattern_check(&boot, wrong_seq, 4u, 7000, pat_test_sha256) == CHARM_PATTERN_WAIT);
+    assert(charm_pattern_check(&boot, seq, len, 8000, pat_test_sha256) == CHARM_PATTERN_WAITING);
+    assert(charm_pattern_check(&boot, seq, len, 38000, pat_test_sha256) == CHARM_PATTERN_RIGHT);
+    assert(!boot.locked && boot.rec.tries == 0u && boot.rec.wait_level == 0u);
+
+    charm_pattern_t bad;
+    charm_pattern_init_unreadable(&bad);
+    assert(bad.locked && bad.unreadable);
+    assert(charm_pattern_check(&bad, seq, len, 50000, pat_test_sha256) == CHARM_PATTERN_WRONG);
+}
+
 static void test_cellular_profiles(charm_exp_t *exp)
 {
     /* Default profile must be Cat-1 bis per board spec */
     const charm_modem_profile_t *def = charm_modem_profile_default();
     assert(def->kind == CHARM_MODEM_KIND_CAT1_BIS);
 
-    /* 1. Cat-1 bis profile: no SIM7080G-only AT+CNMP/AT+CMNB; emits AT+QSIMDET=0,0 for MFF2 eSIM */
+    /* 1. Cat-1 bis profile: Nano-SIM hotplug AT+QSIMDET=1,1 (XUNPU SMN-305-ARP7 S/W -> Pin 79 USIM_DET) */
     mock_modem_t mm1 = {0};
     charm_modem_transport_t tr1 = {
         .send_at = mock_modem_send_at,
@@ -145,13 +216,13 @@ static void test_cellular_profiles(charm_exp_t *exp)
     assert(cell1.state == CHARM_MODEM_STATE_PPP_UP);
     assert(mm1.pwrkey_pulsed);
     assert((charm_exp_get_output_shadow(exp) & CHARM_EXP_MODEM_EN) != 0u);
-    assert(has_cmd(&mm1, "AT+QSIMDET=0,0"));
+    assert(has_cmd(&mm1, "AT+QSIMDET=1,1"));
     assert(has_cmd(&mm1, "AT+CGDCONT=1,\"IP\",\"super\""));
     assert(has_cmd(&mm1, "ATD*99#"));
     assert(!has_cmd(&mm1, "AT+CNMP="));
     assert(!has_cmd(&mm1, "AT+CMNB="));
 
-    /* Default MFF2 eSIM APN fallback when NULL/empty is iot.1nce.net */
+    /* Default Nano-SIM APN fallback when NULL/empty is iot.1nce.net */
     const char *def_cmds[16] = {0};
     char def_apn_buf[128] = {0};
     size_t def_n = 0;
@@ -334,128 +405,6 @@ static void test_camera(sub_pca_t *pca, charm_exp_t *exp, charm_exp_t *exp2)
     charm_camera_deinit(&cam);
 }
 
-/* --- Fingerprint SPI3 Mock --- */
-typedef struct {
-    uint8_t rx_queue[256];
-    size_t rx_len;
-    size_t rx_off;
-    int64_t now_ms;
-    int cs_asserts;
-    int cs_deasserts;
-    bool cs_active;
-} mock_fp_t;
-
-static void queue_fp_resp(mock_fp_t *mf, uint8_t opcode, uint8_t status,
-                          const uint8_t *payload, uint8_t plen)
-{
-    uint8_t *dst = mf->rx_queue + mf->rx_len;
-    assert(mf->rx_len + 6u + plen <= sizeof(mf->rx_queue));
-    dst[0] = (uint8_t)(CHARM_FP_SPI_SYNC_MAGIC >> 8);
-    dst[1] = (uint8_t)(CHARM_FP_SPI_SYNC_MAGIC & 0xFFu);
-    dst[2] = opcode;
-    dst[3] = plen;
-    dst[4] = status;
-    if (plen > 0 && payload) {
-        memcpy(&dst[5], payload, plen);
-    }
-    uint8_t crc = 0;
-    for (size_t i = 0; i < (size_t)(5u + plen); i++) {
-        crc ^= dst[i];
-    }
-    dst[5u + plen] = crc;
-    mf->rx_len += (size_t)(6u + plen);
-}
-
-static void mock_fp_set_cs(void *ctx, bool active_low)
-{
-    mock_fp_t *mf = (mock_fp_t *)ctx;
-    mf->cs_active = active_low;
-    if (active_low) {
-        mf->cs_asserts++;
-    } else {
-        mf->cs_deasserts++;
-    }
-}
-
-static esp_err_t mock_fp_xfer(void *ctx, const uint8_t *tx, uint8_t *rx, size_t len)
-{
-    (void)tx;
-    mock_fp_t *mf = (mock_fp_t *)ctx;
-    assert(mf->cs_active);
-    if (rx) {
-        if (mf->rx_off + len > mf->rx_len) {
-            return ESP_ERR_TIMEOUT;
-        }
-        memcpy(rx, mf->rx_queue + mf->rx_off, len);
-        mf->rx_off += len;
-    }
-    return ESP_OK;
-}
-
-static int64_t mock_fp_now(void *ctx)
-{
-    return ((mock_fp_t *)ctx)->now_ms;
-}
-
-static void mock_fp_delay(void *ctx, uint32_t ms)
-{
-    ((mock_fp_t *)ctx)->now_ms += ms;
-}
-
-static void test_fingerprint(charm_exp_t *exp)
-{
-    /* SPI3 command/response codec roundtrip & CRC8 corruption rejection */
-    uint8_t cmd[32] = {0};
-    size_t cmd_len = 0;
-    const uint8_t arg[2] = {0x00u, 0x05u};
-    assert(charm_fp_encode_cmd(CHARM_FP_OP_ENROLL_SLOT, arg, sizeof(arg),
-                               cmd, sizeof(cmd), &cmd_len) == ESP_OK);
-    assert(cmd_len == CHARM_FP_FRAME_HDR_LEN + 2u + 1u);
-
-    mock_fp_t mf = {.now_ms = 5000};
-    const uint8_t chip_id_payload[2] = {0x15u, 0x40u};
-    const uint8_t match_payload[4] = {0x00u, 0x02u, 0x00u, 0xC8u};
-    queue_fp_resp(&mf, CHARM_FP_OP_READ_CHIP_ID, 0x00u, chip_id_payload, 2);
-    queue_fp_resp(&mf, CHARM_FP_OP_CAPTURE_IMG, 0x00u, NULL, 0);
-    queue_fp_resp(&mf, CHARM_FP_OP_VERIFY_SLOT, 0x00u, match_payload, 4);
-
-    uint8_t st = 0xFFu;
-    uint8_t dec[16] = {0};
-    uint16_t dec_len = 0;
-    uint8_t tmp_resp[16] = {0};
-    memcpy(tmp_resp, mf.rx_queue, 8);
-    assert(charm_fp_decode_resp(tmp_resp, 8, CHARM_FP_OP_READ_CHIP_ID,
-                                &st, dec, sizeof(dec), &dec_len) == ESP_OK);
-    assert(st == 0x00u && dec_len == 2u && dec[0] == 0x15u && dec[1] == 0x40u);
-    tmp_resp[7] ^= 0x01u; /* corrupt CRC8 */
-    assert(charm_fp_decode_resp(tmp_resp, 8, CHARM_FP_OP_READ_CHIP_ID,
-                                &st, dec, sizeof(dec), &dec_len) == ESP_FAIL);
-
-    charm_fp_transport_t tr = {
-        .xfer = mock_fp_xfer,
-        .set_cs = mock_fp_set_cs,
-        .irq_active = NULL,
-        .now_ms = mock_fp_now,
-        .delay_ms = mock_fp_delay,
-        .ctx = &mf,
-    };
-    charm_fp_t fp;
-    assert(charm_fp_init(&fp, exp, &tr) == ESP_OK);
-    assert(charm_fp_handshake(&fp) == ESP_OK);
-    assert(fp.chip_id == 0x1540u);
-    assert(mf.cs_asserts == 1 && mf.cs_deasserts == 1 && !mf.cs_active);
-    charm_fp_match_t match = {0};
-    assert(charm_fp_verify(&fp, &match, 500) == ESP_OK);
-    assert(match.matched && match.page_id == 2u && match.score == 200u);
-    assert(mf.cs_asserts == 3 && mf.cs_deasserts == 3 && !mf.cs_active);
-    assert(charm_fp_set_power(&fp, false) == ESP_OK);
-    int64_t off_at = mf.now_ms;
-    assert(charm_fp_set_power(&fp, true) == ESP_OK);
-    assert(mf.now_ms - off_at >= (int64_t)CHARM_FP_MIN_OFF_MS);
-    charm_fp_deinit(&fp);
-    assert((charm_exp_get_output_shadow(exp) & CHARM_EXP_FP_PWR_EN) == 0u);
-}
-
 static void test_sdcard_queue(void)
 {
     char tmpl[] = "/tmp/charm_q_test_XXXXXX";
@@ -532,15 +481,13 @@ int main(void)
     assert(charm_exp_init(&exp, &ops, CHARM_I2C_ADDR_PCA9535) == ESP_OK);
     assert(charm_exp_init_cfg(&exp2, &ops, CHARM_I2C_ADDR_PCA9535_2,
                               CHARM_EXP2_OUTPUT_MASK, CHARM_EXP2_BOOT_OUTPUT_STATE) == ESP_OK);
-    assert(charm_spi3_init() == ESP_OK);
 
+    test_pattern_lock_core();
     test_cellular_profiles(&exp);
     test_display(&exp);
     test_camera(&pca, &exp, &exp2);
-    test_fingerprint(&exp);
     test_sdcard_queue();
 
-    charm_spi3_deinit();
     charm_exp_deinit(&exp2);
     charm_exp_deinit(&exp);
     printf("test_subsystems: ALL PASS\n");

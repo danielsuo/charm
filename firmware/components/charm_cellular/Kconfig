@@ -16,19 +16,20 @@ menu "Charm Cellular Modem"
     endchoice
 
     config CHARM_CELLULAR_DEFAULT_APN
-        string "Default cellular APN (U4 MFF2 soldered eSIM)"
+        string "Default cellular APN (S2 J8 Nano-SIM)"
         default "iot.1nce.net"
         help
-            Default PDP context APN for the soldered U4 MFF2 industrial eSIM.
-            Common multi-IMSI eSIM APNs: "iot.1nce.net" (1NCE), "soracom.io"
+            Default PDP context APN for the S2 J8 4FF Nano-SIM slot.
+            Common multi-IMSI IoT SIM APNs: "iot.1nce.net" (1NCE), "soracom.io"
             (Soracom), "onomondo" (Onomondo), or "hologram" (Hologram).
 
-    config CHARM_CELLULAR_MFF2_DISABLE_SIM_DET
-        bool "Disable hot-swap SIM_DET polling for soldered U4 MFF2 eSIM"
+    config CHARM_CELLULAR_SIM_DET_HOTPLUG
+        bool "Enable active-HIGH USIM_DET hot-plug for S2 J8 (XUNPU SMN-305-ARP7)"
         default y
         help
-            U4 is a permanently soldered MFF2 eSIM with no mechanical card-detect
-            switch. Emits AT+QSIMDET=0,0 during Cat-1 bis (EG800Q-NA) init so
-            the modem never treats a floating/unused SIM_DET pin as absent SIM.
+            S2 J8 (XUNPU SMN-305-ARP7) shorts S/W to GND when empty and opens
+            with R52 (100 kOhm) pulled HIGH to +1V8_CELL when a 4FF Nano-SIM
+            is inserted (routed to U3 Pin 79 USIM_DET). Emits AT+QSIMDET=1,1
+            during EG800Q-NA initialization.
 
 endmenu

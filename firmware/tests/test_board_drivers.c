@@ -12,7 +12,6 @@
 #include "expander_pca9535.h"
 #include "i2c0_devices.h"
 #include "power_policy.h"
-#include "spi3_bus.h"
 #include "storage_emmc.h"
 
 typedef struct {
@@ -21,7 +20,7 @@ typedef struct {
     bool pca_config_written_after_output;
     bool pca_output_zero_at_config;
     bool pca2_config_written_after_output;
-    bool pca2_fp_cs_high_at_config;
+    bool pca2_output_zero_at_config;
     uint8_t fg_regs[32];
     uint8_t bmi_regs[128];
     uint8_t cam_regs[16];
@@ -60,8 +59,8 @@ static esp_err_t fake_i2c_write(void *ctx, uint8_t addr7, const uint8_t *tx, siz
         }
         if (reg == PCA9535_REG_CONFIG0) {
             bus->pca2_config_written_after_output = true;
-            bus->pca2_fp_cs_high_at_config =
-                (bus->pca2_regs[PCA9535_REG_OUTPUT0] == (uint8_t)CHARM_EXP2_FP_CS_N &&
+            bus->pca2_output_zero_at_config =
+                (bus->pca2_regs[PCA9535_REG_OUTPUT0] == 0x00u &&
                  bus->pca2_regs[PCA9535_REG_OUTPUT1] == 0x00u);
         }
         return ESP_OK;
@@ -289,14 +288,14 @@ static void test_pca9535_boot_and_masks(void)
     assert((CHARM_EXP_INPUT_MASK | CHARM_EXP_OUTPUT_MASK) == 0xFFFFu);
 
     /* Setting input bits must be ignored by update_outputs */
-    assert(charm_exp_update_outputs(&exp, CHARM_EXP_FP_IRQ_N | CHARM_EXP_CAM_PWR_EN, 0u) == ESP_OK);
+    assert(charm_exp_update_outputs(&exp, CHARM_EXP_LCD_TE | CHARM_EXP_CAM_PWR_EN, 0u) == ESP_OK);
     assert(charm_exp_get_output_shadow(&exp) == CHARM_EXP_CAM_PWR_EN);
 
-    /* Edge detection on inputs (FP_IRQ_N is P1.1 = bit 1 of INPUT1) */
-    bus.pca_regs[PCA9535_REG_INPUT1] = 0x02u;
+    /* Edge detection on inputs (LCD_TE is P1.2 = bit 2 of INPUT1) */
+    bus.pca_regs[PCA9535_REG_INPUT1] = 0x04u;
     uint16_t rising = 0, falling = 0;
     assert(charm_exp_poll_changes(&exp, NULL, &rising, &falling) == ESP_OK);
-    assert(rising == CHARM_EXP_FP_IRQ_N);
+    assert(rising == CHARM_EXP_LCD_TE);
     assert(falling == 0u);
 
     /* P1 #4: keep_touch_rst=true must keep DISP_PWR_EN + LCD_RST_N + TP_RST_N together (no ESD back-power). */
@@ -316,22 +315,22 @@ static void test_pca9535_boot_and_masks(void)
     assert(charm_exp_get_output_shadow(&exp) == 0x0000u);
     charm_exp_deinit(&exp);
 
-    /* Secondary U26 PCA9535 (0x21): FP_CS_N must boot HIGH (1), inputs disjoint from outputs. */
+    /* Secondary U26 PCA9535 (0x21): boots all outputs LOW (0x0000), inputs disjoint from outputs. */
     charm_exp_t exp2;
     assert(charm_exp_init_cfg(&exp2, &ops, CHARM_I2C_ADDR_PCA9535_2,
                               CHARM_EXP2_OUTPUT_MASK, CHARM_EXP2_BOOT_OUTPUT_STATE) == ESP_OK);
     assert(bus.pca2_config_written_after_output);
-    assert(bus.pca2_fp_cs_high_at_config);
-    assert(charm_exp_get_output_shadow(&exp2) == CHARM_EXP2_FP_CS_N);
+    assert(bus.pca2_output_zero_at_config);
+    assert(charm_exp_get_output_shadow(&exp2) == 0x0000u);
     uint16_t cfg2 = (uint16_t)bus.pca2_regs[PCA9535_REG_CONFIG0] |
                     ((uint16_t)bus.pca2_regs[PCA9535_REG_CONFIG1] << 8);
     assert(cfg2 == CHARM_EXP2_INPUT_MASK);
     assert((CHARM_EXP2_INPUT_MASK & CHARM_EXP2_OUTPUT_MASK) == 0u);
     assert((CHARM_EXP2_INPUT_MASK | CHARM_EXP2_OUTPUT_MASK) == 0xFFFFu);
-    assert(charm_exp_set_pin(&exp2, CHARM_EXP2_FP_CS_N, false) == ESP_OK);
-    assert((charm_exp_get_output_shadow(&exp2) & CHARM_EXP2_FP_CS_N) == 0u);
+    assert(charm_exp_set_pin(&exp2, CHARM_EXP2_CAM_RST_N, true) == ESP_OK);
+    assert((charm_exp_get_output_shadow(&exp2) & CHARM_EXP2_CAM_RST_N) != 0u);
     assert(charm_exp_prepare_sleep2(&exp2) == ESP_OK);
-    assert(charm_exp_get_output_shadow(&exp2) == CHARM_EXP2_FP_CS_N);
+    assert(charm_exp_get_output_shadow(&exp2) == 0x0000u);
 
     /* P1 regression: U26 INT# clears on Tick 1 read before 2-tick debounce completes;
      * wait timeout MUST cap to <= CHARM_EXP_BTN_DEBOUNCE_WAIT_MS (10ms) while pending. */
@@ -374,21 +373,8 @@ static void test_pca9535_boot_and_masks(void)
     charm_exp_deinit(&exp2);
 }
 
-static void test_spi3_and_emmc_cfg(void)
+static void test_emmc_cfg(void)
 {
-    assert(charm_spi3_init() == ESP_OK);
-    assert(charm_spi3_is_initialized());
-    assert(charm_spi3_acquire(CHARM_SPI3_DEV_NONE, 10) == ESP_ERR_INVALID_ARG);
-    assert(charm_spi3_acquire(CHARM_SPI3_DEV_FP, 100) == ESP_OK);
-    assert(charm_spi3_current_owner() == CHARM_SPI3_DEV_FP);
-    assert(charm_spi3_acquire(CHARM_SPI3_DEV_FP, 10) == ESP_OK);
-    assert(charm_spi3_release(CHARM_SPI3_DEV_FP) == ESP_OK);
-    assert(charm_spi3_current_owner() == CHARM_SPI3_DEV_FP);
-    assert(charm_spi3_release(CHARM_SPI3_DEV_FP) == ESP_OK);
-    assert(charm_spi3_current_owner() == CHARM_SPI3_DEV_NONE);
-    charm_spi3_deinit();
-    assert(!charm_spi3_is_initialized());
-
     charm_emmc_cfg_t ecfg = charm_emmc_default_cfg();
     assert(charm_emmc_validate_cfg(&ecfg) == ESP_OK);
     assert(ecfg.width_bits == 1u && ecfg.max_freq_khz == CHARM_EMMC_SDMMC_KHZ);
@@ -433,14 +419,14 @@ static void test_i2c0_sensors_and_power(void)
     assert(charm_power_is_low_bat(3390u, 15u));
     assert(charm_power_is_critical_bat(3100u));
 
-    /* BMI270 IMU + U25-isolated DRV2605L (Ch0 ERM) + CST816D (Ch2 0x15) + ST25DV NFC */
+    /* BMI270 IMU + U25-isolated DRV2605L (Ch0 ERM) + FT3168/CST820 (Ch2 0x38/0x15) + ST25DV NFC */
     assert(charm_imu_init(&ops) == ESP_OK);
     assert(bus.bmi_regs[0x7Du] == 0x0Eu);
 
-    /* Simulate active display session: default U25 mask is Ch2 (CST816D). */
+    /* Simulate active display session: default U25 mask is Ch2 (FT3168/CST820). */
     charm_i2c0_set_default_mux_mask(CHARM_I2C_MUX_CH_TOUCH);
     assert(charm_haptics_init(&ops, false) == ESP_OK);
-    assert(bus.drv_regs[0x1Au] == 0x36u); /* P1 #3: VC1027 ERM feedback (not LRA 0xB6) */
+    assert(bus.drv_regs[0x1Au] == 0x36u); /* P1 #3: M1 C0820B006F ERM feedback (not LRA 0xB6) */
     assert(bus.drv_regs[0x03u] == 0x01u); /* P1 #3: ERM ROM library 1 (not LRA 0x06) */
     assert(bus.mux_mask == CHARM_I2C_MUX_CH_TOUCH); /* Restored back to active touch channel */
     assert(charm_haptics_play_effect(&ops, 14u) == ESP_OK);
@@ -548,12 +534,12 @@ static void test_i2c0_sensors_and_power(void)
     assert((charm_exp_get_output_shadow(&exp) &
             (CHARM_EXP_DISP_PWR_EN | CHARM_EXP_LCD_RST_N | CHARM_EXP_TP_RST_N)) ==
            (CHARM_EXP_DISP_PWR_EN | CHARM_EXP_LCD_RST_N | CHARM_EXP_TP_RST_N));
-    /* P1 regression: charm_power_prepare_deep_sleep2 drops U26 modem/camera pins while keeping FP_CS_N HIGH. */
+    /* P1 regression: charm_power_prepare_deep_sleep2 drops U26 modem/camera pins cleanly to 0x0000. */
     assert(charm_exp_update_outputs(&exp2,
                                     CHARM_EXP2_MODEM_PWRKEY_CTL | CHARM_EXP2_CAM_PWDN | CHARM_EXP2_CAM_RST_N,
                                     0u) == ESP_OK);
     assert(charm_power_prepare_deep_sleep2(&exp, &exp2, &ops, true, false) == ESP_OK);
-    assert(charm_exp_get_output_shadow(&exp2) == CHARM_EXP2_FP_CS_N);
+    assert(charm_exp_get_output_shadow(&exp2) == 0x0000u);
     charm_i2c0_set_default_mux_mask(CHARM_I2C_MUX_CH_NONE);
     charm_exp_deinit(&exp2);
     charm_exp_deinit(&exp);
@@ -562,7 +548,7 @@ static void test_i2c0_sensors_and_power(void)
 int main(void)
 {
     test_pca9535_boot_and_masks();
-    test_spi3_and_emmc_cfg();
+    test_emmc_cfg();
     test_i2c0_sensors_and_power();
     printf("test_board_drivers: ALL PASS\n");
     return 0;

@@ -14,6 +14,9 @@ extern "C" {
 #include "boards/muse_lcd_bands.h"
 #include "camera.h"
 #include "camera_sscma.h"
+#define _Static_assert static_assert
+#include "muse_ble.h"
+#undef _Static_assert
 #include "muse_board.h"
 #include "muse_passcode_core.h"
 #include "muse_wifi.h"
@@ -26,9 +29,11 @@ static_assert(std::is_same<decltype(&camera_sscma),
                            const camera_driver_t *(*)(const camera_sscma_config_t *)>::value,
               "camera_sscma signature mismatch");
 
-/* 2. muse_wifi_connected() signature wrapped by __wrap_muse_wifi_connected(). */
+/* 2. muse_wifi_connected() & muse_ble_gap_event() signatures wrapped by charm_cellular / charm_product_control. */
 static_assert(std::is_same<decltype(&muse_wifi_connected), bool (*)(void)>::value,
               "muse_wifi_connected signature mismatch");
+static_assert(std::is_same<decltype(&muse_ble_gap_event), int (*)(struct ble_gap_event *)>::value,
+              "muse_ble_gap_event signature mismatch");
 
 /* 3. muse_board_get() and critical LVGL AMOLED / audio / power callback field types. */
 static_assert(std::is_same<decltype(&muse_board_get), const muse_board_t *(*)(void)>::value,

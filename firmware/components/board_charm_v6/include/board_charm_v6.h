@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Charm Contributors
  * SPDX-License-Identifier: Apache-2.0
  *
- * Single source of truth for Charm v6 (1.78" Stacked W1, DO0180FMST08 AMOLED) pinout,
+ * Single source of truth for Charm v6 Rev A (1.78" Stacked W1, DO0180FMST08 AMOLED) pinout,
  * dual PCA9535AHF,128 (U15 0x20 + U26 0x21) bitmasks, U25 TCA9548APWR mux,
  * I2C addresses, and bus timing (synced 1:1 with KiCad schematic & firmware-architecture.md).
  */
@@ -61,7 +61,6 @@ typedef int gpio_num_t;
 #define GPIO_NUM_47 47
 #define GPIO_NUM_48 48
 #define SPI2_HOST   1
-#define SPI3_HOST   2
 #define UART_NUM_1  1
 #endif
 
@@ -74,7 +73,7 @@ extern "C" {
  * -------------------------------------------------------------------------- */
 #define CHARM_GPIO_BOOT_PAD          GPIO_NUM_0   /* Recovery strap pad (PU=1 SPI boot) */
 #define CHARM_GPIO_BTN_POWER_N       GPIO_NUM_1   /* SW4 POWER, dedicated native RTC wake, ext 10k PU */
-#define CHARM_GPIO_SPI3_MOSI         GPIO_NUM_2   /* Dedicated SPI3_HOST -> J7 FP1 MOSI */
+#define CHARM_GPIO_SPARE_2           GPIO_NUM_2   /* Spare GPIO (J7 FP1 dropped in Rev A) */
 
 /* Display QSPI (SPI2_HOST — dedicated to 1.78" DO0180FMST08 368x448 SH8601/CO5300 AMOLED) */
 #define CHARM_GPIO_OLED_D0           GPIO_NUM_4
@@ -104,13 +103,13 @@ extern "C" {
 #define CHARM_GPIO_I2C_SCL           GPIO_NUM_14  /* Shared I2C0 400kHz, ext 4.7k PU */
 #define CHARM_GPIO_I2C_SDA           GPIO_NUM_15  /* Shared I2C0 400kHz, ext 4.7k PU */
 
-/* Cellular Cat-1 bis 2-wire UART1 & Dedicated SPI3_HOST FP1 */
+/* Cellular Cat-1 bis 2-wire UART1 (via U17 SN74AVC4T774RSVR) & Reclaimed Spares */
 #define CHARM_GPIO_MODEM_TX          GPIO_NUM_16  /* 2-wire UART1 TX -> U17 -> EG800Q-NA */
 #define CHARM_GPIO_MODEM_RX          GPIO_NUM_17  /* 2-wire UART1 RX <- U17 <- EG800Q-NA */
-#define CHARM_GPIO_SPI3_MISO         GPIO_NUM_18  /* Dedicated SPI3_HOST -> J7 FP1 MISO, ext 10k PU */
+#define CHARM_GPIO_SPARE_18          GPIO_NUM_18  /* Spare GPIO (J7 FP1 dropped in Rev A) */
 #define CHARM_GPIO_USB_D_N           GPIO_NUM_19  /* USB-C D- (USB Serial/JTAG + OTG) */
 #define CHARM_GPIO_USB_D_P           GPIO_NUM_20  /* USB-C D+ (USB Serial/JTAG + OTG) */
-#define CHARM_GPIO_SPI3_SCLK         GPIO_NUM_45  /* VDD_SPI=3.3V strap: ext 10k PD (Mode 0 idle 0) */
+#define CHARM_GPIO_STRAPPING_45      GPIO_NUM_45  /* VDD_SPI=3.3V strap: ext 10k PD R56 kept on PCB (spare, never pull HIGH at boot) */
 
 /* Soldered 32 GB eMMC 5.1 (U_EMMC KLMBG2JETD-B041, 1-bit SDMMC @ 40 MHz) */
 #define CHARM_GPIO_EMMC_CLK          GPIO_NUM_21
@@ -123,7 +122,7 @@ extern "C" {
 #define CHARM_GPIO_I2S_DIN           GPIO_NUM_42  /* 10k PD when Q1 cuts MK1 */
 #define CHARM_GPIO_I2S_DOUT          GPIO_NUM_43  /* Reclaimed U0TXD */
 
-/* RTC ext1 wake mask for deep sleep (SW1/SW2/TP_INT_N/FP_IRQ_N wake via EXP_INT_N). */
+/* RTC ext1 wake mask for deep sleep (SW1/SW2/TP_INT_N/MODEM_RI_N wake via EXP_INT_N). */
 #define CHARM_RTC_WAKE_BASE_MASK ( \
     (1ULL << CHARM_GPIO_BTN_POWER_N) | \
     (1ULL << CHARM_GPIO_EXP_INT_N) | \
@@ -136,12 +135,12 @@ extern "C" {
 #define CHARM_EXP_TP_RST_N           (1u << 1)   /* P0.1 Out: TP1 FT3168/CST820 RESET# (J4 Pin 14) */
 #define CHARM_EXP_CAM_PWR_EN         (1u << 2)   /* P0.2 Out: U18/U21/U27 (+3V3_CAM / 2.8V DOVDD / 1.5V DVDD) */
 #define CHARM_EXP_CHG_STAT_N         (1u << 3)   /* P0.3 In : U5 BQ24074 CHG#, 100k PU */
-#define CHARM_EXP_MODEM_EN           (1u << 4)   /* P0.4 Out: U8 EN + U13 ON, 100k PD (U4 MFF2 eSIM) */
+#define CHARM_EXP_MODEM_EN           (1u << 4)   /* P0.4 Out: U8 EN + U13 ON, 100k PD (S2 J8 Nano-SIM) */
 #define CHARM_EXP_DISP_PWR_EN        (1u << 5)   /* P0.5 Out: U24 TPS22916 +3V3_DISP gate (J4 VCI/VDDIO/DSI_PWR_EN/IM1:0) */
 #define CHARM_EXP_MODEM_RST_CTL      (1u << 6)   /* P0.6 Out: Q4 gate -> U3 RESET_N, 100k PD */
-#define CHARM_EXP_FP_PWR_EN          (1u << 7)   /* P0.7 Out: Q6->Q5 -> FP1 VCC, 100k PD */
+/* P0.7: spare input (FP_PWR_EN removed in Rev A) */
 #define CHARM_EXP_AMP_SD_N           (1u << 8)   /* P1.0 Out: U9 MAX98357A SD_MODE#, 100k PD */
-#define CHARM_EXP_FP_IRQ_N           (1u << 9)   /* P1.1 In : J7 FP1 finger detect / IRQ */
+/* P1.1: spare input (FP_IRQ_N removed in Rev A) */
 #define CHARM_EXP_LCD_TE             (1u << 10)  /* P1.2 In : DISP1 DO0180FMST08 LCD_TE (J4 Pin 2) */
 #define CHARM_EXP_TP_INT_N           (1u << 11)  /* P1.3 In : TP1 FT3168/CST820 INT# (J4 Pin 12, 10k PU to +3V3_DISP) */
 #define CHARM_EXP_SW3_LOCK_N         (1u << 12)  /* P1.4 In : SW3 Pos1 LOCK, 100k PU */
@@ -152,7 +151,7 @@ extern "C" {
 #define CHARM_EXP_OUTPUT_MASK ( \
     CHARM_EXP_LCD_RST_N | CHARM_EXP_TP_RST_N | CHARM_EXP_CAM_PWR_EN | \
     CHARM_EXP_MODEM_EN | CHARM_EXP_DISP_PWR_EN | CHARM_EXP_MODEM_RST_CTL | \
-    CHARM_EXP_FP_PWR_EN | CHARM_EXP_AMP_SD_N)
+    CHARM_EXP_AMP_SD_N)
 
 #define CHARM_EXP_INPUT_MASK ((uint16_t)(~CHARM_EXP_OUTPUT_MASK))
 #define CHARM_EXP_BOOT_OUTPUT_STATE  0x0000u
@@ -163,17 +162,16 @@ extern "C" {
 #define CHARM_EXP2_SW1_TALK_N        (1u << 0)   /* P0.0 In : SW1 TALK button, 10k PU -> U26 INT# */
 #define CHARM_EXP2_SW2_SNAP_N        (1u << 1)   /* P0.1 In : SW2 SNAP button, 10k PU -> U26 INT# */
 #define CHARM_EXP2_MODEM_PWRKEY_CTL  (1u << 2)   /* P0.2 Out: Q3 -> U3 PWRKEY, 100k PD */
-#define CHARM_EXP2_FP_CS_N           (1u << 3)   /* P0.3 Out: J7 FP1 SPI CS# (active-LOW, 10k PU) */
+/* P0.3: spare input (FP_CS_N removed in Rev A) */
 #define CHARM_EXP2_CAM_PWDN          (1u << 4)   /* P0.4 Out: J6 OV5640/OV2640 PWDN (0=Norm, 1=Sleep, 10k PD) */
 #define CHARM_EXP2_CAM_RST_N         (1u << 5)   /* P0.5 Out: J6 OV5640/OV2640 RESET# (0=Reset, 1=Norm, 10k PD) */
 
 #define CHARM_EXP2_OUTPUT_MASK ( \
-    CHARM_EXP2_MODEM_PWRKEY_CTL | CHARM_EXP2_FP_CS_N | \
+    CHARM_EXP2_MODEM_PWRKEY_CTL | \
     CHARM_EXP2_CAM_PWDN | CHARM_EXP2_CAM_RST_N)
 
 #define CHARM_EXP2_INPUT_MASK ((uint16_t)(~CHARM_EXP2_OUTPUT_MASK))
-/* Keep FP_CS_N deselected HIGH at boot; modem/camera controls remain LOW (0). */
-#define CHARM_EXP2_BOOT_OUTPUT_STATE CHARM_EXP2_FP_CS_N
+#define CHARM_EXP2_BOOT_OUTPUT_STATE 0x0000u
 
 /* --------------------------------------------------------------------------
  * Shared I2C0 Addresses (400 kHz on GPIO14 SCL / GPIO15 SDA)
@@ -204,7 +202,7 @@ extern "C" {
 #define CHARM_I2C_MUX_CH_NONE        0x00u
 
 /* --------------------------------------------------------------------------
- * Display QSPI (SPI2), Dedicated SPI3 FP1, eMMC, Radio, Auth & Power Params
+ * Display QSPI (SPI2), eMMC, Radio, Auth & Power Params
  * -------------------------------------------------------------------------- */
 #define CHARM_OLED_SPI_HOST          SPI2_HOST
 #define CHARM_OLED_H_RES             368
@@ -212,8 +210,6 @@ extern "C" {
 #define CHARM_OLED_CO5300_X_GAP      16         /* V2 CO5300AF-05 (CST820) starts 16 cols in; V1 SH8601 = 0 */
 #define CHARM_OLED_QSPI_HZ           40000000u  /* 40 MHz SH8601/CO5300 QSPI (DO0180FMST08) */
 
-#define CHARM_AUX_SPI_HOST           SPI3_HOST
-#define CHARM_SPI3_FP_HZ             8000000u   /* 8 MHz FPC1540/GF3208-class SPI strip */
 #define CHARM_CAM_XCLK_HZ            20000000u  /* 20 MHz OV5640/OV2640 LEDC XCLK */
 
 #define CHARM_EMMC_SDMMC_KHZ         40000u     /* 40 MHz 1-bit SDMMC */
@@ -222,8 +218,6 @@ extern "C" {
 #define CHARM_MODEM_UART_PORT        UART_NUM_1
 #define CHARM_MODEM_BAUD_INIT        115200
 #define CHARM_MODEM_BAUD_FAST        460800
-
-#define CHARM_FP_MIN_OFF_MS          2000u      /* >= 2.0 s off-to-on cooldown guard */
 
 #define CHARM_WIFI_OUTAGE_WAKE_MS    (120u * 1000u)  /* 2 min offline -> wake modem */
 #define CHARM_WIFI_STABLE_OFF_MS     (300u * 1000u)  /* 5 min Wi-Fi stable -> modem OFF */

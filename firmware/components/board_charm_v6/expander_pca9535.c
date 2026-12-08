@@ -272,8 +272,7 @@ esp_err_t charm_exp_prepare_sleep(charm_exp_t *exp, bool keep_touch_rst)
         return ESP_ERR_INVALID_STATE;
     }
     uint16_t clear = CHARM_EXP_CAM_PWR_EN | CHARM_EXP_MODEM_EN |
-                     CHARM_EXP_MODEM_RST_CTL | CHARM_EXP_FP_PWR_EN |
-                     CHARM_EXP_AMP_SD_N;
+                     CHARM_EXP_MODEM_RST_CTL | CHARM_EXP_AMP_SD_N;
     if (!keep_touch_rst) {
         /* Drop DISP_PWR_EN, LCD_RST_N, and TP_RST_N together so U24 never back-powers FT3168/CST820. */
         clear |= CHARM_EXP_DISP_PWR_EN | CHARM_EXP_LCD_RST_N | CHARM_EXP_TP_RST_N;
@@ -286,9 +285,9 @@ esp_err_t charm_exp_prepare_sleep2(charm_exp_t *exp2)
     if (!exp2 || !exp2->initialized) {
         return ESP_ERR_INVALID_STATE;
     }
-    /* Keep FP_CS_N deselected HIGH (10k PU); drop modem/camera control lines LOW. */
+    /* Drop modem/camera control lines LOW. */
     return charm_exp_update_outputs(
         exp2,
-        CHARM_EXP2_FP_CS_N,
+        0u,
         CHARM_EXP2_MODEM_PWRKEY_CTL | CHARM_EXP2_CAM_PWDN | CHARM_EXP2_CAM_RST_N);
 }

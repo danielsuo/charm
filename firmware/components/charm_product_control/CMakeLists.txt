@@ -5,11 +5,11 @@ idf_component_register(
         "include"
     REQUIRES
         board_charm_v6
+        bt
         charm_auth
         charm_camera
         charm_cellular
         charm_display
-        charm_fingerprint
         esp_timer
         mbedtls
         muse
@@ -18,4 +18,6 @@ idf_component_register(
 
 target_link_options(${COMPONENT_LIB} INTERFACE
     "-Wl,--wrap=muse_board_get"
-    "-Wl,-u,__wrap_muse_board_get")
+    "-Wl,-u,__wrap_muse_board_get"
+    "-Wl,--wrap=muse_ble_gap_event"
+    "-Wl,-u,__wrap_muse_ble_gap_event")

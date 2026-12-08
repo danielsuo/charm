@@ -1,5 +1,7 @@
 set(charm_auth_srcs
     "charm_privacy_lock.c"
+    "charm_pattern.c"
+    "charm_pattern_nvs.c"
     "charm_auth.c"
 )
 if(NOT CONFIG_MUSE_GADGET_BLE_AUDIO)
@@ -13,6 +15,8 @@ idf_component_register(
     INCLUDE_DIRS "include"
     REQUIRES
         board_charm_v6
-        charm_fingerprint
         muse
+        nvs_flash
+        secure_random
 )
+

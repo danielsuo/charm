@@ -21,7 +21,6 @@ CI_YML = (ROOT / ".github/workflows/ci.yml").read_text()
 EXPECTED_MACROS = {
     "CHARM_GPIO_BOOT_PAD": "GPIO_NUM_0",
     "CHARM_GPIO_BTN_POWER_N": "GPIO_NUM_1",
-    "CHARM_GPIO_SPI3_MOSI": "GPIO_NUM_2",
     "CHARM_GPIO_CAM_D0": "GPIO_NUM_3",
     "CHARM_GPIO_OLED_D0": "GPIO_NUM_4",
     "CHARM_GPIO_OLED_D1": "GPIO_NUM_5",
@@ -37,7 +36,6 @@ EXPECTED_MACROS = {
     "CHARM_GPIO_I2C_SDA": "GPIO_NUM_15",
     "CHARM_GPIO_MODEM_TX": "GPIO_NUM_16",
     "CHARM_GPIO_MODEM_RX": "GPIO_NUM_17",
-    "CHARM_GPIO_SPI3_MISO": "GPIO_NUM_18",
     "CHARM_GPIO_USB_D_N": "GPIO_NUM_19",
     "CHARM_GPIO_USB_D_P": "GPIO_NUM_20",
     "CHARM_GPIO_EMMC_CLK": "GPIO_NUM_21",
@@ -53,7 +51,6 @@ EXPECTED_MACROS = {
     "CHARM_GPIO_I2S_DIN": "GPIO_NUM_42",
     "CHARM_GPIO_I2S_DOUT": "GPIO_NUM_43",
     "CHARM_GPIO_CAM_HREF": "GPIO_NUM_44",
-    "CHARM_GPIO_SPI3_SCLK": "GPIO_NUM_45",
     "CHARM_GPIO_CAM_D7": "GPIO_NUM_46",
     "CHARM_GPIO_CAM_PCLK": "GPIO_NUM_47",
     "CHARM_GPIO_CAM_XCLK": "GPIO_NUM_48",
@@ -95,12 +92,12 @@ assert "CONFIG_SPIRAM_MODE_QUAD=y" in SDKCFG
 assert "CONFIG_SPIRAM_MODE_OCT=y" not in SDKCFG
 assert "CONFIG_CHARM_MODEM_CAT1BIS=y" in SDKCFG
 assert 'CONFIG_CHARM_CELLULAR_DEFAULT_APN="iot.1nce.net"' in SDKCFG
-assert "CONFIG_CHARM_CELLULAR_MFF2_DISABLE_SIM_DET=y" in SDKCFG
+assert "CONFIG_CHARM_CELLULAR_SIM_DET_HOTPLUG=y" in SDKCFG
 assert "CONFIG_OV5640_SUPPORT=y" in SDKCFG
 assert "CONFIG_OV2640_SUPPORT=y" in SDKCFG
 assert "CONFIG_ESP_LCD_TOUCH_CST816S_DISABLE_READ_ID=y" in SDKCFG
 assert "CONFIG_LWIP_PPP_SUPPORT=y" in SDKCFG
-assert ("SH8601" in SPEC or "CO5300" in SPEC) and ("FT3168" in SPEC or "CST820" in SPEC or "CST9220" in SPEC)
+assert ("SH8601" in SPEC or "CO5300" in SPEC) and ("FT3168" in SPEC or "CST820" in SPEC)
 assert "PCA9535" in SPEC and "TCA9548" in SPEC
 assert "SD0/SC0" in SPEC and "SD1/SC1" in SPEC and "SD2/SC2" in SPEC
 assert "BMI270" in SPEC and "EG800Q-NA" in SPEC and "KLMBG2JETD-B041" in SPEC and ("OV5640" in SPEC or "OV2640" in SPEC)
@@ -109,17 +106,21 @@ assert "ESP32-S3FN8" in BOM and "KLMBG2JETD-B041" in BOM and ("OV5640" in BOM or
 assert "C31150506" not in BOM and "WLCSP65" not in BOM and "Himax" not in BOM and "HX6538" not in NOTICE
 for doc_text in (SPEC, SPEC_V6):
     assert "ESP32-S3FN8" in doc_text and "APS6404L-3SQR-ZR" in doc_text
-    assert "0x21" in doc_text and ("OV5640" in doc_text or "OV2640" in doc_text) and "SPI3_HOST" in doc_text
+    assert "0x21" in doc_text and ("OV5640" in doc_text or "OV2640" in doc_text)
+    assert "SMN-305-ARP7" in doc_text
 for bom_text in (BOM, BOM_V6):
     assert "ESP32-S3FN8" in bom_text and "APS6404L-3SQR-ZR" in bom_text
     assert ("OV5640" in bom_text or "OV2640" in bom_text) and "U26" in bom_text
-for num_str in [str(i) for i in range(0, 22)] + [str(i) for i in range(33, 49)]:
-    assert f"`GPIO{num_str}`" in SPEC_V6, f"Missing GPIO{num_str} in docs/board-spec-v6-square.md"
+    assert "SMN-305-ARP7" in bom_text and "SN74AVC4T774RSVR" in bom_text
+    assert "TXU0204" not in bom_text and "FPC1540" not in bom_text
+for doc_text in (SPEC, SPEC_V6):
+    for num_str in [str(i) for i in range(0, 22)] + [str(i) for i in range(33, 49)]:
+        assert f"`GPIO{num_str}`" in doc_text, f"Missing GPIO{num_str} in board spec"
 BOARD_C = (ROOT / "firmware/components/board_charm_v6/board_charm_v6.c").read_text()
-assert "charm_haptics_init(&s_board.i2c0_ops, false)" in BOARD_C, "M1 VC1027 is 3V ERM (lra_mode=false)"
+assert "charm_haptics_init(&s_board.i2c0_ops, false)" in BOARD_C, "M1 C0820B006F is 3V ERM (lra_mode=false)"
 assert "muse-gadget-sdk" in NOTICE and "esp_lcd_co5300" in NOTICE and "esp_lcd_sh8601" in NOTICE and "esp_lcd_touch_cst816s" in NOTICE and "esp_lcd_touch_ft5x06" in NOTICE and "esp32-camera" in NOTICE
 assert "FreeInkDisplay" not in NOTICE and "cst9220" not in NOTICE
-assert "1.78\"" in GUIDE and "368x448" in GUIDE and "OV5640" in GUIDE and "MFF2" in GUIDE
+assert "1.78\"" in GUIDE and "368x448" in GUIDE and "OV5640" in GUIDE and "Nano-SIM" in GUIDE
 FW_ARCH = (ROOT / "docs/firmware-architecture.md").read_text()
 MUSE_BOARD_C = (ROOT / "firmware/components/charm_product_control/charm_board_muse.c").read_text()
 DISP_H = (ROOT / "firmware/components/charm_display/include/charm_display.h").read_text()
@@ -145,7 +146,7 @@ assert m_out and m_in, "Missing CHARM_EXP_OUTPUT_MASK or CHARM_EXP_INPUT_MASK"
 m2_out = re.search(r"#define\s+CHARM_EXP2_OUTPUT_MASK\s+\(([^)]+)\)", HEADER)
 m2_in = re.search(r"#define\s+CHARM_EXP2_INPUT_MASK\s+\(([^)]+)\)", HEADER)
 assert m2_out and m2_in, "Missing CHARM_EXP2_OUTPUT_MASK or CHARM_EXP2_INPUT_MASK"
-assert "CHARM_EXP2_BOOT_OUTPUT_STATE CHARM_EXP2_FP_CS_N" in HEADER
+assert "CHARM_EXP2_BOOT_OUTPUT_STATE 0x0000u" in HEADER
 
 # 3. 8MB partition table math (non-overlapping, <= 8MB)
 def _parse_part_num(val: str) -> int:

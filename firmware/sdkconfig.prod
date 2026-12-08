@@ -1,0 +1,28 @@
+# Charm v6 Rev A Production Security Overlay (ESP32-S3FN8, 0 external ATECC608B)
+# Apply alongside defaults:
+#   idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.prod" build
+# Requires an out-of-tree RSA-3072 signing key at release_signing_key.pem
+# (enforced by third_party/muse-gadget-sdk/esp32/cmake/signing_key.cmake).
+
+CONFIG_HOMEHUB_DEV_BUILD=n
+
+# ESP32-S3 Secure Boot v2 (RSA-3072 PSS in eFuse BLK_KEY0)
+CONFIG_SECURE_SIGNED_APPS_NO_SECURE_BOOT=n
+CONFIG_SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT=n
+CONFIG_SECURE_BOOT=y
+CONFIG_SECURE_BOOT_V2_ENABLED=y
+CONFIG_SECURE_BOOT_V2_RSA_ENABLED=y
+CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES=y
+CONFIG_SECURE_BOOT_SIGNING_KEY="release_signing_key.pem"
+
+# AES-XTS Flash Encryption (Release mode) + HMAC-backed Encrypted NVS
+CONFIG_SECURE_FLASH_ENC_ENABLED=y
+CONFIG_SECURE_FLASH_ENCRYPTION_MODE_RELEASE=y
+CONFIG_SECURE_FLASH_AES_MODE_XTS_128=y
+CONFIG_HOMEHUB_NVS_ENCRYPTION=y
+CONFIG_NVS_ENCRYPTION=y
+CONFIG_NVS_SEC_KEY_PROTECT_USING_HMAC=y
+
+# Expanded bootloader offset for Secure Boot v2 + Flash Encryption
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_charm_prod.csv"
+CONFIG_PARTITION_TABLE_OFFSET=0x14000

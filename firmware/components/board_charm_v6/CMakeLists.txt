@@ -2,7 +2,6 @@ idf_component_register(
     SRCS
         "board_charm_v6.c"
         "expander_pca9535.c"
-        "spi3_bus.c"
         "storage_emmc.c"
         "i2c0_devices.c"
         "audio_charm.c"
@@ -12,7 +11,6 @@ idf_component_register(
     REQUIRES
         driver
         esp_driver_i2c
-        esp_driver_spi
         esp_driver_i2s
         esp_driver_sdmmc
         fatfs

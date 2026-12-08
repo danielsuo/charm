@@ -11,7 +11,6 @@
 #include "expander_pca9535.h"
 #include "i2c0_devices.h"
 #include "power_policy.h"
-#include "spi3_bus.h"
 #include "storage_emmc.h"
 
 #if defined(ESP_PLATFORM)
@@ -78,11 +77,6 @@ esp_err_t board_charm_init(void)
     }
 #endif
 
-    err = charm_spi3_init();
-    if (err != ESP_OK) {
-        return err;
-    }
-
 #if defined(ESP_PLATFORM)
     if (charm_emmc_mount(NULL) != ESP_OK) {
         ESP_LOGW(TAG, "32 GB eMMC mount deferred/unavailable");
@@ -109,7 +103,6 @@ void board_charm_deinit(void)
     }
     charm_audio_deinit(&s_board.audio);
     charm_emmc_unmount();
-    charm_spi3_deinit();
     charm_exp_deinit(&s_board.exp2);
     charm_exp_deinit(&s_board.exp);
     charm_i2c0_bus_deinit();

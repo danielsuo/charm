@@ -1,9 +1,9 @@
 # Charm
 
 Pocket-sized square AMOLED Muse companion (`charm-amoled-s3`) with a 1.78"
-368x448 touchscreen, 5 MP rear camera, top-edge capacitive fingerprint unlock,
-hardware privacy slider, 32 GB eMMC spool, Wi-Fi primary radio, and LTE Cat-1
-bis (`EG800Q-NA` + `MFF2` eSIM) cellular fallback.
+368x448 touchscreen, 5 MP rear camera, swipe pattern + 4-digit PIN + paired BLE
+proximity unlock, hardware privacy slider, 32 GB eMMC spool, Wi-Fi primary
+radio, and LTE Cat-1 bis (`EG800Q-NA` + `Nano-SIM`) cellular fallback.
 
 ## What it can do
 
@@ -26,7 +26,8 @@ bis (`EG800Q-NA` + `MFF2` eSIM) cellular fallback.
 - `SW3` (`PRIVACY`, 3-pos slider): `LOCK` (hardware mic off + device locked),
   `LIVE` (mic powered + normal use), `MIC-OFF` (hardware mic off, touch/camera active).
 - `SW4` (`POWER`, edge): Short press wakes/sleeps; long press toggles power.
-- `FP1` (top-edge fingerprint strip) or 4-digit touch PIN unlocks the device.
+- 3x3 swipe pattern or 4-digit touch PIN unlocks the device; a bonded BLE phone
+  nearby (`>= -72 dBm`) auto-unlocks unless `SW3` is in `LOCK`.
 
 ## Limits
 

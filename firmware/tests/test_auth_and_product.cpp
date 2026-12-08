@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Host unit tests for:
- *  - SW3 3-position privacy lock state machine + SPI3 FP1 >= 2s cooldown invariant
- *  - Unified charm_auth (real SDK muse_passcode_core.c + FP1 + 5-failure PIN fallback)
+ *  - SW3 3-position privacy lock state machine
+ *  - Unified charm_auth (3x3 pattern + muse_passcode_core PIN + BLE proximity + BMI270 motion-hold)
  *  - Non-forking product_control_extension.{h,inc} command registration & dispatch
  */
 
@@ -21,11 +21,9 @@ extern "C" {
 #include "charm_auth.h"
 #include "charm_camera.h"
 #include "charm_cellular.h"
-#include "charm_fingerprint.h"
 #include "charm_sdcard_queue.h"
 #include "expander_pca9535.h"
 #include "muse_passcode_core.h"
-#include "spi3_bus.h"
 }
 
 /* Minimal host cJSON implementation matching noise_control.cpp calls. */
@@ -212,81 +210,7 @@ static bool test_sha256(const uint8_t *data, size_t len, uint8_t out[32])
     return true;
 }
 
-/* --- Top-edge SPI3 Fingerprint Mock --- */
-struct FpMock {
-    uint8_t rx_queue[512] = {0};
-    size_t rx_len = 0;
-    size_t rx_off = 0;
-    uint32_t total_delay_ms = 0;
-};
-
-static void fp_queue_resp(FpMock *m, uint8_t opcode, uint8_t status,
-                          const uint8_t *payload, uint8_t plen)
-{
-    uint8_t *dst = m->rx_queue + m->rx_len;
-    assert(m->rx_len + 6u + plen <= sizeof(m->rx_queue));
-    dst[0] = static_cast<uint8_t>(CHARM_FP_SPI_SYNC_MAGIC >> 8);
-    dst[1] = static_cast<uint8_t>(CHARM_FP_SPI_SYNC_MAGIC & 0xFFu);
-    dst[2] = opcode;
-    dst[3] = plen;
-    dst[4] = status;
-    if (plen > 0 && payload) {
-        memcpy(&dst[5], payload, plen);
-    }
-    uint8_t crc = 0;
-    for (size_t i = 0; i < static_cast<size_t>(5u + plen); i++) {
-        crc ^= dst[i];
-    }
-    dst[5u + plen] = crc;
-    m->rx_len += static_cast<size_t>(6u + plen);
-}
-
-static void fp_queue_verify_result(FpMock *m, bool matched)
-{
-    const uint8_t match_ok[4] = {0x00u, 0x02u, 0x00u, 0xC8u};
-    fp_queue_resp(m, CHARM_FP_OP_CAPTURE_IMG, 0x00u, nullptr, 0);
-    if (matched) {
-        fp_queue_resp(m, CHARM_FP_OP_VERIFY_SLOT, 0x00u, match_ok, 4);
-    } else {
-        fp_queue_resp(m, CHARM_FP_OP_VERIFY_SLOT, 0x09u, nullptr, 0);
-    }
-}
-
-static esp_err_t fp_spi_xfer(void *ctx, const uint8_t *tx, uint8_t *rx, size_t len)
-{
-    (void)tx;
-    auto *m = static_cast<FpMock *>(ctx);
-    if (rx) {
-        if (m->rx_off + len > m->rx_len) {
-            return ESP_ERR_TIMEOUT;
-        }
-        memcpy(rx, m->rx_queue + m->rx_off, len);
-        m->rx_off += len;
-    }
-    return ESP_OK;
-}
-
-static bool fp_irq_active(void *ctx)
-{
-    (void)ctx;
-    return true;
-}
-
-static int64_t s_now_ms = 10000;
-static int64_t fp_now_ms(void *ctx)
-{
-    (void)ctx;
-    return s_now_ms;
-}
-
-static void fp_delay_ms(void *ctx, uint32_t ms)
-{
-    auto *m = static_cast<FpMock *>(ctx);
-    m->total_delay_ms += ms;
-    s_now_ms += ms;
-}
-
-static void init_enrolled_record(muse_pass_rec_t *rec, const char *digits)
+static void init_enrolled_pin(muse_pass_rec_t *rec, const char *digits)
 {
     muse_pass_t tmp;
     muse_pass_init(&tmp, nullptr, 0);
@@ -294,6 +218,17 @@ static void init_enrolled_record(muse_pass_rec_t *rec, const char *digits)
         1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16
     };
     assert(muse_pass_set(&tmp, digits, salt, test_sha256));
+    *rec = tmp.rec;
+}
+
+static void init_enrolled_pattern(charm_pattern_rec_t *rec, const uint8_t *nodes, size_t len)
+{
+    charm_pattern_t tmp;
+    charm_pattern_init(&tmp, nullptr, 0);
+    uint8_t salt[CHARM_PATTERN_SALT_LEN] = {
+        21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36
+    };
+    assert(charm_pattern_set(&tmp, nodes, len, salt, test_sha256));
     *rec = tmp.rec;
 }
 
@@ -315,83 +250,74 @@ static void test_privacy_lock_and_auth()
     charm_privacy_policy_t pol_live = charm_privacy_policy(CHARM_PRIVACY_LIVE);
     assert(pol_live.mic_allowed && pol_live.talk_allowed && pol_live.snap_allowed && !pol_live.force_locked);
 
-    /* 2. Init PCA9535 + SPI3 + FP1 + unified auth */
-    AuthPcaMock pca;
-    charm_i2c_ops_t ops = { pca_write, pca_write_read, &pca };
-    charm_exp_t exp;
-    assert(charm_exp_init(&exp, &ops, CHARM_I2C_ADDR_PCA9535) == ESP_OK);
-    assert(charm_spi3_init() == ESP_OK);
-
-    FpMock fp_mock;
-    charm_fp_transport_t fp_tr = {
-        fp_spi_xfer,
-        nullptr,
-        fp_irq_active,
-        fp_now_ms,
-        fp_delay_ms,
-        &fp_mock,
-    };
-    charm_fp_t fp;
-    assert(charm_fp_init(&fp, &exp, &fp_tr) == ESP_OK);
-
-    muse_pass_rec_t rec;
-    init_enrolled_record(&rec, "1357");
+    /* 2. Init Pattern + PIN fallback + BLE proximity + BMI270 motion-hold */
+    const uint8_t pat_ok[5] = {0, 1, 2, 5, 8};
+    const uint8_t pat_bad[4] = {0, 4, 8, 7};
+    charm_pattern_rec_t pat_rec;
+    muse_pass_rec_t pin_rec;
+    init_enrolled_pattern(&pat_rec, pat_ok, sizeof(pat_ok));
+    init_enrolled_pin(&pin_rec, "1357");
 
     charm_auth_t auth;
-    assert(charm_auth_init(&auth, &fp, &rec, false, 1000, test_sha256) == ESP_OK);
+    assert(charm_auth_init(&auth, &pat_rec, false, &pin_rec, false, 1000, test_sha256) == ESP_OK);
     assert(charm_auth_is_locked(&auth));
 
-    /* SW3 = LOCK blocks FP1 and keeps session locked */
+    /* SW3 = LOCK blocks BLE proximity, pattern, and PIN unlock */
     charm_auth_apply_privacy(&auth, CHARM_PRIVACY_LOCK);
+    charm_auth_ble_update(&auth, true, -60, 2000);
     assert(charm_auth_is_locked(&auth));
-    assert(!charm_auth_fp_allowed(&auth, 2000));
-    charm_fp_match_t match = {};
-    assert(charm_auth_try_fingerprint(&auth, &match, 500, 2000) == ESP_ERR_NOT_SUPPORTED);
+    assert(charm_auth_authorize_sensitive_reset(&auth, "1357", nullptr, 0, 2500) == ESP_ERR_INVALID_STATE);
 
-    /* SW3 = MIC_OFF allows FP1 unlock & powers down FP_PWR_EN afterwards */
+    /* Leaving BLE link range clears manual lock hold; moving SW3 to MIC_OFF + returning unlocks */
+    charm_auth_ble_update(&auth, false, -127, 3000);
     charm_auth_apply_privacy(&auth, CHARM_PRIVACY_MIC_OFF);
-    assert(charm_auth_fp_allowed(&auth, 3000));
-    fp_queue_verify_result(&fp_mock, true);
-    assert(charm_auth_try_fingerprint(&auth, &match, 500, 3000) == ESP_OK);
-    assert(match.matched && !charm_auth_is_locked(&auth));
-    assert((charm_exp_get_output_shadow(&exp) & CHARM_EXP_FP_PWR_EN) == 0u);
-
-    /* 3. Five wrong PIN attempts -> MUSE_PASS_WAIT backoff from real muse_passcode_core.c */
-    muse_pass_lock_now(&auth.pass);
     assert(charm_auth_is_locked(&auth));
+    /* Unauthenticated BLE link NEVER auto-unlocks */
+    charm_auth_ble_update(&auth, false, -55, 3500);
+    assert(charm_auth_is_locked(&auth));
+    /* Bonded & authenticated BLE link at -70 dBm (>= -72) auto-unlocks */
+    charm_auth_ble_update(&auth, true, -70, 4000);
+    assert(auth.ble.nearby && !charm_auth_is_locked(&auth));
+
+    /* Hysteresis & 10s debounce: momentary dip to -85 dBm for 5s does NOT drop nearby;
+     * returning to -78 dBm (in [-82, -72)) keeps nearby; staying < -82 dBm for 10s drops nearby. */
+    charm_auth_ble_update(&auth, true, -85, 5000);
+    assert(auth.ble.nearby);
+    charm_auth_ble_update(&auth, true, -85, 9000);
+    assert(auth.ble.nearby);
+    charm_auth_ble_update(&auth, true, -78, 10000);
+    assert(auth.ble.nearby && auth.ble.low_rssi_since_ms == 0);
+    charm_auth_ble_update(&auth, true, -85, 11000);
+    charm_auth_ble_update(&auth, true, -85, 20999);
+    assert(auth.ble.nearby);
+    charm_auth_ble_update(&auth, true, -85, 21000);
+    assert(!auth.ble.nearby);
+
+    /* 3. BMI270 motion-hold: moving keeps session unlocked past 300s; still for 300s while !ble.nearby locks */
+    charm_auth_imu_tick(&auth, true, 100000);
+    charm_auth_imu_tick(&auth, false, 399999);
+    assert(!charm_auth_is_locked(&auth));
+    charm_auth_imu_tick(&auth, false, 400000);
+    assert(charm_auth_is_locked(&auth) && auth.imu.still_locked);
+
+    /* 4. Pattern unlock + 5-try backoff + PIN fallback */
     for (int i = 0; i < 4; i++) {
-        assert(charm_auth_try_pin(&auth, "0000", 100000 + (int64_t)i * 1000) == MUSE_PASS_WRONG);
+        assert(charm_auth_try_pattern(&auth, pat_bad, sizeof(pat_bad), 410000 + i * 1000) ==
+               CHARM_PATTERN_WRONG);
     }
-    assert(charm_auth_try_pin(&auth, "0000", 105000) == MUSE_PASS_WAIT);
-    /* Active PIN backoff must ALSO block fingerprint unlock so FP cannot bypass lockout */
-    assert(!charm_auth_fp_allowed(&auth, 106000));
-    assert(charm_auth_try_fingerprint(&auth, &match, 500, 106000) == ESP_ERR_NOT_SUPPORTED);
-    assert(charm_auth_try_pin(&auth, "1357", 106000) == MUSE_PASS_WAITING);
-    /* Wait 30 s for backoff to expire */
-    assert(charm_auth_try_pin(&auth, "1357", 136000) == MUSE_PASS_RIGHT);
+    assert(charm_auth_try_pattern(&auth, pat_bad, sizeof(pat_bad), 415000) == CHARM_PATTERN_WAIT);
+    /* Active pattern backoff MUST block BLE proximity auto-unlock */
+    charm_auth_ble_update(&auth, true, -60, 416000);
+    assert(charm_auth_is_locked(&auth));
+    /* PIN fallback still unlocks if not in PIN backoff, or pattern unlocks after 30s */
+    assert(charm_auth_try_pattern(&auth, pat_ok, sizeof(pat_ok), 416000) == CHARM_PATTERN_WAITING);
+    assert(charm_auth_try_pattern(&auth, pat_ok, sizeof(pat_ok), 446000) == CHARM_PATTERN_RIGHT);
     assert(!charm_auth_is_locked(&auth));
 
-    /* 4. Five failed FP1 touches -> require PIN fallback */
-    muse_pass_lock_now(&auth.pass);
-    for (unsigned i = 0; i < CHARM_FP_MAX_FAILS_BEFORE_PIN; i++) {
-        fp_queue_verify_result(&fp_mock, false);
-        assert(charm_auth_try_fingerprint(&auth, &match, 500, 150000 + (int64_t)i * 3000) == ESP_ERR_NOT_FOUND);
-    }
-    assert(auth.fp_fallback_pin_required);
-    assert(fp_mock.total_delay_ms >= 5u * 2000u);
-    assert(!charm_auth_fp_allowed(&auth, 170000));
-    assert(charm_auth_try_fingerprint(&auth, &match, 500, 170000) == ESP_ERR_NOT_SUPPORTED);
-    /* Valid PIN clears fp_fallback_pin_required */
-    assert(charm_auth_try_pin(&auth, "1357", 206000) == MUSE_PASS_RIGHT);
-    assert(!auth.fp_fallback_pin_required);
-
-    /* 5. Sensitive reset (charm.wipe) requires valid PIN */
-    assert(charm_auth_authorize_sensitive_reset(&auth, "9999", 210000) == ESP_ERR_INVALID_STATE);
-    assert(charm_auth_authorize_sensitive_reset(&auth, "1357", 211000) == ESP_OK);
-
-    charm_fp_deinit(&fp);
-    charm_spi3_deinit();
-    charm_exp_deinit(&exp);
+    /* 5. Sensitive reset (charm.wipe) requires valid PIN or pattern */
+    assert(charm_auth_authorize_sensitive_reset(&auth, "9999", nullptr, 0, 450000) == ESP_ERR_INVALID_STATE);
+    assert(charm_auth_authorize_sensitive_reset(&auth, "1357", nullptr, 0, 451000) == ESP_OK);
+    assert(charm_auth_authorize_sensitive_reset(&auth, nullptr, pat_ok, sizeof(pat_ok), 452000) == ESP_OK);
 }
 
 static int64_t s_test_now_ms = 10000;
@@ -452,10 +378,10 @@ static void test_product_control_extension()
     charm_radio_hysteresis_init(&radio);
 
     muse_pass_rec_t rec;
-    init_enrolled_record(&rec, "2468");
+    init_enrolled_pin(&rec, "2468");
 
     charm_auth_t auth;
-    assert(charm_auth_init(&auth, nullptr, &rec, false, 1000, test_sha256) == ESP_OK);
+    assert(charm_auth_init(&auth, nullptr, false, &rec, false, 1000, test_sha256) == ESP_OK);
 
     static const uint8_t fake_jpeg[] = {0xFFu, 0xD8u, 0xFFu, 0xE0u, 0x11u, 0x22u, 0xFFu, 0xD9u};
     CamMock cam_mock{fake_jpeg, sizeof(fake_jpeg)};

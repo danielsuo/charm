@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Dual PCA9535AHF,128 (U15 @ 0x20 + U26 @ 0x21) 16-bit I2C GPIO expander driver.
- * Guarantees boot output states (0 for U15 rails; FP_CS_N=1 for U26) are written
+ * Guarantees boot output states (0 for U15/U26 switched rails) are written
  * BEFORE Configuration direction registers switch outputs out of Hi-Z POR state.
  */
 #pragma once

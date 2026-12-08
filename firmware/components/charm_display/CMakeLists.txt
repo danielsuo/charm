@@ -1,10 +1,12 @@
 idf_component_register(
     SRCS
         "charm_display.c"
+        "charm_pattern_ui.c"
     INCLUDE_DIRS
         "include"
     REQUIRES
         board_charm_v6
+        charm_auth
         driver
         esp_driver_gpio
         esp_driver_i2c

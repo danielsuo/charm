@@ -29,9 +29,9 @@ static esp_err_t build_cat1_bis_cmds(const charm_modem_profile_t *self,
     cmds_out[k++] = "AT";
     cmds_out[k++] = "ATE0";
     cmds_out[k++] = "AT+CMEE=2";
-#if !defined(ESP_PLATFORM) || defined(CONFIG_CHARM_CELLULAR_MFF2_DISABLE_SIM_DET)
-    /* U4 is a soldered MFF2 eSIM; disable mechanical SIM_DET hot-swap polling. */
-    cmds_out[k++] = "AT+QSIMDET=0,0";
+#if !defined(ESP_PLATFORM) || defined(CONFIG_CHARM_CELLULAR_SIM_DET_HOTPLUG)
+    /* S2 J8 (XUNPU SMN-305-ARP7): S/W opens high (+1V8_CELL via R52) when card inserted -> U3 Pin 79 USIM_DET. */
+    cmds_out[k++] = "AT+QSIMDET=1,1";
 #endif
     cmds_out[k++] = "AT+CPIN?";
     cmds_out[k++] = apn_cmd_buf;

@@ -4,7 +4,7 @@
  *
  * Modular cellular modem driver for Charm v6 (L1a-S1).
  * Supports interchangeable modem profiles via charm_modem_profile_t:
- *   - Cat-1 bis (preferred default, Quectel EG800Q-NA + U4 soldered MFF2 eSIM:
+ *   - Cat-1 bis (preferred default, Quectel EG800Q-NA + J8 Nano-SIM hotplug:
  *     AT+QSIMDET=0,0 / AT+CGDCONT / ATD*99# / AT+QPOWD; default APN iot.1nce.net)
  *   - SIM7080G  (LTE-M / NB-IoT, AT+CNMP / AT+CMNB / AT+CPOWD=1)
  */

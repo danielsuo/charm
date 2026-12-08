@@ -135,6 +135,14 @@ static bool charm_product_invoke(const char *command,
         cJSON_AddStringToObject(res, "board", CHARM_BOARD_NAME);
         cJSON_AddBoolToObject(res, "locked",
                               s_ctrl_auth ? charm_auth_is_locked(s_ctrl_auth) : false);
+        cJSON_AddBoolToObject(res, "ble_nearby",
+                              s_ctrl_auth ? s_ctrl_auth->ble.nearby : false);
+        cJSON_AddBoolToObject(res, "imu_still_locked",
+                              s_ctrl_auth ? s_ctrl_auth->imu.still_locked : false);
+        cJSON_AddBoolToObject(res, "pattern_enabled",
+                              s_ctrl_auth ? (s_ctrl_auth->pattern.rec.on != 0u) : false);
+        cJSON_AddBoolToObject(res, "pin_enabled",
+                              s_ctrl_auth ? (s_ctrl_auth->pass.rec.on != 0u) : false);
         cJSON_AddNumberToObject(res, "queue_depth",
                                 s_ctrl_queue ? (double)charm_sdcard_queue_count(s_ctrl_queue) : 0.0);
         cJSON_AddBoolToObject(res, "locate_active",
@@ -167,7 +175,7 @@ static bool charm_product_invoke(const char *command,
         cJSON *pin_j = params ? cJSON_GetObjectItem(params, "pin") : nullptr;
         const char *pin = (pin_j && cJSON_IsString(pin_j)) ? pin_j->valuestring : nullptr;
         if (!pin || strlen(pin) != MUSE_PASS_DIGITS ||
-            charm_auth_authorize_sensitive_reset(s_ctrl_auth, pin, charm_ctrl_now_ms()) != ESP_OK) {
+            charm_auth_authorize_sensitive_reset(s_ctrl_auth, pin, nullptr, 0u, charm_ctrl_now_ms()) != ESP_OK) {
             cJSON_AddBoolToObject(res, "ok", false);
             cJSON_AddStringToObject(res, "error", "pin_required");
             queue_result(generation, request_id, res);

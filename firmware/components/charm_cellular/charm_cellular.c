@@ -357,7 +357,7 @@ esp_err_t charm_cellular_connect_at(charm_cellular_t *ctx, bool enter_ppp)
         err = ctx->transport.send_at(ctx->transport.ctx, cmds[i], resp, sizeof(resp), 2000);
         if (err != ESP_OK) {
             if (strncmp(cmds[i], "AT+QSIMDET=", 11) == 0) {
-                /* Best-effort for soldered MFF2 eSIM; ignore if variant lacks +QSIMDET. */
+                /* Best-effort for SIM hotplug detection; ignore if variant lacks +QSIMDET. */
                 continue;
             }
 #if defined(ESP_PLATFORM)

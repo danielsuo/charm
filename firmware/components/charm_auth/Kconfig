@@ -1,0 +1,36 @@
+menu "Charm Lock & Proximity Security"
+
+    config CHARM_BLE_UNLOCK_RSSI_DBM
+        int "BLE paired-phone auto-unlock RSSI threshold (dBm)"
+        range -95 -30
+        default -72
+        help
+            Bonded LE Secure Connections + MITM link at or above this RSSI
+            keeps or unlocks the Charm session automatically (unless SW3 is LOCK).
+
+    config CHARM_BLE_LOCK_RSSI_DBM
+        int "BLE paired-phone out-of-range RSSI threshold (dBm)"
+        range -105 -40
+        default -82
+        help
+            Hysteresis lower bound. When RSSI stays below this threshold for
+            CHARM_BLE_RSSI_DEBOUNCE_MS (or link disconnects), BLE proximity clears.
+
+    config CHARM_BLE_RSSI_DEBOUNCE_MS
+        int "BLE out-of-range RSSI debounce (ms)"
+        range 1000 60000
+        default 10000
+        help
+            Continuous duration below CHARM_BLE_LOCK_RSSI_DBM before BLE proximity
+            drops, preventing momentary body-shielding RSSI dips from locking.
+
+    config CHARM_IMU_STILL_LOCK_SEC
+        int "BMI270 stillness auto-lock timeout (seconds)"
+        range 30 3600
+        default 300
+        help
+            While BMI270 detects motion, the device stays unlocked. Once
+            stationary for this many seconds AND paired-phone BLE is not nearby,
+            the session transitions to locked.
+
+endmenu
