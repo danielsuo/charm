@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Offline /sdcard store-and-forward queue for voice & photo-note turns.
- * Bounded JPEG <= 150 KB, FIFO sequence ordering, and oldest-eviction on cap.
+ * Bounded JPEG <= 1 MiB (OV5640 5 MP / OV2640 fallback), FIFO ordering, oldest-eviction on cap.
  */
 #pragma once
 
@@ -17,7 +17,7 @@
 extern "C" {
 #endif
 
-#define CHARM_PHOTO_MAX_BYTES   (150u * 1024u)
+#define CHARM_PHOTO_MAX_BYTES   (1024u * 1024u)
 #define CHARM_QUEUE_MAX_ITEMS   32u
 #define CHARM_QUEUE_DEFAULT_DIR "/sdcard/charm_q"
 

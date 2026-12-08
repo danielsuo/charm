@@ -16,7 +16,19 @@ menu "Charm Cellular Modem"
     endchoice
 
     config CHARM_CELLULAR_DEFAULT_APN
-        string "Default cellular APN"
-        default "hologram"
+        string "Default cellular APN (U4 MFF2 soldered eSIM)"
+        default "iot.1nce.net"
+        help
+            Default PDP context APN for the soldered U4 MFF2 industrial eSIM.
+            Common multi-IMSI eSIM APNs: "iot.1nce.net" (1NCE), "soracom.io"
+            (Soracom), "onomondo" (Onomondo), or "hologram" (Hologram).
+
+    config CHARM_CELLULAR_MFF2_DISABLE_SIM_DET
+        bool "Disable hot-swap SIM_DET polling for soldered U4 MFF2 eSIM"
+        default y
+        help
+            U4 is a permanently soldered MFF2 eSIM with no mechanical card-detect
+            switch. Emits AT+QSIMDET=0,0 during Cat-1 bis (EG800Q-NA) init so
+            the modem never treats a floating/unused SIM_DET pin as absent SIM.
 
 endmenu

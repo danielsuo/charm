@@ -2,8 +2,8 @@
  * Copyright (c) 2026 Charm Contributors
  * SPDX-License-Identifier: Apache-2.0
  *
- * Bridges J6 OV2640 8-bit DVP camera into upstream muse-gadget-sdk
- * camera_register() without modifying third_party/muse-gadget-sdk.
+ * Bridges J6 OV5640-FF 5 MP (2592x1944 JPEG) / OV2640 fallback 8-bit DVP camera
+ * into upstream muse-gadget-sdk camera_register() without modifying third_party/muse-gadget-sdk.
  */
 
 #include "charm_camera.h"
@@ -19,7 +19,7 @@ static const char *TAG = "charm.cam_muse";
 static charm_cam_transport_t s_cam_tr;
 static charm_camera_t s_cam;
 
-static esp_err_t ov2640_muse_capture(camera_frame_t *out)
+static esp_err_t charm_muse_capture(camera_frame_t *out)
 {
     if (!out || !s_cam.initialized) {
         return ESP_ERR_INVALID_ARG;
@@ -42,15 +42,18 @@ static esp_err_t ov2640_muse_capture(camera_frame_t *out)
         return err;
     }
 
+    uint16_t w = CHARM_CAM_MAX_WIDTH;
+    uint16_t h = CHARM_CAM_MAX_HEIGHT;
+    charm_camera_last_frame_info(&w, &h, NULL);
     out->jpeg = buf;
     out->len = jpeg_len;
-    out->width = 640;
-    out->height = 480;
+    out->width = w;
+    out->height = h;
     out->priv = buf;
     return ESP_OK;
 }
 
-static void ov2640_muse_release(camera_frame_t *frame)
+static void charm_muse_release(camera_frame_t *frame)
 {
     if (frame && frame->priv) {
         free(frame->priv);
@@ -60,13 +63,13 @@ static void ov2640_muse_release(camera_frame_t *frame)
     }
 }
 
-static const camera_driver_t s_ov2640_drv = {
-    .name = "ov2640-dvp",
-    .max_width = 640,
-    .max_height = 480,
+static const camera_driver_t s_charm_cam_drv = {
+    .name = "ov5640-dvp",
+    .max_width = CHARM_CAM_MAX_WIDTH,
+    .max_height = CHARM_CAM_MAX_HEIGHT,
     .init = NULL,
-    .capture = ov2640_muse_capture,
-    .release = ov2640_muse_release,
+    .capture = charm_muse_capture,
+    .release = charm_muse_release,
     .stream_start = NULL,
     .stream_stop = NULL,
 };
@@ -82,10 +85,10 @@ esp_err_t charm_camera_register_muse(charm_exp_t *exp, charm_exp_t *exp2)
     }
     err = charm_camera_init(&s_cam, exp, exp2, &s_cam_tr);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "charm_camera_init(OV2640) failed: %s", esp_err_to_name(err));
+        ESP_LOGE(TAG, "charm_camera_init(OV5640/OV2640) failed: %s", esp_err_to_name(err));
         return err;
     }
-    camera_register(&s_ov2640_drv);
+    camera_register(&s_charm_cam_drv);
     return ESP_OK;
 }
 #endif

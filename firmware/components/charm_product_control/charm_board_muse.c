@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Implements muse_board_t (__wrap_muse_board_get) and runtime wiring for
- * Charm v6 (480x480 CO5300 AMOLED + CST9220 touch + 32 GB eMMC + SPI3 FP1)
+ * Charm v6 (1.93" 368x448 CFAL368448A0-0193DW CH13620 AMOLED + CST816D touch +
+ * 32 GB eMMC + SPI3 FP1 + OV5640-FF 5MP / OV2640 fallback + MFF2 eSIM)
  * without modifying third_party/muse-gadget-sdk.
  */
 
@@ -89,7 +90,7 @@ static esp_err_t charm_muse_init(void)
         }
 
         if (charm_camera_register_muse(exp, exp2) != ESP_OK) {
-            ESP_LOGW(TAG, "OV2640 DVP Muse camera registration unavailable");
+            ESP_LOGW(TAG, "OV5640/OV2640 DVP Muse camera registration unavailable");
         }
         (void)charm_sdcard_queue_init(&s_queue, "/sdcard/charm_q", 128u);
 
@@ -250,8 +251,8 @@ static const muse_board_t s_charm_board = {
     .no_ring = true,
     .touch = true,
     .touch_talk = true,
-    .diagonal_in = 2.16f,
-    .panel_w_mm = 38.8,
+    .diagonal_in = 1.93f,
+    .panel_w_mm = 31.16,
     .talk_button = "TALK",
     .aux_button = "SNAP",
     .power_button = "POWER",

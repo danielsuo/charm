@@ -7,6 +7,10 @@
 
 #include <string.h>
 
+static uint16_t s_last_width = CHARM_CAM_MAX_WIDTH;
+static uint16_t s_last_height = CHARM_CAM_MAX_HEIGHT;
+static uint16_t s_last_pid = 0;
+
 #if defined(ESP_PLATFORM)
 #include "driver/ledc.h"
 #include "esp_camera.h"
@@ -64,19 +68,23 @@ static esp_err_t esp_cam_capture_jpeg(void *ctx,
         .ledc_timer = LEDC_TIMER_0,
         .ledc_channel = LEDC_CHANNEL_0,
         .pixel_format = PIXFORMAT_JPEG,
-        .frame_size = FRAMESIZE_VGA,
+        .frame_size = FRAMESIZE_5MP, /* OV5640-FF 2592x1944; auto-clamped for OV2640 fallback */
         .jpeg_quality = 14,
         .fb_count = 1,
         .fb_location = CAMERA_FB_IN_PSRAM,
         .grab_mode = CAMERA_GRAB_WHEN_EMPTY,
-        .jpeg_buffer_size = 0,
+        .jpeg_buffer_size = CHARM_CAM_MAX_FRAME_BYTES,
     };
 
     esp_err_t err = charm_i2c0_run_with_mux(CHARM_I2C_MUX_CH_CAM, cam_init_mux_cb, &cfg);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "esp_camera_init(OV2640) failed: %s", esp_err_to_name(err));
+        ESP_LOGE(TAG, "esp_camera_init(OV5640/OV2640) failed: %s", esp_err_to_name(err));
         return err;
     }
+
+    sensor_t *sensor = esp_camera_sensor_get();
+    s_last_pid = sensor ? sensor->id.PID : 0;
+    ESP_LOGI(TAG, "DVP sensor probed PID=0x%04x", (unsigned)s_last_pid);
 
     camera_fb_t *fb = esp_camera_fb_get();
     if (!fb) {
@@ -86,6 +94,8 @@ static esp_err_t esp_cam_capture_jpeg(void *ctx,
     } else {
         memcpy(jpeg_out, fb->buf, fb->len);
         *jpeg_len_out = fb->len;
+        s_last_width = (uint16_t)fb->width;
+        s_last_height = (uint16_t)fb->height;
         err = ESP_OK;
     }
     if (fb) {
@@ -95,6 +105,19 @@ static esp_err_t esp_cam_capture_jpeg(void *ctx,
     return err;
 }
 #endif
+
+void charm_camera_last_frame_info(uint16_t *w_out, uint16_t *h_out, uint16_t *pid_out)
+{
+    if (w_out) {
+        *w_out = s_last_width;
+    }
+    if (h_out) {
+        *h_out = s_last_height;
+    }
+    if (pid_out) {
+        *pid_out = s_last_pid;
+    }
+}
 
 esp_err_t charm_camera_esp_transport_init(charm_cam_transport_t *out_transport,
                                           charm_exp_t *exp,
@@ -175,7 +198,7 @@ esp_err_t charm_camera_set_power(charm_camera_t *cam, bool on)
     if (cam->transport.delay_ms) {
         cam->transport.delay_ms(cam->transport.ctx, 20);
     }
-    /* OV2640 active: PWDN=0 (normal), pulse RST_N LOW->HIGH. */
+    /* OV5640/OV2640 active: PWDN=0 (normal), pulse RST_N LOW->HIGH. */
     err = charm_exp_update_outputs(cam->exp2, 0u, CHARM_EXP2_CAM_PWDN | CHARM_EXP2_CAM_RST_N);
     if (err == ESP_OK) {
         if (cam->transport.delay_ms) {

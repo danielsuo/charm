@@ -326,12 +326,16 @@ static esp_err_t i2c0_scan_unlocked(const charm_i2c_ops_t *i2c, charm_i2c0_inven
             out_inv->drv2605 = probe_addr(i2c, CHARM_I2C_ADDR_DRV2605L, 0x00u, NULL);
         }
         if (charm_i2c_mux_select(i2c, CHARM_I2C_MUX_CH_CAM) == ESP_OK) {
-            out_inv->ov2640 = probe_addr(i2c, CHARM_I2C_ADDR_CAM, 0x0Au, NULL);
+            const uint8_t ov5640_pid_reg[2] = {0x30u, 0x0Au};
+            uint8_t ov5640_pid_hi = 0;
+            out_inv->ov5640 = (i2c->write_read(i2c->ctx, CHARM_I2C_ADDR_CAM_OV5640,
+                                               ov5640_pid_reg, sizeof(ov5640_pid_reg),
+                                               &ov5640_pid_hi, 1) == ESP_OK) &&
+                              (ov5640_pid_hi == 0x56u);
+            out_inv->ov2640 = probe_addr(i2c, CHARM_I2C_ADDR_CAM_OV2640, 0x0Au, NULL);
         }
         if (charm_i2c_mux_select(i2c, CHARM_I2C_MUX_CH_TOUCH) == ESP_OK) {
-            const uint8_t cst_reg16[2] = {0xD0u, 0x00u};
-            uint8_t cst_rx[7] = {0};
-            out_inv->cst9220 = (i2c->write_read(i2c->ctx, CHARM_I2C_ADDR_TOUCH, cst_reg16, 2, cst_rx, 1) == ESP_OK);
+            out_inv->cst816d = probe_addr(i2c, CHARM_I2C_ADDR_TOUCH, 0x02u, NULL);
         }
         (void)charm_i2c_mux_select(i2c, s_default_mux_mask);
     }
@@ -571,31 +575,24 @@ esp_err_t charm_haptics_standby(const charm_i2c_ops_t *i2c)
     return run_mux_bracketed(i2c, CHARM_I2C_MUX_CH_HAPTIC, haptics_standby_op, NULL);
 }
 
-/* --- TP1 CST9220 (0x5A behind U25 TCA9548APWR Ch1) --- */
+/* --- TP1 CST816D (0x15 behind U25 TCA9548APWR Ch2 = 0x04) --- */
 static esp_err_t touch_read_op(const charm_i2c_ops_t *i2c, void *arg)
 {
     charm_touch_point_t *out = (charm_touch_point_t *)arg;
-    const uint8_t reg16[2] = {0xD0u, 0x00u};
-    uint8_t buf[7] = {0};
-    esp_err_t err = i2c->write_read(i2c->ctx, CHARM_I2C_ADDR_TOUCH, reg16, 2, buf, sizeof(buf));
+    const uint8_t reg_finger = 0x02u;
+    uint8_t buf[5] = {0};
+    esp_err_t err = i2c->write_read(i2c->ctx, CHARM_I2C_ADDR_TOUCH, &reg_finger, 1, buf, sizeof(buf));
     if (err != ESP_OK) {
         return err;
     }
-    if (i2c->write) {
-        const uint8_t ack[3] = {0xD0u, 0x00u, 0xABu};
-        (void)i2c->write(i2c->ctx, CHARM_I2C_ADDR_TOUCH, ack, sizeof(ack));
-    }
 
-    uint8_t state = buf[0] & 0x0Fu;
-    uint8_t pts = buf[5] & 0x0Fu;
-    if (pts == 0u && state == 0x06u) {
-        pts = 1u;
-    }
+    uint8_t pts = buf[0] & 0x0Fu;
+    uint8_t ev = (buf[1] >> 6) & 0x03u; /* 0=Press, 1=Lift, 2=Contact */
     out->points = pts;
-    out->touched = (state == 0x06u && pts > 0u && pts <= 5u);
+    out->touched = (pts > 0u && ev != 1u);
     out->event_flag = out->touched ? 0u : 1u;
-    out->x = (uint16_t)(((uint16_t)buf[1] << 4) | ((buf[3] >> 4) & 0x0Fu));
-    out->y = (uint16_t)(((uint16_t)buf[2] << 4) | (buf[3] & 0x0Fu));
+    out->x = (uint16_t)(((uint16_t)(buf[1] & 0x0Fu) << 8) | (uint16_t)buf[2]);
+    out->y = (uint16_t)(((uint16_t)(buf[3] & 0x0Fu) << 8) | (uint16_t)buf[4]);
     return ESP_OK;
 }
 
@@ -606,6 +603,21 @@ esp_err_t charm_touch_read(const charm_i2c_ops_t *i2c, charm_touch_point_t *out)
     }
     memset(out, 0, sizeof(*out));
     return run_mux_bracketed(i2c, CHARM_I2C_MUX_CH_TOUCH, touch_read_op, out);
+}
+
+static esp_err_t touch_sleep_op(const charm_i2c_ops_t *i2c, void *arg)
+{
+    (void)arg;
+    /* CST816D Standby/Deep-Sleep mode (reg 0xE5 = 0x03). */
+    return write_reg8(i2c, CHARM_I2C_ADDR_TOUCH, 0xE5u, 0x03u);
+}
+
+esp_err_t charm_touch_sleep(const charm_i2c_ops_t *i2c)
+{
+    if (!i2c || !i2c->write) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    return run_mux_bracketed(i2c, CHARM_I2C_MUX_CH_TOUCH, touch_sleep_op, NULL);
 }
 
 /* --- U17 ST25DV04K (0x57 sys UID @ 0x0018..0x001F) --- */

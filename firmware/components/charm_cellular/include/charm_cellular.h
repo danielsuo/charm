@@ -2,9 +2,10 @@
  * Copyright (c) 2026 Charm Contributors
  * SPDX-License-Identifier: Apache-2.0
  *
- * Modular cellular modem driver for Charm v6.
+ * Modular cellular modem driver for Charm v6 (L1a-S1).
  * Supports interchangeable modem profiles via charm_modem_profile_t:
- *   - Cat-1 bis (preferred default, Quectel EG800Q-NA: AT+CGDCONT / ATD*99# / AT+QPOWD)
+ *   - Cat-1 bis (preferred default, Quectel EG800Q-NA + U4 soldered MFF2 eSIM:
+ *     AT+QSIMDET=0,0 / AT+CGDCONT / ATD*99# / AT+QPOWD; default APN iot.1nce.net)
  *   - SIM7080G  (LTE-M / NB-IoT, AT+CNMP / AT+CMNB / AT+CPOWD=1)
  */
 #pragma once

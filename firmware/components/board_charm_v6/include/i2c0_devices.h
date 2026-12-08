@@ -2,15 +2,15 @@
  * Copyright (c) 2026 Charm Contributors
  * SPDX-License-Identifier: Apache-2.0
  *
- * Shared I2C0 (400 kHz, GPIO14 SCL / GPIO15 SDA) bus + drivers for Charm v6 (Option 2D):
+ * Shared I2C0 (400 kHz, GPIO14 SCL / GPIO15 SDA) bus + drivers for Charm v6 (L1a-S1):
  *   - U15 PCA9535AHF,128 (0x20) Primary 16-bit GPIO expander
  *   - U26 PCA9535AHF,128 (0x21) Secondary 16-bit GPIO expander
  *   - U6  MAX17048G+T10  (0x36) 1S LiPo fuel gauge
  *   - U11 ST25DV04KC     (0x53 user / 0x57 sys) NFC Type-5 tag
  *   - U25 TCA9548APWR    (0x70) 8-ch I2C mux:
- *       - Ch0 (0x01, SD0/SC0): U12 DRV2605L @ 0x5A
- *       - Ch1 (0x02, SD1/SC1): J6  OV2640   @ 0x30 (when CAM_PWR_EN=1)
- *       - Ch2 (0x04, SD2/SC2): TP1 CST9220  @ 0x5A
+ *       - Ch0 (0x01, SD0/SC0): U12 DRV2605L        @ 0x5A
+ *       - Ch1 (0x02, SD1/SC1): J6  OV5640/OV2640   @ 0x3C / 0x30 (when CAM_PWR_EN=1)
+ *       - Ch2 (0x04, SD2/SC2): TP1 CST816D         @ 0x15
  *   - U10 BMI270         (0x68) 6-axis IMU
  */
 #pragma once
@@ -52,8 +52,9 @@ typedef struct {
     bool bmi270;
     bool tca9548;
     bool drv2605;
+    bool ov5640;
     bool ov2640;
-    bool cst9220;
+    bool cst816d;
     bool st25dv_user;
     bool st25dv_sys;
 } charm_i2c0_inventory_t;
@@ -87,8 +88,9 @@ esp_err_t charm_haptics_init(const charm_i2c_ops_t *i2c, bool lra_mode);
 esp_err_t charm_haptics_play_effect(const charm_i2c_ops_t *i2c, uint8_t waveform_id);
 esp_err_t charm_haptics_standby(const charm_i2c_ops_t *i2c);
 
-/* TP1 CST9220 (0x5A behind U25 TCA9548APWR Ch1 = 0x02) */
+/* TP1 CST816D (0x15 behind U25 TCA9548APWR Ch2 = 0x04) */
 esp_err_t charm_touch_read(const charm_i2c_ops_t *i2c, charm_touch_point_t *out);
+esp_err_t charm_touch_sleep(const charm_i2c_ops_t *i2c);
 
 /* U17 ST25DV04K (0x53 / 0x57) */
 esp_err_t charm_nfc_read_uid(const charm_i2c_ops_t *i2c, uint8_t uid_out[8]);

@@ -25,6 +25,7 @@ typedef struct {
     uint8_t fg_regs[32];
     uint8_t bmi_regs[128];
     uint8_t cam_regs[16];
+    uint8_t ov5640_pid[2];
     uint8_t mux_mask;
     uint8_t drv_regs[32];
     uint8_t cst_regs[8];
@@ -66,7 +67,7 @@ static esp_err_t fake_i2c_write(void *ctx, uint8_t addr7, const uint8_t *tx, siz
         bus->mux_mask = tx[0];
         return ESP_OK;
     }
-    if (addr7 == CHARM_I2C_ADDR_CAM && tx_len >= 2) {
+    if (addr7 == CHARM_I2C_ADDR_CAM_OV2640 && tx_len >= 2) {
         if (bus->mux_mask == CHARM_I2C_MUX_CH_CAM) {
             uint8_t reg = tx[0];
             for (size_t i = 1; i < tx_len && (reg + i - 1) < sizeof(bus->cam_regs); i++) {
@@ -75,6 +76,9 @@ static esp_err_t fake_i2c_write(void *ctx, uint8_t addr7, const uint8_t *tx, siz
             return ESP_OK;
         }
         return ESP_ERR_INVALID_STATE;
+    }
+    if (addr7 == CHARM_I2C_ADDR_CAM_OV5640 && tx_len >= 3) {
+        return (bus->mux_mask == CHARM_I2C_MUX_CH_CAM) ? ESP_OK : ESP_ERR_INVALID_STATE;
     }
     if (addr7 == CHARM_I2C_ADDR_MAX17048 && tx_len >= 2) {
         uint8_t reg = tx[0];
@@ -90,7 +94,7 @@ static esp_err_t fake_i2c_write(void *ctx, uint8_t addr7, const uint8_t *tx, siz
         }
         return ESP_OK;
     }
-    /* Disjoint 0x5A on U25: Ch0 (0x01) = DRV2605L, Ch2 (0x04) = CST9220; 0x00 or 0x05 invalid! */
+    /* U12 DRV2605L (0x5A) sits strictly behind U25 Ch0 (0x01). */
     if (addr7 == CHARM_I2C_ADDR_HAPTIC && tx_len >= 2) {
         if (bus->mux_mask == CHARM_I2C_MUX_CH_HAPTIC) {
             uint8_t reg = tx[0];
@@ -99,7 +103,12 @@ static esp_err_t fake_i2c_write(void *ctx, uint8_t addr7, const uint8_t *tx, siz
             }
             return ESP_OK;
         }
-        if (bus->mux_mask == CHARM_I2C_MUX_CH_TOUCH && tx[0] == 0xD0u && tx[1] == 0x00u) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    /* TP1 CST816D (0x15) sits strictly behind U25 Ch2 (0x04), e.g. sleep reg 0xE5 = 0x03. */
+    if (addr7 == CHARM_I2C_ADDR_TOUCH && tx_len == 2 && tx[0] == 0xE5u) {
+        if (bus->mux_mask == CHARM_I2C_MUX_CH_TOUCH) {
+            bus->cst_regs[7] = tx[1];
             return ESP_OK;
         }
         return ESP_ERR_INVALID_STATE;
@@ -126,7 +135,16 @@ static esp_err_t fake_i2c_write_read(void *ctx, uint8_t addr7,
         }
         return ESP_OK;
     }
-    if (addr7 == CHARM_I2C_ADDR_CAM && tx_len == 1) {
+    if (addr7 == CHARM_I2C_ADDR_CAM_OV5640 && tx_len == 2) {
+        if (bus->mux_mask == CHARM_I2C_MUX_CH_CAM && tx[0] == 0x30u && tx[1] == 0x0Au) {
+            for (size_t i = 0; i < rx_len && i < sizeof(bus->ov5640_pid); i++) {
+                rx[i] = bus->ov5640_pid[i];
+            }
+            return ESP_OK;
+        }
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (addr7 == CHARM_I2C_ADDR_CAM_OV2640 && tx_len == 1) {
         if (bus->mux_mask == CHARM_I2C_MUX_CH_CAM) {
             uint8_t reg = tx[0];
             for (size_t i = 0; i < rx_len && (reg + i) < sizeof(bus->cam_regs); i++) {
@@ -159,8 +177,11 @@ static esp_err_t fake_i2c_write_read(void *ctx, uint8_t addr7,
             }
             return ESP_OK;
         }
-        /* Behind U25 Ch2 (0x04 only) -> TP1 CST9220 (2-byte 0xD000 read) */
-        if (bus->mux_mask == CHARM_I2C_MUX_CH_TOUCH && tx_len == 2 && tx[0] == 0xD0u && tx[1] == 0x00u) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (addr7 == CHARM_I2C_ADDR_TOUCH) {
+        /* Behind U25 Ch2 (0x04 only) -> TP1 CST816D (1-byte reg 0x02 read) */
+        if (bus->mux_mask == CHARM_I2C_MUX_CH_TOUCH && tx_len == 1 && tx[0] == 0x02u) {
             for (size_t i = 0; i < rx_len && i < sizeof(bus->cst_regs); i++) {
                 rx[i] = bus->cst_regs[i];
             }
@@ -195,6 +216,8 @@ static void init_fake_bus(fake_i2c0_bus_t *bus, charm_i2c_ops_t *ops)
     bus->pca2_regs[PCA9535_REG_CONFIG0] = 0xFFu;
     bus->pca2_regs[PCA9535_REG_CONFIG1] = 0xFFu;
     bus->bmi_regs[CHARM_BMI270_CHIP_ID_REG] = CHARM_BMI270_CHIP_ID_VAL;
+    bus->ov5640_pid[0] = 0x56u;
+    bus->ov5640_pid[1] = 0x40u;
     bus->cam_regs[0x0Au] = 0x26u;
     bus->cam_regs[0x0Bu] = 0x42u;
     /* VCELL = 4000 mV -> raw = 4000 * 64 / 5 = 51200 = 0xC800 */
@@ -355,7 +378,8 @@ static void test_i2c0_sensors_and_power(void)
     charm_i2c0_inventory_t inv;
     assert(charm_i2c0_scan(&ops, &inv) == ESP_OK);
     assert(inv.pca9535 && inv.pca9535_2 && inv.max17048 && inv.bmi270 && inv.tca9548 &&
-           inv.drv2605 && inv.ov2640 && inv.cst9220 && inv.st25dv_user && inv.st25dv_sys);
+           inv.drv2605 && inv.ov5640 && inv.ov2640 && inv.cst816d &&
+           inv.st25dv_user && inv.st25dv_sys);
     assert(bus.mux_mask == CHARM_I2C_MUX_CH_NONE);
 
     charm_fg_reading_t fg;
@@ -375,11 +399,11 @@ static void test_i2c0_sensors_and_power(void)
     assert(charm_power_is_low_bat(3390u, 15u));
     assert(charm_power_is_critical_bat(3100u));
 
-    /* BMI270 IMU + U25-isolated DRV2605L (Ch0 ERM) + CST9220 (Ch1) + ST25DV NFC */
+    /* BMI270 IMU + U25-isolated DRV2605L (Ch0 ERM) + CST816D (Ch2 0x15) + ST25DV NFC */
     assert(charm_imu_init(&ops) == ESP_OK);
     assert(bus.bmi_regs[0x7Du] == 0x0Eu);
 
-    /* Simulate active display session: default U25 mask is Ch1 (CST9220). */
+    /* Simulate active display session: default U25 mask is Ch2 (CST816D). */
     charm_i2c0_set_default_mux_mask(CHARM_I2C_MUX_CH_TOUCH);
     assert(charm_haptics_init(&ops, false) == ESP_OK);
     assert(bus.drv_regs[0x1Au] == 0x36u); /* P1 #3: VC1027 ERM feedback (not LRA 0xB6) */
@@ -389,29 +413,43 @@ static void test_i2c0_sensors_and_power(void)
     assert(bus.drv_regs[0x04u] == 14u && bus.drv_regs[0x0Cu] == 1u);
     assert(bus.mux_mask == CHARM_I2C_MUX_CH_TOUCH);
 
-    /* Negative 0x5A / 0x30 mux isolation check: unrouted (0x00) or dual-open must fail cleanly. */
-    const uint8_t cst_reg16[2] = {0xD0u, 0x00u};
-    const uint8_t cam_reg8 = 0x0Au;
+    /* Negative 0x15 / 0x3C / 0x30 mux isolation check: unrouted (0x00) or dual-open must fail cleanly. */
+    const uint8_t cst_reg = 0x02u;
+    const uint8_t ov5640_reg[2] = {0x30u, 0x0Au};
+    const uint8_t ov2640_reg = 0x0Au;
     uint8_t dummy_rx[7] = {0};
     assert(charm_i2c_mux_select(&ops, CHARM_I2C_MUX_CH_NONE) == ESP_OK);
-    assert(ops.write_read(ops.ctx, CHARM_I2C_ADDR_TOUCH, cst_reg16, 2, dummy_rx, 1) == ESP_ERR_INVALID_STATE);
-    assert(ops.write_read(ops.ctx, CHARM_I2C_ADDR_CAM, &cam_reg8, 1, dummy_rx, 1) == ESP_ERR_INVALID_STATE);
+    assert(ops.write_read(ops.ctx, CHARM_I2C_ADDR_TOUCH, &cst_reg, 1, dummy_rx, 1) == ESP_ERR_INVALID_STATE);
+    assert(ops.write_read(ops.ctx, CHARM_I2C_ADDR_CAM_OV5640, ov5640_reg, 2, dummy_rx, 1) == ESP_ERR_INVALID_STATE);
+    assert(ops.write_read(ops.ctx, CHARM_I2C_ADDR_CAM_OV2640, &ov2640_reg, 1, dummy_rx, 1) == ESP_ERR_INVALID_STATE);
     assert(charm_i2c_mux_select(&ops, CHARM_I2C_MUX_CH_HAPTIC | CHARM_I2C_MUX_CH_TOUCH) == ESP_OK);
-    assert(ops.write_read(ops.ctx, CHARM_I2C_ADDR_TOUCH, cst_reg16, 2, dummy_rx, 1) == ESP_ERR_INVALID_STATE);
+    assert(ops.write_read(ops.ctx, CHARM_I2C_ADDR_TOUCH, &cst_reg, 1, dummy_rx, 1) == ESP_ERR_INVALID_STATE);
     assert(charm_i2c_mux_select(&ops, CHARM_I2C_MUX_CH_CAM) == ESP_OK);
-    assert(ops.write_read(ops.ctx, CHARM_I2C_ADDR_CAM, &cam_reg8, 1, dummy_rx, 1) == ESP_OK);
+    assert(ops.write_read(ops.ctx, CHARM_I2C_ADDR_CAM_OV5640, ov5640_reg, 2, dummy_rx, 2) == ESP_OK);
+    assert(dummy_rx[0] == 0x56u && dummy_rx[1] == 0x40u);
+    assert(ops.write_read(ops.ctx, CHARM_I2C_ADDR_CAM_OV2640, &ov2640_reg, 1, dummy_rx, 1) == ESP_OK);
     assert(dummy_rx[0] == 0x26u);
     assert(charm_i2c_mux_select(&ops, CHARM_I2C_MUX_CH_TOUCH) == ESP_OK);
 
-    /* CST9220 7-byte report for (x=320, y=245) selects Ch2 and restores default mask. */
-    bus.cst_regs[0] = 0x06u;
-    bus.cst_regs[1] = 0x14u;
-    bus.cst_regs[2] = 0x0Fu;
-    bus.cst_regs[3] = 0x05u;
-    bus.cst_regs[5] = 0x01u;
+    /* CST816D 5-byte report from reg 0x02 for (x=320, y=245) selects Ch2 and restores default mask. */
+    bus.cst_regs[0] = 0x01u; /* FingerNum = 1 */
+    bus.cst_regs[1] = 0x01u; /* EventFlag=0 (Press) | XposH=1 (0x140 = 320) */
+    bus.cst_regs[2] = 0x40u; /* XposL = 0x40 */
+    bus.cst_regs[3] = 0x00u; /* TouchID=0 | YposH=0 (0x0F5 = 245) */
+    bus.cst_regs[4] = 0xF5u; /* YposL = 0xF5 */
     charm_touch_point_t pt;
     assert(charm_touch_read(&ops, &pt) == ESP_OK);
-    assert(pt.touched && pt.points == 1u && pt.x == 320u && pt.y == 245u);
+    assert(pt.touched && pt.points == 1u && pt.x == 320u && pt.y == 245u && pt.event_flag == 0u);
+    assert(bus.mux_mask == CHARM_I2C_MUX_CH_TOUCH);
+
+    /* CST816D lift event (EventFlag=1 -> 0x41) must report touched=false. */
+    bus.cst_regs[1] = 0x41u;
+    assert(charm_touch_read(&ops, &pt) == ESP_OK);
+    assert(!pt.touched && pt.event_flag == 1u);
+
+    /* CST816D sleep writes 0xE5 = 0x03 behind U25 Ch2 and restores default mux. */
+    assert(charm_touch_sleep(&ops) == ESP_OK);
+    assert(bus.cst_regs[7] == 0x03u);
     assert(bus.mux_mask == CHARM_I2C_MUX_CH_TOUCH);
 
     uint8_t uid[8] = {0};

@@ -1,16 +1,17 @@
 # Charm
 
-Pocket-sized square AMOLED Muse companion (`charm-amoled-s3`) with a 2.16"
-480x480 touchscreen, rear camera, top-edge capacitive fingerprint unlock,
+Pocket-sized square AMOLED Muse companion (`charm-amoled-s3`) with a 1.93"
+368x448 touchscreen, 5 MP rear camera, top-edge capacitive fingerprint unlock,
 hardware privacy slider, 32 GB eMMC spool, Wi-Fi primary radio, and LTE Cat-1
-bis (`EG800Q-NA`) cellular fallback.
+bis (`EG800Q-NA` + `MFF2` eSIM) cellular fallback.
 
 ## What it can do
 
 - Hold `TALK` (`SW1`) to record a voice note for Muse; replies appear on the
-  480x480 AMOLED display and play on the speaker when enabled.
-- Press `SNAP` (`SW2`) to capture a 640x480 JPEG (`<= 150 KB`) photo note via
-  `OV2640` DVP, or respond to `camera.capture` when explicitly requested.
+  368x448 AMOLED display and play on the speaker when enabled.
+- Press `SNAP` (`SW2`) to capture a 5 MP (`2592x1944`) JPEG (`<= 1 MiB`) photo
+  note via `OV5640-FF` DVP (with `OV2640` fallback), or respond to
+  `camera.capture` when explicitly requested.
 - Automatically fails over from Wi-Fi to LTE Cat-1 bis (`EG800Q-NA` PPPoS)
   after 2 min offline, and returns to Wi-Fi-only (modem powered off) after
   5 min stable Wi-Fi.

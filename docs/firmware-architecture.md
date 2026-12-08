@@ -1,6 +1,6 @@
-# Charm Firmware Architecture (`ESP32-S3FN8` + Quad PSRAM, `v6 / Option 2D` Canonical)
+# Charm Firmware Architecture (`ESP32-S3FN8` + Quad PSRAM, `L1a-S1` Canonical)
 
-_Derived from `docs/board-spec.md` (`v6 / Option 2D` Rev A Baseline Square AMOLED) and `docs/firmware-v6-delta.md`. Target hardware: `ESP32-S3FN8` (`8 MB` internal QSPI flash + `8 MB` external `APS6404L-3SQR-ZR` Quad PSRAM, `CONFIG_SPIRAM_MODE_QUAD=y`, freeing `GPIO33–37` at `3.3 V` for `38` usable GPIOs)._
+_Derived from `docs/board-spec.md` (`L1a-S1` Square AMOLED) and `docs/firmware-v6-delta.md`. Target hardware: `ESP32-S3FN8` (`8 MB` internal QSPI flash + `8 MB` external `APS6404L-3SQR-ZR` Quad PSRAM, `CONFIG_SPIRAM_MODE_QUAD=y`, freeing `GPIO33–37` at `3.3 V` for `38` usable GPIOs)._
 
 ## 1. Upstream SDK, Non-Forking Product Integration & Partition Table
 
@@ -10,13 +10,13 @@ _Derived from `docs/board-spec.md` (`v6 / Option 2D` Rev A Baseline Square AMOLE
     - `esp32/cmake/esp_lvgl_adapter_fix.cmake` (patches `espressif/esp_lvgl_adapter 0.6.4` pause handshake race at build time without modifying managed files).
     - `esp32/components/muse/muse_board.h` (`muse_board_t` contract + `muse_board_get()`, button edges `MUSE_BTN_*`, overridden cleanly via `-Wl,--wrap=muse_board_get`).
     - `esp32/components/muse/boards/muse_lcd_bands.h` (`muse_lcd_bands_register`, `muse_lcd_bands_frame`, `muse_lcd_bands_windows`, `muse_lcd_bands_writes`, `muse_lcd_bands_stack_free` — 4-band PSRAM draw buffer with 2 fixed internal DMA bounce buffers).
-    - `esp32/components/camera/camera.h` (`camera_driver_t`, `camera_register()`, `camera_capture()`, `camera_release()` — Charm registers its native `OV2640` 8-bit DVP driver).
+    - `esp32/components/camera/camera.h` (`camera_driver_t`, `camera_register()`, `camera_capture()`, `camera_release()` — Charm registers its native `OV5640-FF` 5 MP / `OV2640` fallback 8-bit DVP driver).
     - `esp32/components/muse/muse_passcode_core.h` (`muse_passcode_core.c` / `muse_passcode_ui.c` 4-digit PIN lock + exponential backoff).
 - **Display, Touch & Camera Managed Components (ESP Component Registry):**
-  - `espressif/esp_lcd_co5300: "^2.2.0"` (`480 × 480` QSPI `RGB565` AMOLED, 4-column / 2-row window rounder, DCS `0x51` brightness, `SLPIN`/`SLPOUT` `0x10`/`0x11`).
-  - `espressif/esp_lcd_touch_cst9220: "^0.1"` / `waveshare/esp_lcd_touch_cst9217: "^1.0.4"` (drives `CST9220` at `I2C0 0x5A` behind `U25` Ch2 `0x04`, deep-sleep `0xD1 0x05`).
+  - `espressif/esp_lcd_co5300: "^2.2.0"` (drives `CFAL368448A0-0193DW` `1.93"` `368 × 448` `CH13620` QSPI `RGB565` AMOLED with Page `0x50..0x55` init table, 4-column / 2-row window rounder, DCS `0x51` brightness, `SLPIN`/`SLPOUT` `0x10`/`0x11`).
+  - `espressif/esp_lcd_touch_cst816s: "==1.1.2"` (drives `CST816D` at `I2C0 0x15` behind `U25` Ch2 `0x04`, deep-sleep `0xE5 0x03`, `CONFIG_ESP_LCD_TOUCH_CST816S_DISABLE_READ_ID=y`).
   - `espressif/esp_lvgl_adapter: "0.6.4"` + `lvgl/lvgl: "9.5.0"`.
-  - `espressif/esp32-camera: "^2.0.15"` (`OV2640` 8-bit `LCD_CAM` DVP hardware JPEG capture `<= 256 KiB` / `150 KiB` target).
+  - `espressif/esp32-camera: "^2.2.0"` (`OV5640-FF` `0x3C` `FRAMESIZE_5MP` `2592 × 1944` + `OV2640` `0x30` fallback 8-bit `LCD_CAM` DVP hardware JPEG capture `<= 1 MiB` into Quad PSRAM).
 - **Flash Partition Table (`partitions_muse_8mb.csv`, `8 MB`) & `32 GB` eMMC:**
   - `ESP32-S3FN8` (`8 MB` internal QSPI flash) uses `partitions_muse_8mb.csv` (`firmware/partitions_charm.csv` synced 1:1): `nvs` (`48 KB`), `otadata` (`8 KB`), `phy_init` (`4 KB`), `ota_0` (`0x3E0000` = `3.875 MB`), `ota_1` (`0x3E0000` = `3.875 MB`), `prod_data` (`4 KB`), `prod_bak` (`4 KB`).
   - Internal flash omits LittleFS app/queue partitions; soldered **`32 GB` eMMC 5.1 (`U_EMMC` `KLMBG2JETD-B041`)** mounts at `/sdcard` over **`1-bit` SDMMC (`SDMMC_HOST_SLOT_1`, `GPIO21/38/39` @ `40 MHz`)** for offline camera/voice media spooling (`charm_sdcard_queue.c`).
@@ -39,12 +39,12 @@ firmware/
     │   ├── board_charm_v6.c        # Pin init, SPI3_HOST init, I2C0 init, U15+U26 shadow regs
     │   ├── expander_pca9535.c      # Atomic bitmask R/W + wired-OR EXP_INT_N (GPIO11) demux across U15 (0x20) & U26 (0x21)
     │   ├── spi3_bus.c              # Dedicated SPI3_HOST (GPIO2/18/45 + U26 P0.3) ownership for FP1
-    │   ├── i2c0_devices.c          # MAX17048, BMI270, ST25DV04KC, U25 TCA9548A (Ch0 DRV2605L / Ch1 OV2640 / Ch2 CST9220)
+    │   ├── i2c0_devices.c          # MAX17048, BMI270, ST25DV04KC, U25 TCA9548A (Ch0 DRV2605L / Ch1 OV5640|OV2640 / Ch2 CST816D)
     │   ├── storage_emmc.c          # 1-bit SDMMC_HOST_SLOT_1 mount at /sdcard for 32 GB KLMBG2JETD-B041
     │   └── power_policy.c          # Rail gating, VBUS/fuel gauge, deep sleep EXT1 wakeup
-    ├── charm_display/              # CO5300 QSPI (SPI2_HOST) + CST9220 (U25 Ch2) + muse_lcd_bands_register
-    ├── charm_camera/               # Native OV2640 8-bit DVP (LCD_CAM) + U25 Ch1 SCCB (0x30) + /sdcard eMMC spool
-    ├── charm_cellular/             # EG800Q-NA Cat-1 bis 2-wire UART1 esp_modem PPPoS default (SIM7080G selectable)
+    ├── charm_display/              # CFAL368448A0-0193DW (CH13620 368x448 QSPI) + CST816D (U25 Ch2 0x15) + muse_lcd_bands_register
+    ├── charm_camera/               # Native OV5640-FF 5MP / OV2640 8-bit DVP (LCD_CAM) + U25 Ch1 SCCB (0x3C/0x30) + /sdcard spool
+    ├── charm_cellular/             # EG800Q-NA Cat-1 bis 2-wire UART1 + U4 MFF2 eSIM esp_modem PPPoS default (SIM7080G selectable)
     ├── charm_fingerprint/          # Top-edge bare SPI FP1 strip (dedicated SPI3_HOST, CS=U26 P0.3, U15 P0.7/P1.1)
     └── charm_auth/                 # SW3 LOCK/LIVE/MIC-OFF + FP1 + muse_passcode_core.c PIN fallback
 ```
@@ -59,7 +59,7 @@ firmware/
 #define CHARM_GPIO_EXP_INT_N         GPIO_NUM_11  /* Wired-OR open-drain U15 (0x20) + U26 (0x21) INT#, RTC wake */
 #define CHARM_GPIO_IMU_INT1          GPIO_NUM_13  /* U10 BMI270 INT1 WoM, RTC wake */
 
-/* Display QSPI (Dedicated SPI2_HOST — CO5300 480x480 AMOLED) */
+/* Display QSPI (Dedicated SPI2_HOST — CFAL368448A0-0193DW 368x448 CH13620 AMOLED) */
 #define CHARM_GPIO_OLED_D0           GPIO_NUM_4
 #define CHARM_GPIO_OLED_D1           GPIO_NUM_5
 #define CHARM_GPIO_OLED_D2           GPIO_NUM_6
@@ -72,7 +72,7 @@ firmware/
 #define CHARM_GPIO_SPI3_MISO         GPIO_NUM_18  /* ext 10k PU; freed by 2-wire UART1 */
 #define CHARM_GPIO_SPI3_SCLK         GPIO_NUM_45  /* Strapping VDD_SPI=3.3V: ext 10k PD (Mode 0 idle 0) */
 
-/* Direct 8-bit DVP Camera (J6 OV2640 via ESP32-S3 LCD_CAM; SCCB behind U25 Ch1) */
+/* Direct 8-bit DVP Camera (J6 OV5640-FF 5MP / OV2640 fallback via LCD_CAM; SCCB on +2V8_CAM behind U25 Ch1) */
 #define CHARM_GPIO_CAM_D0            GPIO_NUM_3   /* Y2 (JTAG strap safe: OV2640 off at boot) */
 #define CHARM_GPIO_CAM_D1            GPIO_NUM_10  /* Y3 */
 #define CHARM_GPIO_CAM_D2            GPIO_NUM_12  /* Y4 */
@@ -108,18 +108,18 @@ firmware/
 #define CHARM_GPIO_I2S_DOUT          GPIO_NUM_43  /* Reclaimed U0TXD */
 
 /* U15 PCA9535AHF,128 (0x20) Expander Bit Masks */
-#define CHARM_EXP_LCD_RST_N          (1u << 0)   /* P0.0 Out: CO5300 RESET# */
-#define CHARM_EXP_TP_RST_N           (1u << 1)   /* P0.1 Out: CST9220 RESET# */
-#define CHARM_EXP_CAM_PWR_EN         (1u << 2)   /* P0.2 Out: U18/U21/U27 (+3V3_CAM/2.8V/1.2V) */
+#define CHARM_EXP_LCD_RST_N          (1u << 0)   /* P0.0 Out: CH13620 RESET# */
+#define CHARM_EXP_TP_RST_N           (1u << 1)   /* P0.1 Out: CST816D RESET# */
+#define CHARM_EXP_CAM_PWR_EN         (1u << 2)   /* P0.2 Out: U19/U21/U27 (+3V3_CAM / 2.8V DOVDD / 1.5V DVDD) */
 #define CHARM_EXP_CHG_STAT_N         (1u << 3)   /* P0.3 In : U5 BQ24074 CHG#, 100k PU */
-#define CHARM_EXP_MODEM_EN           (1u << 4)   /* P0.4 Out: U8 EN + U13 ON, 100k PD */
+#define CHARM_EXP_MODEM_EN           (1u << 4)   /* P0.4 Out: U8 EN + U13 ON, 100k PD (U4 MFF2 eSIM) */
 #define CHARM_EXP_DISP_PWR_EN        (1u << 5)   /* P0.5 Out: U24 TPS22916 DISP1 3.3V gate */
 #define CHARM_EXP_MODEM_RST_CTL      (1u << 6)   /* P0.6 Out: Q4 gate -> U3 RESET_N */
 #define CHARM_EXP_FP_PWR_EN          (1u << 7)   /* P0.7 Out: Q6->Q5 -> FP1 VCC */
 #define CHARM_EXP_AMP_SD_N           (1u << 8)   /* P1.0 Out: U9 MAX98357A SD_MODE# */
 #define CHARM_EXP_FP_IRQ_N           (1u << 9)   /* P1.1 In : J7 FP1 finger detect / IRQ */
 #define CHARM_EXP_SPARE_12           (1u << 10)  /* P1.2 Spare */
-#define CHARM_EXP_TP_INT_N           (1u << 11)  /* P1.3 In : TP1 CST9220 INT# */
+#define CHARM_EXP_TP_INT_N           (1u << 11)  /* P1.3 In : TP1 CST816D INT# */
 #define CHARM_EXP_SW3_LOCK_N         (1u << 12)  /* P1.4 In : SW3 Pos1 LOCK */
 #define CHARM_EXP_SW3_MICOFF_N       (1u << 13)  /* P1.5 In : SW3 Pos3 MIC-OFF */
 #define CHARM_EXP_MODEM_RI_N         (1u << 14)  /* P1.6 In : U3 RI (via U23 TXU0102) */
@@ -130,26 +130,26 @@ firmware/
 #define CHARM_EXP2_SW2_SNAP_N        (1u << 1)   /* P0.1 In : SW2 SNAP (10k PU -> U26 INT#) */
 #define CHARM_EXP2_MODEM_PWRKEY_CTL  (1u << 2)   /* P0.2 Out: Q3 -> U3 PWRKEY */
 #define CHARM_EXP2_FP_CS_N           (1u << 3)   /* P0.3 Out: J7 FP1 SPI CS# (10k PU) */
-#define CHARM_EXP2_CAM_PWDN          (1u << 4)   /* P0.4 Out: J6 OV2640 PWDN (10k PD) */
-#define CHARM_EXP2_CAM_RST_N         (1u << 5)   /* P0.5 Out: J6 OV2640 RESET# (10k PD) */
+#define CHARM_EXP2_CAM_PWDN          (1u << 4)   /* P0.4 Out: J6 OV5640/OV2640 PWDN (10k PD) */
+#define CHARM_EXP2_CAM_RST_N         (1u << 5)   /* P0.5 Out: J6 OV5640/OV2640 RESET# (10k PD) */
 ```
 
 ## 3. Shared Bus & Hardware Arbitration (`board_charm_v6`)
 
-### 3.1 Dedicated `SPI2_HOST` (`DISP1`), Dedicated `SPI3_HOST` (`FP1`) & Direct `LCD_CAM` (`OV2640`)
-- **`SPI2_HOST` (QSPI, `GPIO4–9`):** Dedicated exclusively to `DISP1` (`CO5300` `480×480` AMOLED @ `40 MHz`) with `muse_lcd_bands_register(disp_cfg, 120, 480 * 8 * 2)` (`4` bands in PSRAM, `2` fixed `7.5 KB` internal DMA buffers) and `round_area` (`x1 &= ~3`, `x2 |= 3`, `y1 &= ~1`, `y2 |= 1`).
+### 3.1 Dedicated `SPI2_HOST` (`DISP1`), Dedicated `SPI3_HOST` (`FP1`) & Direct `LCD_CAM` (`OV5640-FF` / `OV2640`)
+- **`SPI2_HOST` (QSPI, `GPIO4–9`):** Dedicated exclusively to `DISP1` (`CFAL368448A0-0193DW` `CH13620` `368×448` AMOLED @ `40 MHz`) with `muse_lcd_bands_register(disp_cfg, 112, 368 * 8 * 2)` (`4` bands in PSRAM, `2` fixed `5.75 KB` internal DMA buffers) and `round_area` (`x1 &= ~3`, `x2 |= 3`, `y1 &= ~1`, `y2 |= 1`).
 - **`SPI3_HOST` (Dedicated to `FP1`, `GPIO2/18/45` + `U26 P0.3`):** `board_charm_v6.c` initializes `SPI3_HOST` once and `spi3_bus.c` serializes `FP1` access (`FP_CS_N` on `U26 P0.3`) with zero `SPI2` or camera contention.
-- **`LCD_CAM` 8-bit DVP (`OV2640`):** Dedicated `GPIO3,10,12,33..37,44,46..48` capturing hardware JPEG directly into Quad PSRAM (`<= 256 KiB` / `150 KiB` target).
+- **`LCD_CAM` 8-bit DVP (`OV5640-FF` 5 MP + `OV2640` fallback):** Dedicated `GPIO3,10,12,33..37,44,46..48` capturing hardware JPEG (`2592×1944` `FRAMESIZE_5MP`) directly into `8 MB` Quad PSRAM (`<= 1 MiB` buffer).
 - **`SDMMC_HOST_SLOT_1` (`1-bit`, `GPIO21/38/39`):** Dedicated to `U_EMMC` (`KLMBG2JETD-B041`, `32 GB`, `40 MHz`) mounted at `/sdcard` for offline voice/photo spooling (`charm_sdcard_queue.c`).
 
 ### 3.2 `I2C0` (`400 kHz`, `GPIO14/15`), `U25 TCA9548APWR` Mux & Dual-Expander (`U15` + `U26`) Demux
 - Direct `I2C0` hosts `U15` (`PCA9535AHF` `0x20`), `U26` (`PCA9535AHF` `0x21`), `U6` (`MAX17048G` `0x36`), `U11` (`ST25DV04KC` `0x53/0x57`), `U10` (`BMI270` `0x68`), and `U25` (`TCA9548APWR` `0x70`).
-- **Disjoint-channel `U25` isolation & serialization:** `U12` (`DRV2605LDGST`, `0x5A`) sits on `U25 Ch0` (`SD0/SC0`, `0x01`), `OV2640` `SCCB` (`0x30`) sits on `U25 Ch1` (`SD1/SC1`, `0x02`, `4.7 kΩ` PU to switched `+3V3_CAM`), and `TP1` (`CST9220`, `0x5A`) sits on `U25 Ch2` (`SD2/SC2`, `0x04`, `2 × 4.7 kΩ` PU to `+3V3_DISP`). Only one channel is ever closed at a time under `s_i2c0.lock` via `charm_i2c0_run_with_mux()`, eliminating both `0x5A` pass-FET collisions and unpowered `OV2640` `I2C0` clamping.
+- **Disjoint-channel `U25` isolation & serialization:** `U12` (`DRV2605LDGST`, `0x5A`) sits on `U25 Ch0` (`SD0/SC0`, `0x01`), `OV5640`/`OV2640` `SCCB` (`0x3C` / `0x30`, `4.7 kΩ` PU to switched `+2V8_CAM` `DOVDD`, `1.5 V` `DVDD` via `U27`) sits on `U25 Ch1` (`SD1/SC1`, `0x02`), and `TP1` (`CST816D`, `0x15`, `2 × 4.7 kΩ` PU to `+3V3_DISP`) sits on `U25 Ch2` (`SD2/SC2`, `0x04`). Only one channel is ever closed at a time under `s_i2c0.lock` via `charm_i2c0_run_with_mux()`, eliminating unpowered camera `I2C0` clamping and bus loading.
 - **`U15` (`0x20`) + `U26` (`0x21`) wired-OR `INT#` (`GPIO11`):** Both open-drain `INT#` pins tie to `GPIO11` (`EXP_INT_N`); `charm_exp_pair_poll()` reads both `U15` and `U26` input registers to clear interrupts and emit `SW1_TALK_N`, `SW2_SNAP_N`, `FP_IRQ_N`, `TP_INT_N`, `SW3_*`, `CHG_STAT_N`, and `MODEM_RI_N` edges.
 
 ## 4. Power, Radio (`EG800Q-NA`), Fingerprint (`FP1`) & Privacy State Machines
 
-- **Cellular Radio Hysteresis (`charm_cellular` + `charm_radio_policy.c`):** `U8` (`TPS63020` `3.8 V`) + `U13` (`TPS22965` `4 A`) + `U3` (`EG800Q-NA` Cat-1 bis) stay **hard-OFF (`U15 P0.4 = 0`) while Wi-Fi is associated**. After `120 s` offline, assert `U15 P0.4 MODEM_EN = 1`, pulse `U26 P0.2 MODEM_PWRKEY_CTL` (`600 ms`), poll `U15 P1.7 MODEM_STATUS`, and attach `esp_modem` PPPoS (`115200 -> 460800 bps`, 2-wire `TX/RX`). After `300 s` stable Wi-Fi, drain `/sdcard` spool, send `AT+QPOWD` (`SIM7080G` fallback uses `AT+CPOWD=1`), and drop `MODEM_EN = 0`.
+- **Cellular Radio Hysteresis (`charm_cellular` + `charm_radio_policy.c`):** `U8` (`TPS63020` `3.8 V`) + `U13` (`TPS22965` `4 A`) + `U3` (`EG800Q-NA` Cat-1 bis) + soldered `U4` `MFF2` industrial eSIM stay **hard-OFF (`U15 P0.4 = 0`) while Wi-Fi is associated**. After `120 s` offline, assert `U15 P0.4 MODEM_EN = 1`, pulse `U26 P0.2 MODEM_PWRKEY_CTL` (`600 ms`), poll `U15 P1.7 MODEM_STATUS`, emit `AT+QSIMDET=0,0` (best-effort `SIM_DET` disable for soldered `MFF2` eSIM) + multi-IMSI APN (`CONFIG_CHARM_CELLULAR_DEFAULT_APN`, default `"iot.1nce.net"`), and attach `esp_modem` PPPoS (`115200 -> 460800 bps`, 2-wire `TX/RX`). After `300 s` stable Wi-Fi, drain `/sdcard` spool, send `AT+QPOWD` (`SIM7080G` fallback uses `AT+CPOWD=1`), and drop `MODEM_EN = 0`.
 - **Fingerprint (`charm_fingerprint`):** Top-edge bare SPI strip on dedicated `SPI3_HOST` (`GPIO2/18/45`, CS on `U26 P0.3` with `10 kΩ` PU), power-gated via `U15 P0.7 FP_PWR_EN` (`Q5`/`Q6`, `>= 2.0 s` off-to-on cooldown guard) with `FP_IRQ_N` on `U15 P1.1`; drives `charm_auth` unified unlock alongside `muse_passcode_core.c` 4-digit touch PIN fallback.
 - **Privacy (`SW3` + `charm_privacy_lock.c`):** `MIC-OFF` (`U15 P1.5 = 0`) and `LOCK` (`U15 P1.4 = 0`) hardware-cut `MK1` via `Q1`; `LOCK` also locks UI/buttons via `muse_passcode_core.c`.
 - **Deep Sleep (`power_policy.c`):** Active `ext1` wake pins `GPIO1` (`SW4 POWER`), `GPIO11` (`EXP_INT_N` -> `SW1 TALK`, `SW2 SNAP`, `TP_INT_N`, `FP_IRQ_N`, `MODEM_RI_N`), and `GPIO13` (`BMI270` `INT1` active-LOW `0x08u` matching `ESP_EXT1_WAKEUP_ANY_LOW`). When `keep_touch_wake=true`, `DISP_PWR_EN`, `LCD_RST_N` (`CO5300` in `SLPIN`), and `TP_RST_N` stay preserved; when `false`, all display/touch rails drop together alongside `AMP_SD_N`, `CAM_PWR_EN`, `FP_PWR_EN`, `U26` outputs, and `BMI270`/`DRV2605L` standby.

@@ -131,7 +131,7 @@ static void test_cellular_profiles(charm_exp_t *exp)
     const charm_modem_profile_t *def = charm_modem_profile_default();
     assert(def->kind == CHARM_MODEM_KIND_CAT1_BIS);
 
-    /* 1. Cat-1 bis profile: no SIM7080G-only AT+CNMP/AT+CMNB */
+    /* 1. Cat-1 bis profile: no SIM7080G-only AT+CNMP/AT+CMNB; emits AT+QSIMDET=0,0 for MFF2 eSIM */
     mock_modem_t mm1 = {0};
     charm_modem_transport_t tr1 = {
         .send_at = mock_modem_send_at,
@@ -145,10 +145,18 @@ static void test_cellular_profiles(charm_exp_t *exp)
     assert(cell1.state == CHARM_MODEM_STATE_PPP_UP);
     assert(mm1.pwrkey_pulsed);
     assert((charm_exp_get_output_shadow(exp) & CHARM_EXP_MODEM_EN) != 0u);
+    assert(has_cmd(&mm1, "AT+QSIMDET=0,0"));
     assert(has_cmd(&mm1, "AT+CGDCONT=1,\"IP\",\"super\""));
     assert(has_cmd(&mm1, "ATD*99#"));
     assert(!has_cmd(&mm1, "AT+CNMP="));
     assert(!has_cmd(&mm1, "AT+CMNB="));
+
+    /* Default MFF2 eSIM APN fallback when NULL/empty is iot.1nce.net */
+    const char *def_cmds[16] = {0};
+    char def_apn_buf[128] = {0};
+    size_t def_n = 0;
+    assert(def->build_init_cmds(def, NULL, def_cmds, def_apn_buf, sizeof(def_apn_buf), &def_n) == ESP_OK);
+    assert(strcmp(def_apn_buf, "AT+CGDCONT=1,\"IP\",\"iot.1nce.net\"") == 0);
 
     charm_cellular_status_t st;
     assert(charm_cellular_query_status(&cell1, &st) == ESP_OK);
@@ -209,18 +217,21 @@ static void test_cellular_profiles(charm_exp_t *exp)
     assert(rh.locate_active && rh.wipe_pending);
 }
 
-/* --- Display CO5300 Helpers & Rail Tests --- */
+/* --- Display CH13620/CO5300 368x448 Helpers & Rail Tests --- */
 static void test_display(charm_exp_t *exp)
 {
+    assert(CHARM_OLED_H_RES == 368 && CHARM_OLED_V_RES == 448);
+    assert(CHARM_OLED_DRAW_BUF_LINES == 112u && (CHARM_OLED_V_RES % CHARM_OLED_DRAW_BUF_LINES) == 0);
+
     int32_t x1 = 5, y1 = 3, x2 = 100, y2 = 98;
     charm_display_round_window(&x1, &y1, &x2, &y2);
     assert(x1 == 4 && y1 == 2 && x2 == 103 && y2 == 99);
     assert((x1 % 4) == 0 && ((x2 - x1 + 1) % 4) == 0);
     assert((y1 % 2) == 0 && ((y2 - y1 + 1) % 2) == 0);
 
-    int32_t cx1 = -3, cy1 = -1, cx2 = 478, cy2 = 478;
+    int32_t cx1 = -3, cy1 = -1, cx2 = 400, cy2 = 500;
     charm_display_round_window(&cx1, &cy1, &cx2, &cy2);
-    assert(cx1 == 0 && cy1 == 0 && cx2 == 479 && cy2 == 479);
+    assert(cx1 == 0 && cy1 == 0 && cx2 == 367 && cy2 == 447);
 
     assert(charm_display_brightness_to_reg(-5) == 0u);
     assert(charm_display_brightness_to_reg(50) == 127u);
@@ -236,7 +247,7 @@ static void test_display(charm_exp_t *exp)
             (CHARM_EXP_DISP_PWR_EN | CHARM_EXP_LCD_RST_N | CHARM_EXP_TP_RST_N)) == 0u);
 }
 
-/* --- DVP OV2640 Camera Mock --- */
+/* --- DVP OV5640-FF (5MP) / OV2640 Camera Mock --- */
 typedef struct {
     const uint8_t *jpeg;
     size_t jpeg_len;
@@ -265,8 +276,23 @@ static void mock_cam_delay_ms(void *ctx, uint32_t ms)
 
 static void test_camera(sub_pca_t *pca, charm_exp_t *exp, charm_exp_t *exp2)
 {
-    static const uint8_t fake_jpeg[] = {0xFFu, 0xD8u, 0xFFu, 0xE0u, 0x11u, 0x22u, 0xFFu, 0xD9u};
-    mock_cam_t mc = {.jpeg = fake_jpeg, .jpeg_len = sizeof(fake_jpeg)};
+    assert(CHARM_CAM_MAX_WIDTH == 2592u && CHARM_CAM_MAX_HEIGHT == 1944u);
+    assert(CHARM_CAM_MAX_FRAME_BYTES == 1024u * 1024u);
+    uint16_t dw = 0, dh = 0, dpid = 0;
+    charm_camera_last_frame_info(&dw, &dh, &dpid);
+    assert(dw == 2592u && dh == 1944u);
+
+    /* Simulated 300 KiB 5MP JPEG exceeds legacy 150 KB VGA cap and must succeed under 1 MiB cap. */
+    const size_t mp5_len = 300u * 1024u;
+    uint8_t *fake_5mp = (uint8_t *)malloc(mp5_len);
+    assert(fake_5mp != NULL);
+    memset(fake_5mp, 0x5Au, mp5_len);
+    fake_5mp[0] = 0xFFu;
+    fake_5mp[1] = 0xD8u;
+    fake_5mp[mp5_len - 2u] = 0xFFu;
+    fake_5mp[mp5_len - 1u] = 0xD9u;
+
+    mock_cam_t mc = {.jpeg = fake_5mp, .jpeg_len = mp5_len};
     charm_cam_transport_t tr = {
         .capture_jpeg = mock_cam_capture_jpeg,
         .delay_ms = mock_cam_delay_ms,
@@ -275,12 +301,15 @@ static void test_camera(sub_pca_t *pca, charm_exp_t *exp, charm_exp_t *exp2)
     charm_camera_t cam;
     assert(charm_camera_init(&cam, exp, exp2, &tr) == ESP_OK);
 
-    uint8_t out[64] = {0};
+    uint8_t *out = (uint8_t *)malloc(CHARM_CAM_MAX_FRAME_BYTES);
+    assert(out != NULL);
     size_t out_len = 0;
-    assert(charm_camera_capture_jpeg(&cam, out, sizeof(out), &out_len, 200) == ESP_OK);
+    assert(charm_camera_capture_jpeg(&cam, out, CHARM_CAM_MAX_FRAME_BYTES, &out_len, 200) == ESP_OK);
     assert(mc.captures == 1);
-    assert(out_len == sizeof(fake_jpeg));
+    assert(out_len == mp5_len);
     assert(charm_camera_is_valid_jpeg(out, out_len));
+    free(out);
+    free(fake_5mp);
     assert((charm_exp_get_output_shadow(exp) & CHARM_EXP_CAM_PWR_EN) != 0u);
     assert((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_CAM_RST_N) != 0u);
     assert((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_CAM_PWDN) == 0u);
@@ -431,13 +460,33 @@ static void test_sdcard_queue(void)
     assert(charm_sdcard_queue_init(&q, dir, 2u) == ESP_OK);
     assert(charm_sdcard_queue_count(&q) == 0u);
 
-    /* Oversized photo (> 150 KB) rejected */
+    /* Oversized photo (> 1 MiB) rejected; 300 KiB 5MP photo accepted */
     uint8_t *oversized = (uint8_t *)malloc(CHARM_PHOTO_MAX_BYTES + 1u);
     assert(oversized != NULL);
     memset(oversized, 0xAAu, CHARM_PHOTO_MAX_BYTES + 1u);
     assert(charm_sdcard_queue_push(&q, CHARM_QUEUE_ITEM_PHOTO_NOTE, 1000, "big",
                                    oversized, CHARM_PHOTO_MAX_BYTES + 1u, NULL) == ESP_ERR_INVALID_ARG);
     free(oversized);
+
+    const size_t mp5_qlen = 300u * 1024u;
+    uint8_t *mp5_photo = (uint8_t *)malloc(mp5_qlen);
+    uint8_t *mp5_readback = (uint8_t *)malloc(mp5_qlen);
+    assert(mp5_photo != NULL && mp5_readback != NULL);
+    memset(mp5_photo, 0x42u, mp5_qlen);
+    mp5_photo[0] = 0xFFu;
+    mp5_photo[1] = 0xD8u;
+    mp5_photo[mp5_qlen - 2u] = 0xFFu;
+    mp5_photo[mp5_qlen - 1u] = 0xD9u;
+    uint32_t s5 = 0;
+    assert(charm_sdcard_queue_push(&q, CHARM_QUEUE_ITEM_PHOTO_NOTE, 50, "5mp",
+                                   mp5_photo, mp5_qlen, &s5) == ESP_OK);
+    charm_queue_meta_t m5 = {0};
+    size_t m5_len = 0;
+    assert(charm_sdcard_queue_peek(&q, &m5, mp5_readback, mp5_qlen, &m5_len) == ESP_OK);
+    assert(m5.seq_id == s5 && m5_len == mp5_qlen && memcmp(mp5_readback, mp5_photo, mp5_qlen) == 0);
+    assert(charm_sdcard_queue_pop(&q, s5) == ESP_OK);
+    free(mp5_readback);
+    free(mp5_photo);
 
     const uint8_t p1[] = {1, 2, 3, 4};
     const uint8_t p2[] = {0xFFu, 0xD8u, 0xFFu, 0xD9u};

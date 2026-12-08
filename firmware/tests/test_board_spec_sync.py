@@ -59,19 +59,21 @@ EXPECTED_MACROS = {
     "CHARM_GPIO_CAM_XCLK": "GPIO_NUM_48",
     "CHARM_I2C_ADDR_PCA9535": "0x20u",
     "CHARM_I2C_ADDR_PCA9535_2": "0x21u",
-    "CHARM_I2C_ADDR_CAM": "0x30u",
+    "CHARM_I2C_ADDR_CAM_OV2640": "0x30u",
     "CHARM_I2C_ADDR_MAX17048": "0x36u",
+    "CHARM_I2C_ADDR_CAM_OV5640": "0x3Cu",
+    "CHARM_I2C_ADDR_CAM": "CHARM_I2C_ADDR_CAM_OV5640",
     "CHARM_I2C_ADDR_ST25DV_USER": "0x53u",
     "CHARM_I2C_ADDR_ST25DV_SYS": "0x57u",
-    "CHARM_I2C_ADDR_TOUCH": "0x5Au",
+    "CHARM_I2C_ADDR_TOUCH": "0x15u",
     "CHARM_I2C_ADDR_HAPTIC": "0x5Au",
     "CHARM_I2C_ADDR_BMI270": "0x68u",
     "CHARM_I2C_ADDR_MUX": "0x70u",
     "CHARM_I2C_MUX_CH_HAPTIC": "0x01u",
     "CHARM_I2C_MUX_CH_CAM": "0x02u",
     "CHARM_I2C_MUX_CH_TOUCH": "0x04u",
-    "CHARM_OLED_H_RES": "480",
-    "CHARM_OLED_V_RES": "480",
+    "CHARM_OLED_H_RES": "368",
+    "CHARM_OLED_V_RES": "448",
 }
 
 for macro, expected in EXPECTED_MACROS.items():
@@ -87,25 +89,32 @@ assert "CONFIG_SPIRAM=y" in SDKCFG
 assert "CONFIG_SPIRAM_MODE_QUAD=y" in SDKCFG
 assert "CONFIG_SPIRAM_MODE_OCT=y" not in SDKCFG
 assert "CONFIG_CHARM_MODEM_CAT1BIS=y" in SDKCFG
+assert 'CONFIG_CHARM_CELLULAR_DEFAULT_APN="iot.1nce.net"' in SDKCFG
+assert "CONFIG_CHARM_CELLULAR_MFF2_DISABLE_SIM_DET=y" in SDKCFG
+assert "CONFIG_OV5640_SUPPORT=y" in SDKCFG
+assert "CONFIG_OV2640_SUPPORT=y" in SDKCFG
+assert "CONFIG_ESP_LCD_TOUCH_CST816S_DISABLE_READ_ID=y" in SDKCFG
 assert "CONFIG_LWIP_PPP_SUPPORT=y" in SDKCFG
-assert "CO5300" in SPEC and "CST9220" in SPEC and "PCA9535" in SPEC and "TCA9548" in SPEC
+assert ("CH13620" in SPEC or "CO5300" in SPEC) and ("CST816D" in SPEC or "CST9220" in SPEC)
+assert "PCA9535" in SPEC and "TCA9548" in SPEC
 assert "SD0/SC0" in SPEC and "SD1/SC1" in SPEC and "SD2/SC2" in SPEC
-assert "BMI270" in SPEC and "EG800Q-NA" in SPEC and "KLMBG2JETD-B041" in SPEC and "OV2640" in SPEC
+assert "BMI270" in SPEC and "EG800Q-NA" in SPEC and "KLMBG2JETD-B041" in SPEC and ("OV5640" in SPEC or "OV2640" in SPEC)
 assert "TCA9548APWR" in BOM and "SD1/SC1" in BOM and "SD2/SC2" in BOM
-assert "ESP32-S3FN8" in BOM and "KLMBG2JETD-B041" in BOM and "OV2640" in BOM
+assert "ESP32-S3FN8" in BOM and "KLMBG2JETD-B041" in BOM and ("OV5640" in BOM or "OV2640" in BOM)
 assert "C31150506" not in BOM and "WLCSP65" not in BOM and "Himax" not in BOM and "HX6538" not in NOTICE
 for doc_text in (SPEC, SPEC_V6):
     assert "ESP32-S3FN8" in doc_text and "APS6404L-3SQR-ZR" in doc_text
-    assert "0x21" in doc_text and "OV2640" in doc_text and "SPI3_HOST" in doc_text
+    assert "0x21" in doc_text and ("OV5640" in doc_text or "OV2640" in doc_text) and "SPI3_HOST" in doc_text
 for bom_text in (BOM, BOM_V6):
     assert "ESP32-S3FN8" in bom_text and "APS6404L-3SQR-ZR" in bom_text
-    assert "OV2640" in bom_text and "U26" in bom_text
+    assert ("OV5640" in bom_text or "OV2640" in bom_text) and "U26" in bom_text
 for num_str in [str(i) for i in range(0, 22)] + [str(i) for i in range(33, 49)]:
     assert f"`GPIO{num_str}`" in SPEC_V6, f"Missing GPIO{num_str} in docs/board-spec-v6-square.md"
 BOARD_C = (ROOT / "firmware/components/board_charm_v6/board_charm_v6.c").read_text()
 assert "charm_haptics_init(&s_board.i2c0_ops, false)" in BOARD_C, "M1 VC1027 is 3V ERM (lra_mode=false)"
-assert "muse-gadget-sdk" in NOTICE and "esp_lcd_co5300" in NOTICE and "esp32-camera" in NOTICE
-assert "FreeInkDisplay" not in NOTICE
+assert "muse-gadget-sdk" in NOTICE and "esp_lcd_co5300" in NOTICE and "esp_lcd_touch_cst816s" in NOTICE and "esp32-camera" in NOTICE
+assert "FreeInkDisplay" not in NOTICE and "cst9220" not in NOTICE
+assert "368x448" in GUIDE and "OV5640" in GUIDE and "MFF2" in GUIDE
 
 # 1. Zero duplicate GPIO assignments across CHARM_GPIO_* and GPIO26..32 reserved for Flash + Quad PSRAM
 gpio_matches = re.findall(r"#define\s+(CHARM_GPIO_\w+)\s+GPIO_NUM_(\d+)", HEADER)

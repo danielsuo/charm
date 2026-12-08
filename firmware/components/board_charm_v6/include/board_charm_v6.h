@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Charm Contributors
  * SPDX-License-Identifier: Apache-2.0
  *
- * Single source of truth for Charm v6 (Option 2D Square AMOLED) pinout,
+ * Single source of truth for Charm v6 (L1a-S1 Square AMOLED) pinout,
  * dual PCA9535AHF,128 (U15 0x20 + U26 0x21) bitmasks, U25 TCA9548APWR mux,
  * I2C addresses, and bus timing (1:1 with docs/board-spec.md & firmware-architecture.md).
  */
@@ -76,7 +76,7 @@ extern "C" {
 #define CHARM_GPIO_BTN_POWER_N       GPIO_NUM_1   /* SW4 POWER, dedicated native RTC wake, ext 10k PU */
 #define CHARM_GPIO_SPI3_MOSI         GPIO_NUM_2   /* Dedicated SPI3_HOST -> J7 FP1 MOSI */
 
-/* Display QSPI (SPI2_HOST — dedicated to CO5300 480x480 AMOLED) */
+/* Display QSPI (SPI2_HOST — dedicated to CFAL368448A0-0193DW 368x448 CH13620 AMOLED) */
 #define CHARM_GPIO_OLED_D0           GPIO_NUM_4
 #define CHARM_GPIO_OLED_D1           GPIO_NUM_5
 #define CHARM_GPIO_OLED_D2           GPIO_NUM_6
@@ -84,7 +84,7 @@ extern "C" {
 #define CHARM_GPIO_OLED_CS_N         GPIO_NUM_8   /* ext 10k PU */
 #define CHARM_GPIO_OLED_SCLK         GPIO_NUM_9
 
-/* Direct 8-bit DVP Camera (J6 OV2640 via ESP32-S3 LCD_CAM; SCCB behind U25 Ch1) */
+/* Direct 8-bit DVP Camera (J6 OV5640-FF 5MP / OV2640 fallback via LCD_CAM; SCCB on +2V8_CAM behind U25 Ch1) */
 #define CHARM_GPIO_CAM_D0            GPIO_NUM_3   /* Y2 (JTAG strap safe: OV2640 off at boot) */
 #define CHARM_GPIO_CAM_D1            GPIO_NUM_10  /* Y3 */
 #define CHARM_GPIO_CAM_D2            GPIO_NUM_12  /* Y4 */
@@ -132,18 +132,18 @@ extern "C" {
 /* --------------------------------------------------------------------------
  * U15 PCA9535AHF,128 (0x20) 16-bit I2C Expander Bit Masks
  * -------------------------------------------------------------------------- */
-#define CHARM_EXP_LCD_RST_N          (1u << 0)   /* P0.0 Out: DISP1 CO5300 RESET# */
-#define CHARM_EXP_TP_RST_N           (1u << 1)   /* P0.1 Out: TP1 CST9220 RESET# */
-#define CHARM_EXP_CAM_PWR_EN         (1u << 2)   /* P0.2 Out: U18/U21/U27 (+3V3_CAM/2.8V/1.2V) */
+#define CHARM_EXP_LCD_RST_N          (1u << 0)   /* P0.0 Out: DISP1 CH13620 RESET# */
+#define CHARM_EXP_TP_RST_N           (1u << 1)   /* P0.1 Out: TP1 CST816D RESET# */
+#define CHARM_EXP_CAM_PWR_EN         (1u << 2)   /* P0.2 Out: U19/U21/U27 (+3V3_CAM / 2.8V DOVDD / 1.5V DVDD) */
 #define CHARM_EXP_CHG_STAT_N         (1u << 3)   /* P0.3 In : U5 BQ24074 CHG#, 100k PU */
-#define CHARM_EXP_MODEM_EN           (1u << 4)   /* P0.4 Out: U8 EN + U13 ON, 100k PD */
+#define CHARM_EXP_MODEM_EN           (1u << 4)   /* P0.4 Out: U8 EN + U13 ON, 100k PD (U4 MFF2 eSIM) */
 #define CHARM_EXP_DISP_PWR_EN        (1u << 5)   /* P0.5 Out: U24 TPS22916 DISP1 3.3V gate */
 #define CHARM_EXP_MODEM_RST_CTL      (1u << 6)   /* P0.6 Out: Q4 gate -> U3 RESET_N, 100k PD */
 #define CHARM_EXP_FP_PWR_EN          (1u << 7)   /* P0.7 Out: Q6->Q5 -> FP1 VCC, 100k PD */
 #define CHARM_EXP_AMP_SD_N           (1u << 8)   /* P1.0 Out: U9 MAX98357A SD_MODE#, 100k PD */
 #define CHARM_EXP_FP_IRQ_N           (1u << 9)   /* P1.1 In : J7 FP1 finger detect / IRQ */
 #define CHARM_EXP_SPARE_12           (1u << 10)  /* P1.2 Spare (freed by removing U16 HX6538) */
-#define CHARM_EXP_TP_INT_N           (1u << 11)  /* P1.3 In : TP1 CST9220 INT#, 100k PU */
+#define CHARM_EXP_TP_INT_N           (1u << 11)  /* P1.3 In : TP1 CST816D INT#, 100k PU */
 #define CHARM_EXP_SW3_LOCK_N         (1u << 12)  /* P1.4 In : SW3 Pos1 LOCK, 100k PU */
 #define CHARM_EXP_SW3_MICOFF_N       (1u << 13)  /* P1.5 In : SW3 Pos3 MIC-OFF, 100k PU */
 #define CHARM_EXP_MODEM_RI_N         (1u << 14)  /* P1.6 In : U3 RI (via U23 TXU0102) */
@@ -164,8 +164,8 @@ extern "C" {
 #define CHARM_EXP2_SW2_SNAP_N        (1u << 1)   /* P0.1 In : SW2 SNAP button, 10k PU -> U26 INT# */
 #define CHARM_EXP2_MODEM_PWRKEY_CTL  (1u << 2)   /* P0.2 Out: Q3 -> U3 PWRKEY, 100k PD */
 #define CHARM_EXP2_FP_CS_N           (1u << 3)   /* P0.3 Out: J7 FP1 SPI CS# (active-LOW, 10k PU) */
-#define CHARM_EXP2_CAM_PWDN          (1u << 4)   /* P0.4 Out: J6 OV2640 PWDN (0=Norm, 1=Sleep, 10k PD) */
-#define CHARM_EXP2_CAM_RST_N         (1u << 5)   /* P0.5 Out: J6 OV2640 RESET# (0=Reset, 1=Norm, 10k PD) */
+#define CHARM_EXP2_CAM_PWDN          (1u << 4)   /* P0.4 Out: J6 OV5640/OV2640 PWDN (0=Norm, 1=Sleep, 10k PD) */
+#define CHARM_EXP2_CAM_RST_N         (1u << 5)   /* P0.5 Out: J6 OV5640/OV2640 RESET# (0=Reset, 1=Norm, 10k PD) */
 
 #define CHARM_EXP2_OUTPUT_MASK ( \
     CHARM_EXP2_MODEM_PWRKEY_CTL | CHARM_EXP2_FP_CS_N | \
@@ -182,34 +182,36 @@ extern "C" {
 #define CHARM_I2C_PORT               0
 #define CHARM_I2C_FREQ_HZ            400000u
 #define CHARM_AUDIO_SAMPLE_RATE_HZ   16000u
-#define CHARM_CAM_MAX_FRAME_BYTES    153600u    /* 150 KB max JPEG */
+#define CHARM_CAM_MAX_FRAME_BYTES    (1024u * 1024u) /* 1 MiB max JPEG (OV5640 5MP / OV2640 fallback) */
+#define CHARM_I2C_ADDR_TOUCH         0x15u      /* TP1 CST816D behind U25 Ch2 (SD2/SC2) */
 #define CHARM_I2C_ADDR_PCA9535       0x20u
 #define CHARM_I2C_ADDR_PCA9535_2     0x21u
-#define CHARM_I2C_ADDR_CAM           0x30u      /* J6 OV2640 SCCB behind U25 Ch1 (SD1/SC1) */
+#define CHARM_I2C_ADDR_CAM_OV2640    0x30u      /* J6 OV2640 fallback SCCB behind U25 Ch1 */
 #define CHARM_I2C_ADDR_MAX17048      0x36u
+#define CHARM_I2C_ADDR_CAM_OV5640    0x3Cu      /* J6 OV5640-FF 5MP primary SCCB behind U25 Ch1 */
+#define CHARM_I2C_ADDR_CAM           CHARM_I2C_ADDR_CAM_OV5640
 #define CHARM_I2C_ADDR_ST25DV_USER   0x53u
 #define CHARM_I2C_ADDR_ST25DV_SYS    0x57u
-#define CHARM_I2C_ADDR_TOUCH         0x5Au      /* TP1 CST9220 behind U25 Ch2 (SD2/SC2) */
 #define CHARM_I2C_ADDR_HAPTIC        0x5Au      /* U12 DRV2605L behind U25 Ch0 (SD0/SC0) */
 #define CHARM_I2C_ADDR_DRV2605L      CHARM_I2C_ADDR_HAPTIC
 #define CHARM_I2C_ADDR_BMI270        0x68u      /* U10 BMI270 6-axis IMU */
 #define CHARM_I2C_ADDR_MUX           0x70u      /* U25 TCA9548APWR (all ch off at POR) */
 #define CHARM_I2C_MUX_CH_HAPTIC      0x01u      /* U25 channel 0 (SD0/SC0 -> DRV2605L) */
-#define CHARM_I2C_MUX_CH_CAM         0x02u      /* U25 channel 1 (SD1/SC1 -> OV2640 SCCB) */
-#define CHARM_I2C_MUX_CH_TOUCH       0x04u      /* U25 channel 2 (SD2/SC2 -> CST9220) */
+#define CHARM_I2C_MUX_CH_CAM         0x02u      /* U25 channel 1 (SD1/SC1 -> OV5640/OV2640 SCCB) */
+#define CHARM_I2C_MUX_CH_TOUCH       0x04u      /* U25 channel 2 (SD2/SC2 -> CST816D) */
 #define CHARM_I2C_MUX_CH_NONE        0x00u
 
 /* --------------------------------------------------------------------------
  * Display QSPI (SPI2), Dedicated SPI3 FP1, eMMC, Radio, Auth & Power Params
  * -------------------------------------------------------------------------- */
 #define CHARM_OLED_SPI_HOST          SPI2_HOST
-#define CHARM_OLED_H_RES             480
-#define CHARM_OLED_V_RES             480
-#define CHARM_OLED_QSPI_HZ           40000000u  /* 40 MHz CO5300 QSPI */
+#define CHARM_OLED_H_RES             368
+#define CHARM_OLED_V_RES             448
+#define CHARM_OLED_QSPI_HZ           40000000u  /* 40 MHz CH13620 QSPI (CFAL368448A0-0193DW) */
 
 #define CHARM_AUX_SPI_HOST           SPI3_HOST
 #define CHARM_SPI3_FP_HZ             8000000u   /* 8 MHz FPC1540/GF3208-class SPI strip */
-#define CHARM_CAM_XCLK_HZ            20000000u  /* 20 MHz OV2640 LEDC XCLK */
+#define CHARM_CAM_XCLK_HZ            20000000u  /* 20 MHz OV5640/OV2640 LEDC XCLK */
 
 #define CHARM_EMMC_SDMMC_KHZ         40000u     /* 40 MHz 1-bit SDMMC */
 #define CHARM_EMMC_MOUNT_POINT       "/sdcard"

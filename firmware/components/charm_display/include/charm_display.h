@@ -2,11 +2,11 @@
  * Copyright (c) 2026 Charm Contributors
  * SPDX-License-Identifier: Apache-2.0
  *
- * Charm v6 2.16" 480x480 CO5300 QSPI AMOLED + CST9220 capacitive touch driver.
+ * Charm v6 1.93" 368x448 CFAL368448A0-0193DW (CH13620 QSPI AMOLED) + CST816D touch driver.
  *   - Panel power: U15 PCA9535AHF P0.5 (CHARM_EXP_DISP_PWR_EN) -> U24 TPS22916
  *   - Panel reset: U15 P0.0 (CHARM_EXP_LCD_RST_N)
  *   - Touch reset: U15 P0.1 (CHARM_EXP_TP_RST_N)
- *   - Dedicated SPI2_HOST QSPI @ 40 MHz (GPIO4..9) + U25 Ch2 CST9220 @ 0x5A
+ *   - Dedicated SPI2_HOST QSPI @ 40 MHz (GPIO4..9) + U25 Ch2 CST816D @ 0x15
  */
 #pragma once
 
@@ -25,7 +25,7 @@
 extern "C" {
 #endif
 
-#define CHARM_OLED_DRAW_BUF_LINES 120u
+#define CHARM_OLED_DRAW_BUF_LINES 112u
 #define CHARM_OLED_CHUNK_BYTES    ((size_t)CHARM_OLED_H_RES * 8u * 2u)
 
 typedef struct {

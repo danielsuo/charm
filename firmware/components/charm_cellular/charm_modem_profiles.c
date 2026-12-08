@@ -19,7 +19,7 @@ static esp_err_t build_cat1_bis_cmds(const charm_modem_profile_t *self,
     if (!cmds_out || !apn_cmd_buf || apn_cmd_cap < 32 || !num_cmds_out) {
         return ESP_ERR_INVALID_ARG;
     }
-    const char *use_apn = (apn && apn[0]) ? apn : "internet";
+    const char *use_apn = (apn && apn[0]) ? apn : "iot.1nce.net";
     int n = snprintf(apn_cmd_buf, apn_cmd_cap, "AT+CGDCONT=1,\"IP\",\"%s\"", use_apn);
     if (n < 0 || (size_t)n >= apn_cmd_cap) {
         return ESP_ERR_INVALID_ARG;
@@ -29,6 +29,10 @@ static esp_err_t build_cat1_bis_cmds(const charm_modem_profile_t *self,
     cmds_out[k++] = "AT";
     cmds_out[k++] = "ATE0";
     cmds_out[k++] = "AT+CMEE=2";
+#if !defined(ESP_PLATFORM) || defined(CONFIG_CHARM_CELLULAR_MFF2_DISABLE_SIM_DET)
+    /* U4 is a soldered MFF2 eSIM; disable mechanical SIM_DET hot-swap polling. */
+    cmds_out[k++] = "AT+QSIMDET=0,0";
+#endif
     cmds_out[k++] = "AT+CPIN?";
     cmds_out[k++] = apn_cmd_buf;
     cmds_out[k++] = "AT+CEREG?";
