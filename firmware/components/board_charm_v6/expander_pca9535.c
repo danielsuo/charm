@@ -250,6 +250,22 @@ esp_err_t charm_exp_buttons_poll(charm_exp_t *exp2,
     return ESP_OK;
 }
 
+bool charm_exp_buttons_debounce_pending(const charm_exp_btn_debounce_t *db)
+{
+    return db && db->seeded && db->candidate_mask != db->pressed_mask;
+}
+
+int charm_exp_buttons_wait_timeout_ms(const charm_exp_btn_debounce_t *db, int requested_ms)
+{
+    if (!charm_exp_buttons_debounce_pending(db)) {
+        return requested_ms;
+    }
+    if (requested_ms < 0 || requested_ms > CHARM_EXP_BTN_DEBOUNCE_WAIT_MS) {
+        return CHARM_EXP_BTN_DEBOUNCE_WAIT_MS;
+    }
+    return requested_ms;
+}
+
 esp_err_t charm_exp_prepare_sleep(charm_exp_t *exp, bool keep_touch_rst)
 {
     if (!exp || !exp->initialized) {

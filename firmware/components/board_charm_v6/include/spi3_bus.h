@@ -34,7 +34,7 @@ typedef struct {
 esp_err_t charm_spi3_init(void);
 void charm_spi3_deinit(void);
 
-/* Exclusive bus lock for multi-step transactions (SSCMA frame or FP1 SPI). */
+/* Exclusive bus lock for multi-step transactions (FP1 SPI). */
 esp_err_t charm_spi3_acquire(charm_spi3_dev_t dev, uint32_t timeout_ms);
 esp_err_t charm_spi3_release(charm_spi3_dev_t dev);
 charm_spi3_dev_t charm_spi3_current_owner(void);

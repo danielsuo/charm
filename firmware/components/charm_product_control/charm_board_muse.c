@@ -194,8 +194,9 @@ static unsigned charm_muse_poll_buttons(void)
 
 static void charm_muse_wait_buttons(int timeout_ms)
 {
+    int capped_ms = charm_exp_buttons_wait_timeout_ms(&s_exp2_btn_db, timeout_ms);
     muse_gpio_button_t *const lines[] = {&s_btn_exp_int, &s_btn_power};
-    muse_gpio_buttons_wait(lines, 2, timeout_ms);
+    muse_gpio_buttons_wait(lines, 2, capped_ms);
 }
 
 static esp_err_t charm_muse_read_power(muse_power_t *out)
@@ -235,8 +236,9 @@ static void charm_muse_buzz(int ms, int pct)
 static esp_err_t charm_muse_power_off(void)
 {
     charm_exp_t *exp = (charm_exp_t *)board_charm_expander();
+    charm_exp_t *exp2 = (charm_exp_t *)board_charm_expander2();
     const charm_i2c_ops_t *i2c = (const charm_i2c_ops_t *)board_charm_i2c_ops();
-    (void)charm_power_prepare_deep_sleep(exp, i2c, false, false);
+    (void)charm_power_prepare_deep_sleep2(exp, exp2, i2c, false, false);
     return charm_power_enter_deep_sleep(0, false);
 }
 

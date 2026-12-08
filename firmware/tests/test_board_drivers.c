@@ -275,6 +275,45 @@ static void test_pca9535_boot_and_masks(void)
     assert((charm_exp_get_output_shadow(&exp2) & CHARM_EXP2_FP_CS_N) == 0u);
     assert(charm_exp_prepare_sleep2(&exp2) == ESP_OK);
     assert(charm_exp_get_output_shadow(&exp2) == CHARM_EXP2_FP_CS_N);
+
+    /* P1 regression: U26 INT# clears on Tick 1 read before 2-tick debounce completes;
+     * wait timeout MUST cap to <= CHARM_EXP_BTN_DEBOUNCE_WAIT_MS (10ms) while pending. */
+    charm_exp_btn_debounce_t db = {0};
+    uint16_t pressed = 0, released = 0;
+    bus.pca2_regs[PCA9535_REG_INPUT0] = (uint8_t)(CHARM_EXP2_SW1_TALK_N | CHARM_EXP2_SW2_SNAP_N);
+    assert(charm_exp_buttons_poll(&exp2, &db, CHARM_EXP2_SW1_TALK_N | CHARM_EXP2_SW2_SNAP_N,
+                                  &pressed, &released) == ESP_OK);
+    assert(pressed == 0u && released == 0u);
+    assert(!charm_exp_buttons_debounce_pending(&db));
+    assert(charm_exp_buttons_wait_timeout_ms(&db, 1000) == 1000);
+
+    /* Tick 1: SW1 pressed (active LOW -> bit 0 = 0). */
+    bus.pca2_regs[PCA9535_REG_INPUT0] = (uint8_t)CHARM_EXP2_SW2_SNAP_N;
+    assert(charm_exp_buttons_poll(&exp2, &db, CHARM_EXP2_SW1_TALK_N | CHARM_EXP2_SW2_SNAP_N,
+                                  &pressed, &released) == ESP_OK);
+    assert(pressed == 0u && released == 0u);
+    assert(charm_exp_buttons_debounce_pending(&db));
+    assert(charm_exp_buttons_wait_timeout_ms(&db, 1000) == CHARM_EXP_BTN_DEBOUNCE_WAIT_MS);
+    assert(charm_exp_buttons_wait_timeout_ms(&db, -1) == CHARM_EXP_BTN_DEBOUNCE_WAIT_MS);
+    assert(charm_exp_buttons_wait_timeout_ms(&db, 5) == 5);
+
+    /* Tick 2: SW1 still held -> press edge fires and debounce clears. */
+    assert(charm_exp_buttons_poll(&exp2, &db, CHARM_EXP2_SW1_TALK_N | CHARM_EXP2_SW2_SNAP_N,
+                                  &pressed, &released) == ESP_OK);
+    assert(pressed == CHARM_EXP2_SW1_TALK_N && released == 0u);
+    assert(!charm_exp_buttons_debounce_pending(&db));
+    assert(charm_exp_buttons_wait_timeout_ms(&db, 1000) == 1000);
+
+    /* Release debounce: Tick 1 caps to 10ms, Tick 2 emits release. */
+    bus.pca2_regs[PCA9535_REG_INPUT0] = (uint8_t)(CHARM_EXP2_SW1_TALK_N | CHARM_EXP2_SW2_SNAP_N);
+    assert(charm_exp_buttons_poll(&exp2, &db, CHARM_EXP2_SW1_TALK_N | CHARM_EXP2_SW2_SNAP_N,
+                                  &pressed, &released) == ESP_OK);
+    assert(pressed == 0u && released == 0u && charm_exp_buttons_debounce_pending(&db));
+    assert(charm_exp_buttons_poll(&exp2, &db, CHARM_EXP2_SW1_TALK_N | CHARM_EXP2_SW2_SNAP_N,
+                                  &pressed, &released) == ESP_OK);
+    assert(pressed == 0u && released == CHARM_EXP2_SW1_TALK_N);
+    assert(!charm_exp_buttons_debounce_pending(&db));
+
     charm_exp_deinit(&exp2);
 }
 
@@ -309,7 +348,9 @@ static void test_i2c0_sensors_and_power(void)
     init_fake_bus(&bus, &ops);
 
     charm_exp_t exp;
+    charm_exp_t exp2;
     assert(charm_exp_init(&exp, &ops, CHARM_I2C_ADDR_PCA9535) == ESP_OK);
+    assert(charm_exp_init(&exp2, &ops, CHARM_I2C_ADDR_PCA9535_2) == ESP_OK);
 
     charm_i2c0_inventory_t inv;
     assert(charm_i2c0_scan(&ops, &inv) == ESP_OK);
@@ -403,7 +444,14 @@ static void test_i2c0_sensors_and_power(void)
     assert((charm_exp_get_output_shadow(&exp) &
             (CHARM_EXP_DISP_PWR_EN | CHARM_EXP_LCD_RST_N | CHARM_EXP_TP_RST_N)) ==
            (CHARM_EXP_DISP_PWR_EN | CHARM_EXP_LCD_RST_N | CHARM_EXP_TP_RST_N));
+    /* P1 regression: charm_power_prepare_deep_sleep2 drops U26 modem/camera pins while keeping FP_CS_N HIGH. */
+    assert(charm_exp_update_outputs(&exp2,
+                                    CHARM_EXP2_MODEM_PWRKEY_CTL | CHARM_EXP2_CAM_PWDN | CHARM_EXP2_CAM_RST_N,
+                                    0u) == ESP_OK);
+    assert(charm_power_prepare_deep_sleep2(&exp, &exp2, &ops, true, false) == ESP_OK);
+    assert(charm_exp_get_output_shadow(&exp2) == CHARM_EXP2_FP_CS_N);
     charm_i2c0_set_default_mux_mask(CHARM_I2C_MUX_CH_NONE);
+    charm_exp_deinit(&exp2);
     charm_exp_deinit(&exp);
 }
 

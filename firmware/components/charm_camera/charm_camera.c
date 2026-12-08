@@ -183,13 +183,17 @@ esp_err_t charm_camera_set_power(charm_camera_t *cam, bool on)
         }
         err = charm_exp_set_pin(cam->exp2, CHARM_EXP2_CAM_RST_N, true);
     }
-    if (err == ESP_OK) {
-        cam->powered = true;
-        if (cam->transport.delay_ms) {
-            cam->transport.delay_ms(cam->transport.ctx, 20);
-        }
+    if (err != ESP_OK) {
+        (void)charm_exp_update_outputs(cam->exp2, 0u, CHARM_EXP2_CAM_PWDN | CHARM_EXP2_CAM_RST_N);
+        (void)charm_exp_set_pin(cam->exp, CHARM_EXP_CAM_PWR_EN, false);
+        cam->powered = false;
+        return err;
     }
-    return err;
+    cam->powered = true;
+    if (cam->transport.delay_ms) {
+        cam->transport.delay_ms(cam->transport.ctx, 20);
+    }
+    return ESP_OK;
 }
 
 esp_err_t charm_camera_set_flash(charm_camera_t *cam, bool on)

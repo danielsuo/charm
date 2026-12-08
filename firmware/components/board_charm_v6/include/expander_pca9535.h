@@ -63,12 +63,16 @@ esp_err_t charm_exp_read_inputs(charm_exp_t *exp, uint16_t *out_inputs);
 esp_err_t charm_exp_poll_changes(charm_exp_t *exp, uint16_t *out_inputs,
                                  uint16_t *out_rising, uint16_t *out_falling);
 
+#define CHARM_EXP_BTN_DEBOUNCE_WAIT_MS 10
+
 /* Debounced active-LOW button edge helper for U26 (CHARM_EXP2_SW1_TALK_N | CHARM_EXP2_SW2_SNAP_N). */
 esp_err_t charm_exp_buttons_poll(charm_exp_t *exp2,
                                  charm_exp_btn_debounce_t *db,
                                  uint16_t watch_mask,
                                  uint16_t *out_pressed_edges,
                                  uint16_t *out_released_edges);
+bool charm_exp_buttons_debounce_pending(const charm_exp_btn_debounce_t *db);
+int charm_exp_buttons_wait_timeout_ms(const charm_exp_btn_debounce_t *db, int requested_ms);
 
 /* Safe pre-sleep mask shutdown (drops all switched rails & amp). */
 esp_err_t charm_exp_prepare_sleep(charm_exp_t *exp, bool keep_touch_rst);

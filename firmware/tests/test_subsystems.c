@@ -22,6 +22,7 @@ typedef struct {
     uint8_t regs[8];
     uint8_t regs2[8];
     uint8_t mux_mask;
+    bool fail_exp2_writes;
 } sub_pca_t;
 
 static esp_err_t sub_pca_write(void *ctx, uint8_t addr7, const uint8_t *tx, size_t len)
@@ -35,6 +36,9 @@ static esp_err_t sub_pca_write(void *ctx, uint8_t addr7, const uint8_t *tx, size
     if (addr7 == CHARM_I2C_ADDR_PCA9535) {
         regs = p->regs;
     } else if (addr7 == CHARM_I2C_ADDR_PCA9535_2) {
+        if (p->fail_exp2_writes) {
+            return ESP_ERR_TIMEOUT;
+        }
         regs = p->regs2;
     } else {
         return ESP_ERR_NOT_FOUND;
@@ -259,7 +263,7 @@ static void mock_cam_delay_ms(void *ctx, uint32_t ms)
     (void)ms;
 }
 
-static void test_camera(charm_exp_t *exp, charm_exp_t *exp2)
+static void test_camera(sub_pca_t *pca, charm_exp_t *exp, charm_exp_t *exp2)
 {
     static const uint8_t fake_jpeg[] = {0xFFu, 0xD8u, 0xFFu, 0xE0u, 0x11u, 0x22u, 0xFFu, 0xD9u};
     mock_cam_t mc = {.jpeg = fake_jpeg, .jpeg_len = sizeof(fake_jpeg)};
@@ -284,6 +288,15 @@ static void test_camera(charm_exp_t *exp, charm_exp_t *exp2)
     charm_camera_deinit(&cam);
     assert((charm_exp_get_output_shadow(exp) & CHARM_EXP_CAM_PWR_EN) == 0u);
     assert((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_CAM_RST_N) == 0u);
+
+    /* P1 regression: if exp2 I2C write fails during power-on, CAM_PWR_EN MUST roll back to 0. */
+    assert(charm_camera_init(&cam, exp, exp2, &tr) == ESP_OK);
+    pca->fail_exp2_writes = true;
+    assert(charm_camera_set_power(&cam, true) == ESP_ERR_TIMEOUT);
+    assert(!cam.powered);
+    assert((charm_exp_get_output_shadow(exp) & CHARM_EXP_CAM_PWR_EN) == 0u);
+    pca->fail_exp2_writes = false;
+    charm_camera_deinit(&cam);
 }
 
 /* --- Fingerprint SPI3 Mock --- */
@@ -468,7 +481,7 @@ int main(void)
 
     test_cellular_profiles(&exp);
     test_display(&exp);
-    test_camera(&exp, &exp2);
+    test_camera(&pca, &exp, &exp2);
     test_fingerprint(&exp);
     test_sdcard_queue();
 

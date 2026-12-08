@@ -58,7 +58,7 @@ CONFIG_SECURE_BOOT_SIGNING_KEY="third_party/muse-gadget-sdk/esp32/dev_signing_ke
 # Encrypted NVS for Muse tokens and passcode records
 CONFIG_HOMEHUB_NVS_ENCRYPTION=y
 
-# Native USB Serial/JTAG console (GPIO19/20); UART0 GPIO43/44 reclaimed for I2S/SPI3
+# Native USB Serial/JTAG console (GPIO19/20); UART0 GPIO43/44 reclaimed for I2S_DOUT/CAM_HREF
 CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
 CONFIG_ESP_CONSOLE_UART_DEFAULT=n
 
