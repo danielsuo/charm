@@ -80,6 +80,7 @@ esp_err_t charm_gnss_init(charm_gnss_t *ctx,
 void charm_gnss_deinit(charm_gnss_t *ctx);
 
 esp_err_t charm_gnss_set_rf_switch(charm_gnss_t *ctx, bool gnss_path);
+esp_err_t charm_gnss_sync_rf_switch(charm_gnss_t *ctx, bool lte_active);
 esp_err_t charm_gnss_power_on(charm_gnss_t *ctx,
                               uint8_t constellation_mask,
                               uint32_t fast_baud);

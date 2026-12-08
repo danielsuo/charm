@@ -124,6 +124,10 @@ static void esp_set_pwrkey(void *ctx, bool active)
 {
     charm_exp_t *exp2 = (charm_exp_t *)ctx;
     if (exp2 && exp2->initialized) {
+        if (active) {
+            /* Ensure U31 RF SPDT is switched to LTE RF1 before pulsing PWRKEY. */
+            (void)charm_exp_set_pin(exp2, CHARM_EXP2_RF_SW_GNSS, false);
+        }
         (void)charm_exp_set_pin(exp2, CHARM_EXP2_MODEM_PWRKEY_CTL, active);
     }
 }
@@ -269,10 +273,24 @@ void charm_cellular_deinit(charm_cellular_t *ctx)
     ctx->state = CHARM_MODEM_STATE_OFF;
 }
 
+void charm_cellular_set_pre_power_on_hook(charm_cellular_t *ctx,
+                                          void (*hook)(void *ctx),
+                                          void *hook_ctx)
+{
+    if (!ctx) {
+        return;
+    }
+    ctx->pre_power_on = hook;
+    ctx->pre_power_on_ctx = hook_ctx;
+}
+
 esp_err_t charm_cellular_power_on(charm_cellular_t *ctx)
 {
     if (!ctx || !ctx->initialized) {
         return ESP_ERR_INVALID_STATE;
+    }
+    if (ctx->pre_power_on) {
+        ctx->pre_power_on(ctx->pre_power_on_ctx);
     }
     ctx->state = CHARM_MODEM_STATE_POWERING_ON;
     esp_err_t err = charm_exp_update_outputs(ctx->exp, CHARM_EXP_MODEM_EN, CHARM_EXP_MODEM_RST_CTL);

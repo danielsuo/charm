@@ -541,6 +541,12 @@ static void append_nmea_csum(char *dst, size_t cap, const char *body)
     assert(n > 0u);
 }
 
+static void test_pre_lte_yield_rf(void *ctx)
+{
+    charm_gnss_t *gnss = (charm_gnss_t *)ctx;
+    assert(charm_gnss_set_rf_switch(gnss, false) == ESP_OK);
+}
+
 static void test_gnss(sub_pca_t *pca, charm_exp_t *exp, charm_exp_t *exp2)
 {
     /* 1. CASIC command formatter & NMEA checksum validator */
@@ -555,7 +561,7 @@ static void test_gnss(sub_pca_t *pca, charm_exp_t *exp, charm_exp_t *exp2)
     assert(!charm_gnss_nmea_checksum_ok("$PCAS04,7"));
     assert(!charm_gnss_nmea_checksum_ok("PCAS04,7*1E"));
 
-    /* 2. Power-on sequencing (U15 P0.7 TPS22916 +3V3_GNSS, U26 P0.3 RST_N, CASIC baud upgrade) */
+    /* 2. Init puts UART2 pins Hi-Z immediately (P1 #1: no boot back-power into AT6558R) */
     mock_gnss_t mg = {0};
     charm_gnss_transport_t tr = {
         .write_bytes = mock_gnss_write,
@@ -568,6 +574,7 @@ static void test_gnss(sub_pca_t *pca, charm_exp_t *exp, charm_exp_t *exp2)
     charm_gnss_t gnss;
     assert(charm_gnss_init(&gnss, exp, exp2, &tr) == ESP_OK);
     assert(gnss.state == CHARM_GNSS_STATE_OFF && !gnss.powered);
+    assert(mg.pins_sleeping && mg.sleep_true_calls == 1);
 
     assert(charm_gnss_power_on(&gnss, 7u, CHARM_GNSS_BAUD_FAST) == ESP_OK);
     assert(gnss.powered && gnss.rf_gnss_active && gnss.state == CHARM_GNSS_STATE_ACQUIRING);
@@ -579,15 +586,26 @@ static void test_gnss(sub_pca_t *pca, charm_exp_t *exp, charm_exp_t *exp2)
     assert(strstr(mg.tx_buf, "$PCAS04,7*1E\r\n") != NULL);
     assert(strstr(mg.tx_buf, "$PCAS01,5*19\r\n") != NULL);
 
-    /* Explicit RF switch arbitration back to LTE RF1 keeps GNSS warm (+3V3_GNSS ON) */
-    assert(charm_gnss_set_rf_switch(&gnss, false) == ESP_OK);
+    /* P1 #2: Pre-LTE power-on clears RF_SW_GNSS before MODEM_EN, and LTE off restores GNSS RF2 */
+    mock_modem_t mm_rf = {0};
+    charm_modem_transport_t tr_rf = {
+        .send_at = mock_modem_send_at,
+        .set_pwrkey = mock_modem_pwrkey,
+        .delay_ms = mock_modem_delay,
+        .ctx = &mm_rf,
+    };
+    charm_cellular_t cell_rf;
+    assert(charm_cellular_init(&cell_rf, exp, charm_modem_profile_cat1_bis(), &tr_rf, "iot.1nce.net") == ESP_OK);
+    charm_cellular_set_pre_power_on_hook(&cell_rf, test_pre_lte_yield_rf, &gnss);
+    assert(charm_cellular_power_on(&cell_rf) == ESP_OK);
     assert(gnss.powered && !gnss.rf_gnss_active);
     assert((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_RF_SW_GNSS) == 0u);
-    assert(charm_gnss_set_rf_switch(&gnss, true) == ESP_OK);
-    assert(gnss.rf_gnss_active);
+    assert(charm_gnss_sync_rf_switch(&gnss, true) == ESP_OK && !gnss.rf_gnss_active);
+    assert(charm_cellular_power_off(&cell_rf) == ESP_OK);
+    assert(charm_gnss_sync_rf_switch(&gnss, false) == ESP_OK && gnss.rf_gnss_active);
     assert((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_RF_SW_GNSS) != 0u);
 
-    /* 3. Bad checksum + overlong garbage line must NOT corrupt fix state */
+    /* 3. Bad checksum + overlong garbage line + malformed P2 tokens must NOT corrupt fix state */
     const char *bad_line = "$GNRMC,123519,A,3725.3188,N,12205.0436,W,0.5,90.0,081226,,,A*00\r\n";
     assert(charm_gnss_feed_bytes(&gnss, (const uint8_t *)bad_line, strlen(bad_line), 1000) == 0u);
     assert(gnss.fix.sentences_bad_csum == 1u && !gnss.fix.valid);
@@ -598,6 +616,20 @@ static void test_gnss(sub_pca_t *pca, charm_exp_t *exp, charm_exp_t *exp2)
     long_junk[151] = '\n';
     long_junk[152] = '\0';
     assert(charm_gnss_feed_bytes(&gnss, (const uint8_t *)long_junk, strlen(long_junk), 1100) == 0u);
+
+    char bad_hemi[128], bad_qual[128], bad_sats[128], bad_type[128];
+    append_nmea_csum(bad_hemi, sizeof(bad_hemi), "GNGGA,162500.00,3725.3188,North,12205.0436,W,1,11,0.85,42.5,M,-30.0,M,,");
+    append_nmea_csum(bad_qual, sizeof(bad_qual), "GNGGA,162500.00,3725.3188,N,12205.0436,W,1x,11,0.85,42.5,M,-30.0,M,,");
+    append_nmea_csum(bad_sats, sizeof(bad_sats), "GNGGA,162500.00,3725.3188,N,12205.0436,W,1,11x,0.85,42.5,M,-30.0,M,,");
+    append_nmea_csum(bad_type, sizeof(bad_type), "GNRMCX,162500.00,A,3725.3188,N,12205.0436,W,1.25,180.5,081226,,,A");
+    assert(charm_gnss_feed_bytes(&gnss, (const uint8_t *)bad_hemi, strlen(bad_hemi), 1150) == 1u);
+    assert(!gnss.fix.valid);
+    assert(charm_gnss_feed_bytes(&gnss, (const uint8_t *)bad_qual, strlen(bad_qual), 1160) == 1u);
+    assert(!gnss.fix.valid && gnss.fix.fix_quality == 0u);
+    assert(charm_gnss_feed_bytes(&gnss, (const uint8_t *)bad_sats, strlen(bad_sats), 1170) == 1u);
+    assert(!gnss.fix.valid && gnss.fix.sats_used == 0u);
+    assert(charm_gnss_feed_bytes(&gnss, (const uint8_t *)bad_type, strlen(bad_type), 1180) == 1u);
+    assert(!gnss.fix.valid);
 
     /* 4. Valid split-chunk NMEA RMC + GGA -> FIX_VALID with exact coords/sats/alt/hdop */
     char rmc[128], gga[128];
@@ -614,7 +646,7 @@ static void test_gnss(sub_pca_t *pca, charm_exp_t *exp, charm_exp_t *exp2)
 
     assert(charm_gnss_poll(&gnss, 0u, 2000) == ESP_OK);
     assert(gnss.state == CHARM_GNSS_STATE_FIX_VALID && gnss.fix.valid);
-    assert(gnss.fix.sentences_ok == 2u && gnss.fix.sentences_bad_csum == 1u);
+    assert(gnss.fix.sentences_ok == 6u && gnss.fix.sentences_bad_csum == 1u);
     assert(gnss.fix.fix_quality == 1u && gnss.fix.sats_used == 11u);
     assert(fabs(gnss.fix.lat_deg - 37.42198) < 1e-4);
     assert(fabs(gnss.fix.lon_deg - (-122.08406)) < 1e-4);
@@ -642,10 +674,11 @@ static void test_gnss(sub_pca_t *pca, charm_exp_t *exp, charm_exp_t *exp2)
     /* 7. Power-off puts pins to sleep and drops +3V3_GNSS, RST_N, & RF_SW_GNSS LOW */
     assert(charm_gnss_power_off(&gnss) == ESP_OK);
     assert(!gnss.powered && !gnss.rf_gnss_active && gnss.state == CHARM_GNSS_STATE_OFF);
-    assert(mg.pins_sleeping && mg.sleep_true_calls == 1);
+    assert(mg.pins_sleeping && mg.sleep_true_calls == 2);
     assert((charm_exp_get_output_shadow(exp) & CHARM_EXP_GNSS_PWR_EN) == 0u);
     assert((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_GNSS_RST_N) == 0u);
     assert((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_RF_SW_GNSS) == 0u);
+    assert(charm_gnss_sync_rf_switch(&gnss, false) == ESP_OK && !gnss.rf_gnss_active);
 
     /* 8. Power-on rollback when UART write fails: +3V3_GNSS, RST_N, RF_SW_GNSS, and UART pins must roll back */
     mg.fail_write = true;

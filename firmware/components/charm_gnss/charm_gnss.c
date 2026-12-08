@@ -104,8 +104,11 @@ esp_err_t charm_gnss_uart2_transport_init(charm_gnss_transport_t *out_transport,
             return err;
         }
         s_uart2_ready = true;
+        /* Keep UART2 TX/RX Hi-Z until charm_gnss_power_on() enables +3V3_GNSS (prevent back-power). */
+        esp_gnss_set_pins_sleep(NULL, true);
     } else {
         (void)uart_set_baudrate(CHARM_GNSS_UART_PORT, baud);
+        esp_gnss_set_pins_sleep(NULL, true);
     }
     out_transport->write_bytes = esp_gnss_write_bytes;
     out_transport->read_bytes = esp_gnss_read_bytes;
@@ -125,6 +128,7 @@ void charm_gnss_uart2_transport_deinit(void)
 {
 #if defined(ESP_PLATFORM)
     if (s_uart2_ready) {
+        esp_gnss_set_pins_sleep(NULL, true);
         uart_driver_delete(CHARM_GNSS_UART_PORT);
         s_uart2_ready = false;
     }
@@ -206,7 +210,8 @@ static int casic_baud_code(uint32_t baud)
 
 static bool parse_nmea_coord(const char *field, const char *hemi, bool is_lon, double *out_deg)
 {
-    if (!field || !isdigit((unsigned char)field[0]) || !hemi || !hemi[0] || !out_deg) {
+    if (!field || !isdigit((unsigned char)field[0]) ||
+        !hemi || !hemi[0] || hemi[1] != '\0' || !out_deg) {
         return false;
     }
     char *endp = NULL;
@@ -278,14 +283,17 @@ static void parse_rmc(charm_gnss_t *ctx, char *fields[], size_t nf, int64_t now_
     if (nf < 10u) {
         return;
     }
-    if (fields[1][0]) {
-        snprintf(ctx->fix.utc_hhmmss, sizeof(ctx->fix.utc_hhmmss), "%.15s", fields[1]);
-    }
-    if (fields[9][0]) {
-        snprintf(ctx->fix.utc_date, sizeof(ctx->fix.utc_date), "%.11s", fields[9]);
-    }
-    bool active = (fields[2][0] == 'A');
+    bool active = (fields[2][0] == 'A' && fields[2][1] == '\0');
     if (!active) {
+        if (fields[2][0] != 'V' || fields[2][1] != '\0') {
+            return;
+        }
+        if (fields[1][0]) {
+            snprintf(ctx->fix.utc_hhmmss, sizeof(ctx->fix.utc_hhmmss), "%.15s", fields[1]);
+        }
+        if (fields[9][0]) {
+            snprintf(ctx->fix.utc_date, sizeof(ctx->fix.utc_date), "%.11s", fields[9]);
+        }
         ctx->fix.valid = false;
         if (ctx->powered) {
             ctx->state = CHARM_GNSS_STATE_ACQUIRING;
@@ -297,6 +305,12 @@ static void parse_rmc(charm_gnss_t *ctx, char *fields[], size_t nf, int64_t now_
     if (!parse_nmea_coord(fields[3], fields[4], false, &lat) ||
         !parse_nmea_coord(fields[5], fields[6], true, &lon)) {
         return;
+    }
+    if (fields[1][0]) {
+        snprintf(ctx->fix.utc_hhmmss, sizeof(ctx->fix.utc_hhmmss), "%.15s", fields[1]);
+    }
+    if (fields[9][0]) {
+        snprintf(ctx->fix.utc_date, sizeof(ctx->fix.utc_date), "%.11s", fields[9]);
     }
     ctx->fix.lat_deg = lat;
     ctx->fix.lon_deg = lon;
@@ -313,25 +327,43 @@ static void parse_gga(charm_gnss_t *ctx, char *fields[], size_t nf, int64_t now_
     if (nf < 10u) {
         return;
     }
-    if (fields[1][0]) {
-        snprintf(ctx->fix.utc_hhmmss, sizeof(ctx->fix.utc_hhmmss), "%.15s", fields[1]);
-    }
     char *endp = NULL;
-    long qual = fields[6][0] ? strtol(fields[6], &endp, 10) : 0L;
-    if (endp == fields[6] || qual < 0L || qual > 9L) {
-        qual = 0L;
+    if (!fields[6][0] || !isdigit((unsigned char)fields[6][0])) {
+        return;
     }
-    ctx->fix.fix_quality = (uint8_t)qual;
+    long qual = strtol(fields[6], &endp, 10);
+    if (endp == fields[6] || *endp != '\0' || qual < 0L || qual > 9L) {
+        return;
+    }
 
+    uint8_t sats_used = ctx->fix.sats_used;
+    bool have_sats = false;
     if (fields[7][0]) {
-        long sv = strtol(fields[7], &endp, 10);
-        if (endp != fields[7] && sv >= 0L && sv <= 99L) {
-            ctx->fix.sats_used = (uint8_t)sv;
+        if (!isdigit((unsigned char)fields[7][0])) {
+            return;
         }
+        long sv = strtol(fields[7], &endp, 10);
+        if (endp == fields[7] || *endp != '\0' || sv < 0L || sv > 99L) {
+            return;
+        }
+        sats_used = (uint8_t)sv;
+        have_sats = true;
     }
-    (void)parse_float_field(fields[8], &ctx->fix.hdop);
+
+    float hdop = ctx->fix.hdop;
+    bool have_hdop = parse_float_field(fields[8], &hdop);
 
     if (qual == 0L) {
+        if (fields[1][0]) {
+            snprintf(ctx->fix.utc_hhmmss, sizeof(ctx->fix.utc_hhmmss), "%.15s", fields[1]);
+        }
+        ctx->fix.fix_quality = 0u;
+        if (have_sats) {
+            ctx->fix.sats_used = sats_used;
+        }
+        if (have_hdop) {
+            ctx->fix.hdop = hdop;
+        }
         ctx->fix.valid = false;
         if (ctx->powered) {
             ctx->state = CHARM_GNSS_STATE_ACQUIRING;
@@ -343,6 +375,16 @@ static void parse_gga(charm_gnss_t *ctx, char *fields[], size_t nf, int64_t now_
     if (!parse_nmea_coord(fields[2], fields[3], false, &lat) ||
         !parse_nmea_coord(fields[4], fields[5], true, &lon)) {
         return;
+    }
+    if (fields[1][0]) {
+        snprintf(ctx->fix.utc_hhmmss, sizeof(ctx->fix.utc_hhmmss), "%.15s", fields[1]);
+    }
+    ctx->fix.fix_quality = (uint8_t)qual;
+    if (have_sats) {
+        ctx->fix.sats_used = sats_used;
+    }
+    if (have_hdop) {
+        ctx->fix.hdop = hdop;
     }
     ctx->fix.lat_deg = lat;
     ctx->fix.lon_deg = lon;
@@ -368,7 +410,7 @@ static void handle_sentence(charm_gnss_t *ctx, const char *line, int64_t now_ms)
     }
     char *fields[20] = {0};
     size_t nf = split_nmea_fields(work, fields, 20u);
-    if (nf == 0u || strlen(fields[0]) < 5u) {
+    if (nf == 0u || strlen(fields[0]) != 5u) {
         return;
     }
     const char *type = fields[0] + 2;
@@ -395,6 +437,10 @@ esp_err_t charm_gnss_init(charm_gnss_t *ctx,
     ctx->baud = CHARM_GNSS_BAUD_INIT;
     ctx->state = CHARM_GNSS_STATE_OFF;
     ctx->initialized = true;
+    /* Ensure UART2 pins start Hi-Z before +3V3_GNSS is gated ON. */
+    if (ctx->transport.set_pins_sleep) {
+        ctx->transport.set_pins_sleep(ctx->transport.ctx, true);
+    }
     return ESP_OK;
 }
 
@@ -419,6 +465,18 @@ esp_err_t charm_gnss_set_rf_switch(charm_gnss_t *ctx, bool gnss_path)
         ctx->rf_gnss_active = gnss_path;
     }
     return err;
+}
+
+esp_err_t charm_gnss_sync_rf_switch(charm_gnss_t *ctx, bool lte_active)
+{
+    if (!ctx || !ctx->initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    bool want_gnss = ctx->powered && !lte_active;
+    if (want_gnss == ctx->rf_gnss_active) {
+        return ESP_OK;
+    }
+    return charm_gnss_set_rf_switch(ctx, want_gnss);
 }
 
 esp_err_t charm_gnss_power_on(charm_gnss_t *ctx,

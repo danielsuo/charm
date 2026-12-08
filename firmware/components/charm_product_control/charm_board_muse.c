@@ -77,6 +77,21 @@ static void charm_runtime_gnss_unlock(void)
     }
 }
 
+static void charm_runtime_pre_lte_power_on(void *ctx)
+{
+    (void)ctx;
+    charm_runtime_gnss_lock();
+    if (s_gnss.initialized && s_gnss.rf_gnss_active) {
+        (void)charm_gnss_set_rf_switch(&s_gnss, false);
+    } else {
+        charm_exp_t *exp2 = (charm_exp_t *)board_charm_expander2();
+        if (exp2 && exp2->initialized) {
+            (void)charm_exp_set_pin(exp2, CHARM_EXP2_RF_SW_GNSS, false);
+        }
+    }
+    charm_runtime_gnss_unlock();
+}
+
 static void charm_auth_mu_lock(void *ctx)
 {
     (void)ctx;
@@ -362,6 +377,7 @@ static esp_err_t charm_muse_init(void)
                                       charm_modem_profile_default(),
                                       &s_modem_tr,
                                       CONFIG_CHARM_CELLULAR_DEFAULT_APN);
+            charm_cellular_set_pre_power_on_hook(&s_cellular, charm_runtime_pre_lte_power_on, NULL);
         }
         charm_cellular_bind_hysteresis(&s_radio);
         charm_radio_bind_sdk_hook(&s_radio, &s_cellular);
@@ -434,9 +450,7 @@ static unsigned charm_muse_poll_buttons(void)
         bool lte_active = s_cellular.initialized && (s_cellular.state != CHARM_MODEM_STATE_OFF);
         charm_runtime_gnss_lock();
         if (s_gnss.initialized) {
-            if (lte_active && s_gnss.rf_gnss_active) {
-                (void)charm_gnss_set_rf_switch(&s_gnss, false);
-            }
+            (void)charm_gnss_sync_rf_switch(&s_gnss, lte_active);
             if (s_gnss.powered) {
                 (void)charm_gnss_poll(&s_gnss, 0u, now_ms);
             }

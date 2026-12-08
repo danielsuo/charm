@@ -101,6 +101,8 @@ typedef struct {
     charm_modem_transport_t transport;
     char apn[64];
     charm_modem_state_t state;
+    void (*pre_power_on)(void *ctx);
+    void *pre_power_on_ctx;
     bool initialized;
 } charm_cellular_t;
 
@@ -117,6 +119,9 @@ esp_err_t charm_cellular_init(charm_cellular_t *ctx,
                               const charm_modem_transport_t *transport,
                               const char *apn);
 void charm_cellular_deinit(charm_cellular_t *ctx);
+void charm_cellular_set_pre_power_on_hook(charm_cellular_t *ctx,
+                                          void (*hook)(void *ctx),
+                                          void *hook_ctx);
 
 esp_err_t charm_cellular_power_on(charm_cellular_t *ctx);
 esp_err_t charm_cellular_power_off(charm_cellular_t *ctx);
