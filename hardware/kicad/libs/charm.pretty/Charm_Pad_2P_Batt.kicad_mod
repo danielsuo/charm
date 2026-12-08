@@ -1,0 +1,21 @@
+(footprint "Charm_Pad_2P_Batt"
+	(version 20260206)
+	(generator "charm_gen_libs")
+	(layer "F.Cu")
+	(descr "2-pad LiPo battery wire solder pads (+VBAT, GND)")
+	(tags "battery pads")
+	(property "Reference" "REF**"
+		(at 0 -2.500 0)
+		(layer "F.SilkS")
+		(effects (font (size 0.8 0.8) (thickness 0.12)))
+	)
+	(property "Value" "Charm_Pad_2P_Batt"
+		(at 0 2.500 0)
+		(layer "F.Fab")
+		(effects (font (size 0.8 0.8) (thickness 0.12)))
+	)
+	(attr smd)
+	(fp_rect (start -2.200 -1.500) (end 2.200 1.500) (stroke (width 0.050) (type default)) (fill no) (layer "F.CrtYd"))
+	(pad "1" smd roundrect (at -1.100 0.000) (size 1.600 2.000) (layers "F.Cu" "F.Mask" "F.Paste") (roundrect_rratio 0.25))
+	(pad "2" smd roundrect (at 1.100 0.000) (size 1.600 2.000) (layers "F.Cu" "F.Mask" "F.Paste") (roundrect_rratio 0.25))
+)

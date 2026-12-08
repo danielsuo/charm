@@ -6,3 +6,10 @@ firmware/sdkconfig.old
 __pycache__/
 *.pyc
 .DS_Store
+
+# KiCad lockfiles & build/render scratch
+hardware/kicad/~*.lck
+hardware/kicad/scripts/charm_router
+hardware/kicad/scripts/__pycache__/
+hardware/kicad/renders/_tmp/
+

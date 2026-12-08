@@ -1,0 +1,22 @@
+(footprint "Johanson_2450AT42A100E"
+	(version 20260206)
+	(generator "charm_gen_libs")
+	(layer "F.Cu")
+	(descr "Johanson 2450AT42A100E 2.4GHz ceramic antenna (C2917719)")
+	(tags "antenna 2.4g")
+	(property "Reference" "REF**"
+		(at 0 -2.500 0)
+		(layer "F.SilkS")
+		(effects (font (size 0.8 0.8) (thickness 0.12)))
+	)
+	(property "Value" "Johanson_2450AT42A100E"
+		(at 0 2.500 0)
+		(layer "F.Fab")
+		(effects (font (size 0.8 0.8) (thickness 0.12)))
+	)
+	(attr smd)
+	(fp_rect (start -2.900 -1.400) (end 2.900 1.400) (stroke (width 0.050) (type default)) (fill no) (layer "F.CrtYd"))
+	(fp_rect (start -2.500 -1.000) (end 2.500 1.000) (stroke (width 0.100) (type default)) (fill no) (layer "F.Fab"))
+	(pad "1" smd roundrect (at -2.000 0.000) (size 1.000 1.800) (layers "F.Cu" "F.Mask" "F.Paste") (roundrect_rratio 0.25))
+	(pad "2" smd roundrect (at 2.000 0.000) (size 1.000 1.800) (layers "F.Cu" "F.Mask" "F.Paste") (roundrect_rratio 0.25))
+)

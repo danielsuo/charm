@@ -1,0 +1,22 @@
+(footprint "YSMC0320H-1R5MB_3x3"
+	(version 20260206)
+	(generator "charm_gen_libs")
+	(layer "F.Cu")
+	(descr "YSMC0320H-1R5MB 1.5uH 6.5A 3x3x2mm inductor (C41405950)")
+	(tags "inductor 3x3")
+	(property "Reference" "REF**"
+		(at 0 -2.500 0)
+		(layer "F.SilkS")
+		(effects (font (size 0.8 0.8) (thickness 0.12)))
+	)
+	(property "Value" "YSMC0320H-1R5MB_3x3"
+		(at 0 2.500 0)
+		(layer "F.Fab")
+		(effects (font (size 0.8 0.8) (thickness 0.12)))
+	)
+	(attr smd)
+	(fp_rect (start -1.800 -1.800) (end 1.800 1.800) (stroke (width 0.050) (type default)) (fill no) (layer "F.CrtYd"))
+	(fp_rect (start -1.500 -1.500) (end 1.500 1.500) (stroke (width 0.100) (type default)) (fill no) (layer "F.Fab"))
+	(pad "1" smd roundrect (at -1.050 0.000) (size 1.100 2.700) (layers "F.Cu" "F.Mask" "F.Paste") (roundrect_rratio 0.25))
+	(pad "2" smd roundrect (at 1.050 0.000) (size 1.100 2.700) (layers "F.Cu" "F.Mask" "F.Paste") (roundrect_rratio 0.25))
+)

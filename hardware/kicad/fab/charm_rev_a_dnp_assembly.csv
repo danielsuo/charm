@@ -1,0 +1,8 @@
+Designator,Value,Footprint,LCSC,BOM_Type,Layer,Mid X,Mid Y
+C53,1.5pF_DNP,C_0402_1005Metric,C1552,SMT (Extended),Bottom,27.150mm,-18.400mm
+C54,1.5pF_DNP,C_0402_1005Metric,C1552,SMT (Extended),Bottom,27.150mm,-15.350mm
+J_BT1,LiPo_502530_Pads,Charm_Pad_2P_Batt,PAD,Assembly,Top,20.500mm,-41.500mm
+L_NFC,NFC_PCB_Loop_13MHz,Charm_NFC_Loop_2P,PCB,PCB,Top,33.400mm,-40.200mm
+M1,C0820B006F,C0820B006F_ERM,C2894728,Assembly,Bottom,4.300mm,-30.100mm
+SPK1,HDK-150808ZA-8P,Dragonstate_HDK-150808ZA-8P,C52164134,Assembly,Bottom,19.300mm,-6.850mm
+TP_BOOT,BOOT_PAD,Charm_TestPad_1P,PAD,Assembly,Top,25.450mm,-6.800mm

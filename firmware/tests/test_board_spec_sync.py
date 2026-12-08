@@ -108,7 +108,7 @@ assert ("SH8601" in SPEC or "CO5300" in SPEC) and ("FT3168" in SPEC or "CST820" 
 assert "PCA9535" in SPEC and "TCA9548" in SPEC
 assert "SD0/SC0" in SPEC and "SD1/SC1" in SPEC and "SD2/SC2" in SPEC
 assert "BMI270" in SPEC and "EG800Q-NA" in SPEC and "KLMBG2JETD-B041" in SPEC and ("OV5640" in SPEC or "OV2640" in SPEC)
-assert "TCA9548APWR" in BOM and "SD1/SC1" in BOM and "SD2/SC2" in BOM
+assert "TCA9548ARGER" in BOM and "SD1/SC1" in BOM and "SD2/SC2" in BOM
 assert "ESP32-S3FN8" in BOM and "KLMBG2JETD-B041" in BOM and ("OV5640" in BOM or "OV2640" in BOM)
 assert "C31150506" not in BOM and "WLCSP65" not in BOM and "Himax" not in BOM and "HX6538" not in NOTICE
 for doc_text in (SPEC, SPEC_V6):

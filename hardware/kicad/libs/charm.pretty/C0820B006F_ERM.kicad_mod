@@ -1,0 +1,22 @@
+(footprint "C0820B006F_ERM"
+	(version 20260206)
+	(generator "charm_gen_libs")
+	(layer "F.Cu")
+	(descr "C0820B006F 8.5x8.5x2.0mm coin ERM motor 3.5x2.0mm solder pads (C2894728)")
+	(tags "motor erm")
+	(property "Reference" "REF**"
+		(at 0 -2.500 0)
+		(layer "F.SilkS")
+		(effects (font (size 0.8 0.8) (thickness 0.12)))
+	)
+	(property "Value" "C0820B006F_ERM"
+		(at 0 2.500 0)
+		(layer "F.Fab")
+		(effects (font (size 0.8 0.8) (thickness 0.12)))
+	)
+	(attr smd)
+	(fp_rect (start -1.800 -1.050) (end 1.800 1.050) (stroke (width 0.050) (type default)) (fill no) (layer "F.CrtYd"))
+	(fp_rect (start -1.750 -1.000) (end 1.750 1.000) (stroke (width 0.100) (type default)) (fill no) (layer "F.Fab"))
+	(pad "1" smd roundrect (at -0.850 0.000) (size 1.100 1.400) (layers "F.Cu" "F.Mask" "F.Paste") (roundrect_rratio 0.25))
+	(pad "2" smd roundrect (at 0.850 0.000) (size 1.100 1.400) (layers "F.Cu" "F.Mask" "F.Paste") (roundrect_rratio 0.25))
+)
