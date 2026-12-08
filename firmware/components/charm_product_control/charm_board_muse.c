@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Implements muse_board_t (__wrap_muse_board_get) and runtime wiring for
- * Charm v6 (1.93" 368x448 CFAL368448A0-0193DW CH13620 AMOLED + CST816D touch +
+ * Charm v6 (1.78" 368x448 DO0180FMST08 SH8601/CO5300 AMOLED + FT3168/CST820 touch +
  * 32 GB eMMC + SPI3 FP1 + OV5640-FF 5MP / OV2640 fallback + MFF2 eSIM)
  * without modifying third_party/muse-gadget-sdk.
  */
@@ -251,8 +251,8 @@ static const muse_board_t s_charm_board = {
     .no_ring = true,
     .touch = true,
     .touch_talk = true,
-    .diagonal_in = 1.93f,
-    .panel_w_mm = 31.16,
+    .diagonal_in = 1.78f,
+    .panel_w_mm = 28.70,
     .talk_button = "TALK",
     .aux_button = "SNAP",
     .power_button = "POWER",

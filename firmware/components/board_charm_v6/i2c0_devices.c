@@ -8,6 +8,7 @@
 #include <string.h>
 
 static uint8_t s_default_mux_mask = CHARM_I2C_MUX_CH_NONE;
+static charm_touch_ic_t s_detected_touch_ic = CHARM_TOUCH_IC_NONE;
 
 #if defined(ESP_PLATFORM)
 #include "driver/i2c_master.h"
@@ -156,6 +157,7 @@ esp_err_t charm_i2c0_bus_init(void)
 void charm_i2c0_bus_deinit(void)
 {
     s_default_mux_mask = CHARM_I2C_MUX_CH_NONE;
+    s_detected_touch_ic = CHARM_TOUCH_IC_NONE;
 #if defined(ESP_PLATFORM)
     if (!s_i2c0.initialized) {
         return;
@@ -335,7 +337,8 @@ static esp_err_t i2c0_scan_unlocked(const charm_i2c_ops_t *i2c, charm_i2c0_inven
             out_inv->ov2640 = probe_addr(i2c, CHARM_I2C_ADDR_CAM_OV2640, 0x0Au, NULL);
         }
         if (charm_i2c_mux_select(i2c, CHARM_I2C_MUX_CH_TOUCH) == ESP_OK) {
-            out_inv->cst816d = probe_addr(i2c, CHARM_I2C_ADDR_TOUCH, 0x02u, NULL);
+            out_inv->cst820 = probe_addr(i2c, CHARM_I2C_ADDR_TOUCH_CST820, 0x02u, NULL);
+            out_inv->ft3168 = probe_addr(i2c, CHARM_I2C_ADDR_TOUCH_FT3168, 0x02u, NULL);
         }
         (void)charm_i2c_mux_select(i2c, s_default_mux_mask);
     }
@@ -575,13 +578,74 @@ esp_err_t charm_haptics_standby(const charm_i2c_ops_t *i2c)
     return run_mux_bracketed(i2c, CHARM_I2C_MUX_CH_HAPTIC, haptics_standby_op, NULL);
 }
 
-/* --- TP1 CST816D (0x15 behind U25 TCA9548APWR Ch2 = 0x04) --- */
+/* --- TP1 DO0180FMST08 Touch Auto-Probe (FT3168 0x38 / CST820 0x15 behind U25 Ch2 = 0x04) --- */
+static charm_touch_ic_t touch_probe_unlocked(const charm_i2c_ops_t *i2c)
+{
+    if (probe_addr(i2c, CHARM_I2C_ADDR_TOUCH_CST820, 0x02u, NULL)) {
+        return CHARM_TOUCH_IC_CST820;
+    }
+    if (probe_addr(i2c, CHARM_I2C_ADDR_TOUCH_FT3168, 0x02u, NULL)) {
+        return CHARM_TOUCH_IC_FT3168;
+    }
+    return CHARM_TOUCH_IC_NONE;
+}
+
+static uint8_t touch_addr_for_ic(charm_touch_ic_t ic)
+{
+    return (ic == CHARM_TOUCH_IC_FT3168) ? CHARM_I2C_ADDR_TOUCH_FT3168 : CHARM_I2C_ADDR_TOUCH_CST820;
+}
+
+static esp_err_t touch_detect_op(const charm_i2c_ops_t *i2c, void *arg)
+{
+    charm_touch_ic_t *out_ic = (charm_touch_ic_t *)arg;
+    charm_touch_ic_t found = touch_probe_unlocked(i2c);
+    s_detected_touch_ic = found;
+    if (out_ic) {
+        *out_ic = found;
+    }
+    return (found != CHARM_TOUCH_IC_NONE) ? ESP_OK : ESP_ERR_NOT_FOUND;
+}
+
+esp_err_t charm_touch_detect(const charm_i2c_ops_t *i2c, charm_touch_ic_t *out_ic)
+{
+    if (!i2c || !i2c->write || !i2c->write_read) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (out_ic) {
+        *out_ic = CHARM_TOUCH_IC_NONE;
+    }
+    return run_mux_bracketed(i2c, CHARM_I2C_MUX_CH_TOUCH, touch_detect_op, out_ic);
+}
+
+charm_touch_ic_t charm_touch_get_detected_ic(void)
+{
+    return s_detected_touch_ic;
+}
+
+void charm_touch_set_detected_ic(charm_touch_ic_t ic)
+{
+    s_detected_touch_ic = ic;
+}
+
+void charm_touch_reset_detected_ic(void)
+{
+    s_detected_touch_ic = CHARM_TOUCH_IC_NONE;
+}
+
 static esp_err_t touch_read_op(const charm_i2c_ops_t *i2c, void *arg)
 {
     charm_touch_point_t *out = (charm_touch_point_t *)arg;
+    charm_touch_ic_t ic = s_detected_touch_ic;
+    if (ic == CHARM_TOUCH_IC_NONE) {
+        ic = touch_probe_unlocked(i2c);
+        if (ic == CHARM_TOUCH_IC_NONE) {
+            return ESP_ERR_NOT_FOUND;
+        }
+        s_detected_touch_ic = ic;
+    }
     const uint8_t reg_finger = 0x02u;
     uint8_t buf[5] = {0};
-    esp_err_t err = i2c->write_read(i2c->ctx, CHARM_I2C_ADDR_TOUCH, &reg_finger, 1, buf, sizeof(buf));
+    esp_err_t err = i2c->write_read(i2c->ctx, touch_addr_for_ic(ic), &reg_finger, 1, buf, sizeof(buf));
     if (err != ESP_OK) {
         return err;
     }
@@ -608,8 +672,23 @@ esp_err_t charm_touch_read(const charm_i2c_ops_t *i2c, charm_touch_point_t *out)
 static esp_err_t touch_sleep_op(const charm_i2c_ops_t *i2c, void *arg)
 {
     (void)arg;
-    /* CST816D Standby/Deep-Sleep mode (reg 0xE5 = 0x03). */
-    return write_reg8(i2c, CHARM_I2C_ADDR_TOUCH, 0xE5u, 0x03u);
+    charm_touch_ic_t ic = s_detected_touch_ic;
+    if (ic == CHARM_TOUCH_IC_NONE) {
+        if (i2c->write_read) {
+            ic = touch_probe_unlocked(i2c);
+            if (ic != CHARM_TOUCH_IC_NONE) {
+                s_detected_touch_ic = ic;
+            }
+        } else {
+            ic = CHARM_TOUCH_IC_CST820;
+        }
+    }
+    if (ic == CHARM_TOUCH_IC_NONE) {
+        return ESP_ERR_NOT_FOUND;
+    }
+    /* FT3168 uses PMODE=0xA5 (0x03 Hibernate); CST820 uses Standby reg 0xE5 (0x03). */
+    uint8_t sleep_reg = (ic == CHARM_TOUCH_IC_FT3168) ? 0xA5u : 0xE5u;
+    return write_reg8(i2c, touch_addr_for_ic(ic), sleep_reg, 0x03u);
 }
 
 esp_err_t charm_touch_sleep(const charm_i2c_ops_t *i2c)

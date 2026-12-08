@@ -65,7 +65,9 @@ EXPECTED_MACROS = {
     "CHARM_I2C_ADDR_CAM": "CHARM_I2C_ADDR_CAM_OV5640",
     "CHARM_I2C_ADDR_ST25DV_USER": "0x53u",
     "CHARM_I2C_ADDR_ST25DV_SYS": "0x57u",
-    "CHARM_I2C_ADDR_TOUCH": "0x15u",
+    "CHARM_I2C_ADDR_TOUCH_CST820": "0x15u",
+    "CHARM_I2C_ADDR_TOUCH_FT3168": "0x38u",
+    "CHARM_I2C_ADDR_TOUCH": "CHARM_I2C_ADDR_TOUCH_CST820",
     "CHARM_I2C_ADDR_HAPTIC": "0x5Au",
     "CHARM_I2C_ADDR_BMI270": "0x68u",
     "CHARM_I2C_ADDR_MUX": "0x70u",
@@ -74,6 +76,9 @@ EXPECTED_MACROS = {
     "CHARM_I2C_MUX_CH_TOUCH": "0x04u",
     "CHARM_OLED_H_RES": "368",
     "CHARM_OLED_V_RES": "448",
+    "CHARM_OLED_CO5300_X_GAP": "16",
+    "CHARM_EXP_LCD_TE": "(1u",
+    "CHARM_BATTERY_NOMINAL_MAH": "380u",
 }
 
 for macro, expected in EXPECTED_MACROS.items():
@@ -95,7 +100,7 @@ assert "CONFIG_OV5640_SUPPORT=y" in SDKCFG
 assert "CONFIG_OV2640_SUPPORT=y" in SDKCFG
 assert "CONFIG_ESP_LCD_TOUCH_CST816S_DISABLE_READ_ID=y" in SDKCFG
 assert "CONFIG_LWIP_PPP_SUPPORT=y" in SDKCFG
-assert ("CH13620" in SPEC or "CO5300" in SPEC) and ("CST816D" in SPEC or "CST9220" in SPEC)
+assert ("SH8601" in SPEC or "CO5300" in SPEC) and ("FT3168" in SPEC or "CST820" in SPEC or "CST9220" in SPEC)
 assert "PCA9535" in SPEC and "TCA9548" in SPEC
 assert "SD0/SC0" in SPEC and "SD1/SC1" in SPEC and "SD2/SC2" in SPEC
 assert "BMI270" in SPEC and "EG800Q-NA" in SPEC and "KLMBG2JETD-B041" in SPEC and ("OV5640" in SPEC or "OV2640" in SPEC)
@@ -112,9 +117,16 @@ for num_str in [str(i) for i in range(0, 22)] + [str(i) for i in range(33, 49)]:
     assert f"`GPIO{num_str}`" in SPEC_V6, f"Missing GPIO{num_str} in docs/board-spec-v6-square.md"
 BOARD_C = (ROOT / "firmware/components/board_charm_v6/board_charm_v6.c").read_text()
 assert "charm_haptics_init(&s_board.i2c0_ops, false)" in BOARD_C, "M1 VC1027 is 3V ERM (lra_mode=false)"
-assert "muse-gadget-sdk" in NOTICE and "esp_lcd_co5300" in NOTICE and "esp_lcd_touch_cst816s" in NOTICE and "esp32-camera" in NOTICE
+assert "muse-gadget-sdk" in NOTICE and "esp_lcd_co5300" in NOTICE and "esp_lcd_sh8601" in NOTICE and "esp_lcd_touch_cst816s" in NOTICE and "esp_lcd_touch_ft5x06" in NOTICE and "esp32-camera" in NOTICE
 assert "FreeInkDisplay" not in NOTICE and "cst9220" not in NOTICE
-assert "368x448" in GUIDE and "OV5640" in GUIDE and "MFF2" in GUIDE
+assert "1.78\"" in GUIDE and "368x448" in GUIDE and "OV5640" in GUIDE and "MFF2" in GUIDE
+FW_ARCH = (ROOT / "docs/firmware-architecture.md").read_text()
+MUSE_BOARD_C = (ROOT / "firmware/components/charm_product_control/charm_board_muse.c").read_text()
+DISP_H = (ROOT / "firmware/components/charm_display/include/charm_display.h").read_text()
+DISP_C = (ROOT / "firmware/components/charm_display/charm_display.c").read_text()
+assert "1.78f" in MUSE_BOARD_C and "DO0180FMST08" in FW_ARCH and "502530" in FW_ARCH
+for old_panel in ("CFAL368448", "CH13620", "CST816D"):
+    assert old_panel not in HEADER and old_panel not in FW_ARCH and old_panel not in DISP_H and old_panel not in DISP_C and old_panel not in GUIDE and old_panel not in NOTICE and old_panel not in SDKCFG and old_panel not in MUSE_BOARD_C, f"Stale {old_panel} found"
 
 # 1. Zero duplicate GPIO assignments across CHARM_GPIO_* and GPIO26..32 reserved for Flash + Quad PSRAM
 gpio_matches = re.findall(r"#define\s+(CHARM_GPIO_\w+)\s+GPIO_NUM_(\d+)", HEADER)

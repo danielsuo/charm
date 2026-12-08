@@ -34,7 +34,7 @@ static_assert(std::is_same<decltype(&muse_wifi_connected), bool (*)(void)>::valu
 static_assert(std::is_same<decltype(&muse_board_get), const muse_board_t *(*)(void)>::value,
               "muse_board_get signature mismatch");
 
-/* 4. muse_lcd_bands_* signatures bound into muse_board_t for Charm v6 CO5300 AMOLED. */
+/* 4. muse_lcd_bands_* signatures bound into muse_board_t for Charm v6 SH8601/CO5300 AMOLED. */
 static_assert(std::is_same<decltype(&muse_lcd_bands_register),
                            lv_display_t *(*)(esp_lv_adapter_display_config_t, int, size_t)>::value,
               "muse_lcd_bands_register signature mismatch");

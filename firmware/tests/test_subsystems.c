@@ -217,11 +217,17 @@ static void test_cellular_profiles(charm_exp_t *exp)
     assert(rh.locate_active && rh.wipe_pending);
 }
 
-/* --- Display CH13620/CO5300 368x448 Helpers & Rail Tests --- */
+/* --- Display DO0180FMST08 (SH8601+FT3168 V1 / CO5300+CST820 V2) 368x448 Helpers & Rail Tests --- */
 static void test_display(charm_exp_t *exp)
 {
     assert(CHARM_OLED_H_RES == 368 && CHARM_OLED_V_RES == 448);
     assert(CHARM_OLED_DRAW_BUF_LINES == 112u && (CHARM_OLED_V_RES % CHARM_OLED_DRAW_BUF_LINES) == 0);
+    assert(CHARM_EXP_LCD_TE == (1u << 10));
+    assert(strcmp(CHARM_BATTERY_CELL_MODEL, "502530") == 0);
+    assert(CHARM_BATTERY_NOMINAL_MAH == 380u && CHARM_BATTERY_MIN_MAH == 350u && CHARM_BATTERY_MAX_MAH == 400u);
+    assert(charm_display_x_gap_for_touch(CHARM_TOUCH_IC_CST820) == 16u);
+    assert(charm_display_x_gap_for_touch(CHARM_TOUCH_IC_FT3168) == 0u);
+    assert(charm_display_x_gap_for_touch(CHARM_TOUCH_IC_NONE) == 0u);
 
     int32_t x1 = 5, y1 = 3, x2 = 100, y2 = 98;
     charm_display_round_window(&x1, &y1, &x2, &y2);

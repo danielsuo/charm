@@ -29,6 +29,9 @@ typedef struct {
     uint8_t mux_mask;
     uint8_t drv_regs[32];
     uint8_t cst_regs[8];
+    uint8_t ft_regs[8];
+    bool touch_cst820;
+    bool touch_ft3168;
     uint8_t nfc_uid[8];
     int write_count;
 } fake_i2c0_bus_t;
@@ -105,10 +108,23 @@ static esp_err_t fake_i2c_write(void *ctx, uint8_t addr7, const uint8_t *tx, siz
         }
         return ESP_ERR_INVALID_STATE;
     }
-    /* TP1 CST816D (0x15) sits strictly behind U25 Ch2 (0x04), e.g. sleep reg 0xE5 = 0x03. */
-    if (addr7 == CHARM_I2C_ADDR_TOUCH && tx_len == 2 && tx[0] == 0xE5u) {
+    /* TP1 CST820 (0x15, sleep 0xE5=0x03) / FT3168 (0x38, hibernate 0xA5=0x03) behind U25 Ch2 (0x04). */
+    if (addr7 == CHARM_I2C_ADDR_TOUCH_CST820 && tx_len == 2 && tx[0] == 0xE5u) {
+        if (!bus->touch_cst820) {
+            return ESP_ERR_NOT_FOUND;
+        }
         if (bus->mux_mask == CHARM_I2C_MUX_CH_TOUCH) {
             bus->cst_regs[7] = tx[1];
+            return ESP_OK;
+        }
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (addr7 == CHARM_I2C_ADDR_TOUCH_FT3168 && tx_len == 2 && tx[0] == 0xA5u) {
+        if (!bus->touch_ft3168) {
+            return ESP_ERR_NOT_FOUND;
+        }
+        if (bus->mux_mask == CHARM_I2C_MUX_CH_TOUCH) {
+            bus->ft_regs[7] = tx[1];
             return ESP_OK;
         }
         return ESP_ERR_INVALID_STATE;
@@ -179,11 +195,27 @@ static esp_err_t fake_i2c_write_read(void *ctx, uint8_t addr7,
         }
         return ESP_ERR_INVALID_STATE;
     }
-    if (addr7 == CHARM_I2C_ADDR_TOUCH) {
-        /* Behind U25 Ch2 (0x04 only) -> TP1 CST816D (1-byte reg 0x02 read) */
+    if (addr7 == CHARM_I2C_ADDR_TOUCH_CST820) {
+        /* Behind U25 Ch2 (0x04 only) -> TP1 CST820 (1-byte reg 0x02 read) */
         if (bus->mux_mask == CHARM_I2C_MUX_CH_TOUCH && tx_len == 1 && tx[0] == 0x02u) {
+            if (!bus->touch_cst820) {
+                return ESP_ERR_NOT_FOUND;
+            }
             for (size_t i = 0; i < rx_len && i < sizeof(bus->cst_regs); i++) {
                 rx[i] = bus->cst_regs[i];
+            }
+            return ESP_OK;
+        }
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (addr7 == CHARM_I2C_ADDR_TOUCH_FT3168) {
+        /* Behind U25 Ch2 (0x04 only) -> TP1 FT3168 (1-byte reg 0x02 read) */
+        if (bus->mux_mask == CHARM_I2C_MUX_CH_TOUCH && tx_len == 1 && tx[0] == 0x02u) {
+            if (!bus->touch_ft3168) {
+                return ESP_ERR_NOT_FOUND;
+            }
+            for (size_t i = 0; i < rx_len && i < sizeof(bus->ft_regs); i++) {
+                rx[i] = bus->ft_regs[i];
             }
             return ESP_OK;
         }
@@ -220,6 +252,8 @@ static void init_fake_bus(fake_i2c0_bus_t *bus, charm_i2c_ops_t *ops)
     bus->ov5640_pid[1] = 0x40u;
     bus->cam_regs[0x0Au] = 0x26u;
     bus->cam_regs[0x0Bu] = 0x42u;
+    bus->touch_cst820 = true;
+    bus->touch_ft3168 = false;
     /* VCELL = 4000 mV -> raw = 4000 * 64 / 5 = 51200 = 0xC800 */
     bus->fg_regs[0x02u] = 0xC8u;
     bus->fg_regs[0x03u] = 0x00u;
@@ -378,7 +412,7 @@ static void test_i2c0_sensors_and_power(void)
     charm_i2c0_inventory_t inv;
     assert(charm_i2c0_scan(&ops, &inv) == ESP_OK);
     assert(inv.pca9535 && inv.pca9535_2 && inv.max17048 && inv.bmi270 && inv.tca9548 &&
-           inv.drv2605 && inv.ov5640 && inv.ov2640 && inv.cst816d &&
+           inv.drv2605 && inv.ov5640 && inv.ov2640 && inv.cst820 && !inv.ft3168 &&
            inv.st25dv_user && inv.st25dv_sys);
     assert(bus.mux_mask == CHARM_I2C_MUX_CH_NONE);
 
@@ -431,7 +465,11 @@ static void test_i2c0_sensors_and_power(void)
     assert(dummy_rx[0] == 0x26u);
     assert(charm_i2c_mux_select(&ops, CHARM_I2C_MUX_CH_TOUCH) == ESP_OK);
 
-    /* CST816D 5-byte report from reg 0x02 for (x=320, y=245) selects Ch2 and restores default mask. */
+    /* CST820 auto-probe + 5-byte report from reg 0x02 for (x=320, y=245) selects Ch2 and restores default mask. */
+    charm_touch_reset_detected_ic();
+    charm_touch_ic_t detected_ic = CHARM_TOUCH_IC_NONE;
+    assert(charm_touch_detect(&ops, &detected_ic) == ESP_OK);
+    assert(detected_ic == CHARM_TOUCH_IC_CST820 && charm_touch_get_detected_ic() == CHARM_TOUCH_IC_CST820);
     bus.cst_regs[0] = 0x01u; /* FingerNum = 1 */
     bus.cst_regs[1] = 0x01u; /* EventFlag=0 (Press) | XposH=1 (0x140 = 320) */
     bus.cst_regs[2] = 0x40u; /* XposL = 0x40 */
@@ -442,15 +480,43 @@ static void test_i2c0_sensors_and_power(void)
     assert(pt.touched && pt.points == 1u && pt.x == 320u && pt.y == 245u && pt.event_flag == 0u);
     assert(bus.mux_mask == CHARM_I2C_MUX_CH_TOUCH);
 
-    /* CST816D lift event (EventFlag=1 -> 0x41) must report touched=false. */
+    /* CST820 lift event (EventFlag=1 -> 0x41) must report touched=false. */
     bus.cst_regs[1] = 0x41u;
     assert(charm_touch_read(&ops, &pt) == ESP_OK);
     assert(!pt.touched && pt.event_flag == 1u);
 
-    /* CST816D sleep writes 0xE5 = 0x03 behind U25 Ch2 and restores default mux. */
+    /* CST820 sleep writes 0xE5 = 0x03 behind U25 Ch2 and restores default mux. */
     assert(charm_touch_sleep(&ops) == ESP_OK);
     assert(bus.cst_regs[7] == 0x03u);
     assert(bus.mux_mask == CHARM_I2C_MUX_CH_TOUCH);
+
+    /* DO0180FMST08 V1 (SH8601 + FT3168 @ 0x38) auto-probe, read & hibernate (0xA5 = 0x03). */
+    bus.touch_cst820 = false;
+    bus.touch_ft3168 = true;
+    charm_touch_reset_detected_ic();
+    assert(charm_i2c0_scan(&ops, &inv) == ESP_OK);
+    assert(!inv.cst820 && inv.ft3168);
+    assert(charm_touch_detect(&ops, &detected_ic) == ESP_OK);
+    assert(detected_ic == CHARM_TOUCH_IC_FT3168 && charm_touch_get_detected_ic() == CHARM_TOUCH_IC_FT3168);
+    bus.ft_regs[0] = 0x01u;
+    bus.ft_regs[1] = 0x80u; /* EventFlag=2 (Contact) | XposH=0 (0x080 = 128) */
+    bus.ft_regs[2] = 0x80u;
+    bus.ft_regs[3] = 0x01u; /* YposH=1 (0x120 = 288) */
+    bus.ft_regs[4] = 0x20u;
+    assert(charm_touch_read(&ops, &pt) == ESP_OK);
+    assert(pt.touched && pt.points == 1u && pt.x == 128u && pt.y == 288u && pt.event_flag == 0u);
+    assert(charm_touch_sleep(&ops) == ESP_OK);
+    assert(bus.ft_regs[7] == 0x03u);
+    assert(bus.mux_mask == CHARM_I2C_MUX_CH_TOUCH);
+
+    /* Neither FT3168 nor CST820 present -> ESP_ERR_NOT_FOUND cleanly. */
+    bus.touch_ft3168 = false;
+    charm_touch_reset_detected_ic();
+    assert(charm_touch_detect(&ops, &detected_ic) == ESP_ERR_NOT_FOUND);
+    assert(detected_ic == CHARM_TOUCH_IC_NONE);
+    assert(charm_touch_read(&ops, &pt) == ESP_ERR_NOT_FOUND);
+    bus.touch_cst820 = true;
+    charm_touch_reset_detected_ic();
 
     uint8_t uid[8] = {0};
     assert(charm_nfc_read_uid(&ops, uid) == ESP_OK);

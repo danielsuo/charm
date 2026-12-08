@@ -7,19 +7,21 @@
 
 #if defined(ESP_PLATFORM)
 #include "driver/gpio.h"
+#include "driver/i2c_master.h"
 #include "driver/spi_master.h"
 #include "esp_check.h"
 #include "esp_lcd_co5300.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_panel_ops.h"
+#include "esp_lcd_sh8601.h"
 #include "esp_lcd_touch_cst816s.h"
+#include "esp_lcd_touch_ft5x06.h"
 #include "esp_log.h"
 #include "esp_lv_adapter.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
 #include "boards/muse_lcd_bands.h"
-#include "i2c0_devices.h"
 #include "muse_board.h"
 #include "muse_lvgl_hold.h"
 
@@ -31,14 +33,38 @@ static esp_lcd_touch_handle_t s_tp = NULL;
 static esp_err_t (*s_orig_tp_read_data)(esp_lcd_touch_handle_t tp) = NULL;
 
 typedef struct {
+    i2c_master_bus_handle_t i2c_bus;
+    charm_touch_ic_t detected_ic;
+} touch_probe_ctx_t;
+
+static esp_err_t touch_probe_ic_cb(void *ctx)
+{
+    touch_probe_ctx_t *args = (touch_probe_ctx_t *)ctx;
+    args->detected_ic = CHARM_TOUCH_IC_NONE;
+    if (i2c_master_probe(args->i2c_bus, CHARM_I2C_ADDR_TOUCH_CST820, 100) == ESP_OK) {
+        args->detected_ic = CHARM_TOUCH_IC_CST820;
+        return ESP_OK;
+    }
+    if (i2c_master_probe(args->i2c_bus, CHARM_I2C_ADDR_TOUCH_FT3168, 100) == ESP_OK) {
+        args->detected_ic = CHARM_TOUCH_IC_FT3168;
+        return ESP_OK;
+    }
+    return ESP_ERR_NOT_FOUND;
+}
+
+typedef struct {
     esp_lcd_panel_io_handle_t tp_io;
     const esp_lcd_touch_config_t *tp_cfg;
+    charm_touch_ic_t ic;
     esp_lcd_touch_handle_t *out_tp;
 } touch_init_ctx_t;
 
 static esp_err_t touch_init_cb(void *ctx)
 {
     touch_init_ctx_t *args = (touch_init_ctx_t *)ctx;
+    if (args->ic == CHARM_TOUCH_IC_FT3168) {
+        return esp_lcd_touch_new_i2c_ft5x06(args->tp_io, args->tp_cfg, args->out_tp);
+    }
     return esp_lcd_touch_new_i2c_cst816s(args->tp_io, args->tp_cfg, args->out_tp);
 }
 
@@ -62,140 +88,37 @@ static esp_err_t touch_noop_cb(void *ctx)
 }
 
 /*
- * CH13620 QSPI initialization table for Crystalfontz CFAL368448A0-0193DW
- * (1.93" 368x448 AMOLED, pages 0x50..0x55 + SLPOUT/NORON/DISPON).
+ * SH8601 QSPI initialization table for 1.78" DO0180FMST08 (V1 + FT3168 @ 0x38),
+ * matching Waveshare 1.8" 368x448 AMOLED QSPI sequence (x_gap = 0).
  */
-static const co5300_lcd_init_cmd_t s_ch13620_init[] = {
-    /* Page 0x50: Interface timing, display control, gate/source driver */
-    {0xF0, (uint8_t[]){0x50}, 1, 0},
-    {0xB1, (uint8_t[]){0x58, 0x72}, 2, 0},
+static const sh8601_lcd_init_cmd_t s_sh8601_init[] = {
+    {0x11, (uint8_t[]){0x00}, 0, 120},
+    {0x44, (uint8_t[]){0x01, 0xD1}, 2, 0},
+    {0x35, (uint8_t[]){0x00}, 1, 0},                   /* TEON V-blank (J4 Pin 2 LCD_TE) */
+    {0x53, (uint8_t[]){0x20}, 1, 10},                  /* WRCTRLD brightness control */
     {0x2A, (uint8_t[]){0x00, 0x00, 0x01, 0x6F}, 4, 0}, /* CASET 0..367 */
     {0x2B, (uint8_t[]){0x00, 0x00, 0x01, 0xBF}, 4, 0}, /* RASET 0..447 */
-    {0x35, (uint8_t[]){0x00}, 1, 0},                   /* TEON V-blank */
-    {0x3A, (uint8_t[]){0x05}, 1, 0},                   /* COLMOD 16-bit RGB565 */
-    {0x64, (uint8_t[]){0x00}, 1, 0},
-    {0x67, (uint8_t[]){0x01}, 1, 0},
-    {0x68, (uint8_t[]){0x01}, 1, 0},
-    {0xF0, (uint8_t[]){0x50}, 1, 0},
-    {0xB0, (uint8_t[]){0x08, 0x08, 0x1E}, 3, 0},
-    {0xB4, (uint8_t[]){0x00}, 1, 0},
-    {0xB5, (uint8_t[]){0x00}, 1, 0},
-    {0xB6, (uint8_t[]){0xAE}, 1, 0},
-    {0xB8, (uint8_t[]){0x00, 0x00}, 2, 0},
-    {0xBE, (uint8_t[]){0x91}, 1, 0},
-    {0xD6, (uint8_t[]){0x01, 0x43, 0x01, 0x43}, 4, 0},
-    {0xB7, (uint8_t[]){0x00, 0x50}, 2, 0},
-    {0xBB, (uint8_t[]){0xAA, 0x88}, 2, 0},
-    {0xBC, (uint8_t[]){0x44, 0x20, 0x10, 0x44, 0x20}, 5, 0},
-    {0xC0, (uint8_t[]){0x06, 0x00, 0x23, 0x00, 0x02, 0x17, 0x04, 0x17,
-                       0x04, 0x17, 0x04, 0x17, 0x04, 0x17, 0x04, 0x17}, 16, 0},
-    {0xC1, (uint8_t[]){0x56, 0x34, 0x12, 0x65, 0x43, 0x21}, 6, 0},
-    {0xC2, (uint8_t[]){0x65, 0x43, 0x21, 0x56, 0x34, 0x12}, 6, 0},
-    {0xC3, (uint8_t[]){0x36, 0x63, 0x25, 0x52, 0x14, 0x41}, 6, 0},
-    {0xC4, (uint8_t[]){0x63, 0x36, 0x52, 0x25, 0x41, 0x14}, 6, 0},
-    {0xC5, (uint8_t[]){0x90}, 1, 0},
-    {0xC6, (uint8_t[]){0x06, 0x00, 0x23, 0x00, 0x02, 0x17, 0x04, 0x17,
-                       0x04, 0x17, 0x04, 0x17, 0x04, 0x17, 0x04, 0x17}, 16, 0},
-    {0xD0, (uint8_t[]){0x80}, 1, 0},
-    {0xD8, (uint8_t[]){0x43, 0x05}, 2, 0},
+    {0x51, (uint8_t[]){0x00}, 1, 10},
+    {0x29, (uint8_t[]){0x00}, 0, 10},
+    {0x51, (uint8_t[]){0xFF}, 1, 0},
+};
 
-    /* Page 0x51: Power supply, VCOM, pixel amplifier */
-    {0xF0, (uint8_t[]){0x51}, 1, 0},
-    {0xB3, (uint8_t[]){0x20, 0x20}, 2, 0},
-    {0xB4, (uint8_t[]){0x66}, 1, 0},
-    {0xB5, (uint8_t[]){0x66}, 1, 0},
-    {0xB9, (uint8_t[]){0x47, 0x3B}, 2, 0},
-    {0xBA, (uint8_t[]){0x13, 0x13, 0x13}, 3, 0},
-    {0xBB, (uint8_t[]){0x83, 0x13}, 2, 0},
-    {0xBC, (uint8_t[]){0x03, 0x03}, 2, 0},
-    {0xBD, (uint8_t[]){0x15, 0x15}, 2, 0},
-    {0xBE, (uint8_t[]){0x10}, 1, 0},
-    {0xC0, (uint8_t[]){0x1F}, 1, 0},
-    {0xC1, (uint8_t[]){0x30, 0x30, 0x30}, 3, 0},
-    {0xC2, (uint8_t[]){0x09}, 1, 0},
-    {0xC3, (uint8_t[]){0x07, 0xBB}, 2, 0},
-    {0xC4, (uint8_t[]){0x00}, 1, 0},
-    {0xC9, (uint8_t[]){0xFF, 0xFF, 0x01, 0x01}, 4, 0},
-    {0xCB, (uint8_t[]){0x23}, 1, 0},
-    {0xCC, (uint8_t[]){0x00, 0x22, 0x70, 0x94, 0x94, 0x00, 0x00}, 7, 0},
-    {0xCD, (uint8_t[]){0x00, 0x00, 0x00, 0x14}, 4, 0},
-    {0xCF, (uint8_t[]){0x1E, 0x22}, 2, 0},
-    {0xD0, (uint8_t[]){0x04, 0x09, 0x0E, 0x09, 0x0E, 0x13, 0x13, 0x18, 0x18, 0x01}, 10, 0},
-    {0xD1, (uint8_t[]){0x0F, 0x2F}, 2, 0},
-    {0xD2, (uint8_t[]){0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00}, 7, 0},
-    {0xD3, (uint8_t[]){0x73, 0x65}, 2, 0},
-    {0xD4, (uint8_t[]){0x2F, 0x1F, 0x1F, 0x2F, 0x1F, 0x1F, 0x1F, 0x22, 0x01}, 9, 0},
-    {0xD6, (uint8_t[]){0xA0, 0x55, 0x55, 0x00}, 4, 0},
-    {0xD7, (uint8_t[]){0xA0, 0x55, 0x55, 0x00}, 4, 0},
-    {0xD8, (uint8_t[]){0xA8, 0xAA, 0x55, 0x00}, 4, 0},
-
-    /* Page 0x52: Gamma correction tables */
-    {0xF0, (uint8_t[]){0x52}, 1, 0},
-    {0xB0, (uint8_t[]){0x01, 0x4A, 0xB5}, 3, 0},
-    {0xBA, (uint8_t[]){0xAA, 0xAE, 0xDA, 0xDA, 0xDA}, 5, 0},
-    {0xB9, (uint8_t[]){0x55, 0x93, 0xA7, 0xB8, 0xD8, 0xA9, 0xF4, 0x0E,
-                       0x27, 0x3E, 0xAA, 0x55, 0x6C, 0x82, 0x99}, 15, 0},
-    {0xB8, (uint8_t[]){0x00, 0x00, 0xD3, 0xD7, 0xE2, 0x54, 0xF1, 0x0C,
-                       0x23, 0x37, 0x55, 0x48, 0x58, 0x66, 0x7E}, 15, 0},
-    {0xB7, (uint8_t[]){0xAA, 0x5D, 0x84, 0x84, 0x84}, 5, 0},
-    {0xB6, (uint8_t[]){0x55, 0x60, 0x72, 0x82, 0x9F, 0x55, 0xB9, 0xD0,
-                       0xE6, 0xFB, 0xAA, 0x0F, 0x24, 0x36, 0x4A}, 15, 0},
-    {0xB5, (uint8_t[]){0x00, 0x00, 0xCE, 0xD0, 0xD4, 0x40, 0xDB, 0xEC,
-                       0xFD, 0x0E, 0x55, 0x1D, 0x2B, 0x37, 0x4D}, 15, 0},
-    {0xB4, (uint8_t[]){0xAA, 0x6F, 0x9B, 0x9B, 0x9B}, 5, 0},
-    {0xB3, (uint8_t[]){0x55, 0x64, 0x76, 0x86, 0xA4, 0x95, 0xBE, 0xD7,
-                       0xEE, 0x04, 0xAA, 0x1A, 0x30, 0x45, 0x5B}, 15, 0},
-    {0xB2, (uint8_t[]){0x00, 0x00, 0x9D, 0xA2, 0xB2, 0x40, 0xC3, 0xE2,
-                       0xF9, 0x0D, 0x55, 0x1D, 0x2B, 0x38, 0x4F}, 15, 0},
-
-    /* Page 0x53: TCON sequencing */
-    {0xF0, (uint8_t[]){0x53}, 1, 0},
-    {0xC1, (uint8_t[]){0x90, 0x09, 0x88, 0x30, 0x73, 0x07, 0x66, 0x20, 0x02}, 9, 0},
-    {0xC2, (uint8_t[]){0x22, 0x30, 0x03, 0x44, 0x00, 0x77, 0x60, 0x06, 0x55}, 9, 0},
-    {0xB1, (uint8_t[]){0xA3, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0x00}, 8, 0},
-    {0xB2, (uint8_t[]){0x22, 0x00, 0x00, 0x01, 0x00, 0x00, 0xA7, 0xA7}, 8, 0},
-    {0xB5, (uint8_t[]){0x23, 0x80, 0x00, 0x01, 0x00, 0x3F, 0x30}, 7, 0},
-    {0xB6, (uint8_t[]){0x21, 0x80, 0x00, 0x01, 0x00, 0x3F, 0x30}, 7, 0},
-    {0xB7, (uint8_t[]){0x22, 0x80, 0x00, 0x00, 0xA7, 0x00, 0x11}, 7, 0},
-    {0xB8, (uint8_t[]){0x21, 0x80, 0x00, 0x00, 0xA7, 0x00, 0x11}, 7, 0},
-
-    /* Page 0x54: Source/gate driver levels */
-    {0xF0, (uint8_t[]){0x54}, 1, 0},
-    {0xB8, (uint8_t[]){0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x40, 0x00}, 9, 0},
-    {0xB9, (uint8_t[]){0x00, 0x40, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00}, 9, 0},
-    {0xBA, (uint8_t[]){0x00, 0x20, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x20, 0x00}, 9, 0},
-    {0xBB, (uint8_t[]){0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x40, 0x00}, 9, 0},
-    {0xBC, (uint8_t[]){0x00, 0x40, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00}, 9, 0},
-    {0xBD, (uint8_t[]){0x00, 0x20, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x20, 0x00}, 9, 0},
-    {0xBE, (uint8_t[]){0x20, 0x04, 0x02}, 3, 0},
-    {0xBF, (uint8_t[]){0x12, 0x14, 0x00}, 3, 0},
-    {0xC0, (uint8_t[]){0x00, 0x24, 0x02}, 3, 0},
-    {0xC1, (uint8_t[]){0x22, 0x04, 0x00}, 3, 0},
-    {0xC2, (uint8_t[]){0x10, 0x14, 0x02}, 3, 0},
-    {0xC3, (uint8_t[]){0x02, 0x24, 0x00}, 3, 0},
-
-    /* Page 0x55: Additional display/power settings */
-    {0xF0, (uint8_t[]){0x55}, 1, 0},
-    {0xB0, (uint8_t[]){0x00, 0x00, 0x61, 0x00, 0x62, 0x00, 0x11, 0x5E,
-                       0x62, 0xBF, 0x01, 0x00}, 12, 0},
-    {0xB1, (uint8_t[]){0x15, 0x09}, 2, 0},
-    {0xB2, (uint8_t[]){0x10, 0x43, 0x65, 0x87, 0xA9, 0xCB, 0xDC, 0xED,
-                       0xEE, 0xFF, 0x1F, 0x53, 0x97, 0xCB, 0xFE, 0xFF}, 16, 0},
-    {0xB3, (uint8_t[]){0xAD, 0x58, 0x03, 0xDF, 0x7B, 0x04, 0xCF, 0x48,
-                       0xF0, 0x5A, 0xF0, 0x4A, 0xEF, 0x18, 0xAF, 0xF2}, 16, 0},
-    {0xB4, (uint8_t[]){0x3B, 0xBF, 0xF2, 0x19, 0x6E, 0xCF, 0xF2, 0xF7,
-                       0x2C, 0x5E, 0x9F, 0xBF, 0xD0, 0xE2, 0xE3, 0xF4}, 16, 0},
-    {0xB5, (uint8_t[]){0xF4, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 16, 0},
-    {0xB6, (uint8_t[]){0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 16, 0},
-    {0xB7, (uint8_t[]){0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 16, 0},
-    {0xB8, (uint8_t[]){0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 16, 0},
-    {0xB9, (uint8_t[]){0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 12, 0},
-
-    /* Wake-up and display on */
-    {0x11, NULL, 0, 120},
-    {0x13, NULL, 0, 10},
-    {0x29, NULL, 0, 20},
+/*
+ * CO5300 QSPI initialization table for 1.78" DO0180FMST08 (V2 + CST820 @ 0x15),
+ * paired with esp_lcd_panel_set_gap(s_panel, CHARM_OLED_CO5300_X_GAP, 0) (16 cols).
+ */
+static const co5300_lcd_init_cmd_t s_co5300_init[] = {
+    {0xFE, (uint8_t[]){0x00}, 1, 0},
+    {0xC4, (uint8_t[]){0x80}, 1, 0},
+    {0x3A, (uint8_t[]){0x55}, 1, 0},                   /* COLMOD 16-bit RGB565 */
+    {0x35, (uint8_t[]){0x00}, 1, 0},                   /* TEON V-blank (J4 Pin 2 LCD_TE) */
+    {0x53, (uint8_t[]){0x20}, 1, 0},
+    {0x51, (uint8_t[]){0xFF}, 1, 0},
+    {0x63, (uint8_t[]){0xFF}, 1, 0},
+    {0x2A, (uint8_t[]){0x00, 0x00, 0x01, 0x6F}, 4, 0}, /* CASET 0..367 */
+    {0x2B, (uint8_t[]){0x00, 0x00, 0x01, 0xBF}, 4, 0}, /* RASET 0..447 */
+    {0x11, (uint8_t[]){0x00}, 0, 100},
+    {0x29, (uint8_t[]){0x00}, 0, 0},
 };
 #endif
 
@@ -220,6 +143,11 @@ void charm_display_round_window(int32_t *x1, int32_t *y1, int32_t *x2, int32_t *
     if (*y2 >= CHARM_OLED_V_RES) {
         *y2 = CHARM_OLED_V_RES - 1;
     }
+}
+
+uint16_t charm_display_x_gap_for_touch(charm_touch_ic_t ic)
+{
+    return (ic == CHARM_TOUCH_IC_CST820) ? (uint16_t)CHARM_OLED_CO5300_X_GAP : 0u;
 }
 
 uint8_t charm_display_brightness_to_reg(int pct)
@@ -260,7 +188,7 @@ esp_err_t charm_display_reset_panel_and_touch(charm_exp_t *exp)
     err = charm_exp_update_outputs(exp, CHARM_EXP_LCD_RST_N | CHARM_EXP_TP_RST_N, 0u);
 #if defined(ESP_PLATFORM)
     if (err == ESP_OK) {
-        vTaskDelay(pdMS_TO_TICKS(120));
+        vTaskDelay(pdMS_TO_TICKS(200));
     }
 #endif
     return err;
@@ -299,38 +227,85 @@ lv_display_t *charm_display_start(lv_indev_t **touch_out)
         return NULL;
     }
 
-    const spi_bus_config_t bus_cfg = CO5300_PANEL_BUS_QSPI_CONFIG(
-        CHARM_GPIO_OLED_SCLK,
-        CHARM_GPIO_OLED_D0,
-        CHARM_GPIO_OLED_D1,
-        CHARM_GPIO_OLED_D2,
-        CHARM_GPIO_OLED_D3,
-        CHARM_OLED_CHUNK_BYTES);
+    i2c_master_bus_handle_t i2c_bus = board_charm_i2c0_bus_handle();
+    charm_touch_ic_t touch_ic = CHARM_TOUCH_IC_NONE;
+    if (i2c_bus) {
+        touch_probe_ctx_t probe_ctx = {
+            .i2c_bus = i2c_bus,
+            .detected_ic = CHARM_TOUCH_IC_NONE,
+        };
+        (void)charm_i2c0_run_with_mux(CHARM_I2C_MUX_CH_TOUCH, touch_probe_ic_cb, &probe_ctx);
+        touch_ic = probe_ctx.detected_ic;
+        charm_touch_set_detected_ic(touch_ic);
+    }
+
+    const bool use_co5300 = (touch_ic == CHARM_TOUCH_IC_CST820);
+    const spi_bus_config_t bus_cfg = use_co5300
+        ? (const spi_bus_config_t)CO5300_PANEL_BUS_QSPI_CONFIG(
+              CHARM_GPIO_OLED_SCLK,
+              CHARM_GPIO_OLED_D0,
+              CHARM_GPIO_OLED_D1,
+              CHARM_GPIO_OLED_D2,
+              CHARM_GPIO_OLED_D3,
+              CHARM_OLED_CHUNK_BYTES)
+        : (const spi_bus_config_t)SH8601_PANEL_BUS_QSPI_CONFIG(
+              CHARM_GPIO_OLED_SCLK,
+              CHARM_GPIO_OLED_D0,
+              CHARM_GPIO_OLED_D1,
+              CHARM_GPIO_OLED_D2,
+              CHARM_GPIO_OLED_D3,
+              CHARM_OLED_CHUNK_BYTES);
     esp_err_t err = spi_bus_initialize(CHARM_OLED_SPI_HOST, &bus_cfg, SPI_DMA_CH_AUTO);
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
         ESP_LOGE(TAG, "SPI2 QSPI init failed: %s", esp_err_to_name(err));
         return NULL;
     }
 
-    esp_lcd_panel_io_spi_config_t io_cfg = CO5300_PANEL_IO_QSPI_CONFIG(CHARM_GPIO_OLED_CS_N, NULL, NULL);
+    esp_lcd_panel_io_spi_config_t io_cfg = use_co5300
+        ? (esp_lcd_panel_io_spi_config_t)CO5300_PANEL_IO_QSPI_CONFIG(CHARM_GPIO_OLED_CS_N, NULL, NULL)
+        : (esp_lcd_panel_io_spi_config_t)SH8601_PANEL_IO_QSPI_CONFIG(CHARM_GPIO_OLED_CS_N, NULL, NULL);
     io_cfg.pclk_hz = CHARM_OLED_QSPI_HZ;
     if (esp_lcd_new_panel_io_spi(CHARM_OLED_SPI_HOST, &io_cfg, &s_io) != ESP_OK) {
         return NULL;
     }
 
-    co5300_vendor_config_t vendor_cfg = {
-        .init_cmds = s_ch13620_init,
-        .init_cmds_size = sizeof(s_ch13620_init) / sizeof(s_ch13620_init[0]),
-        .flags.use_qspi_interface = 1,
-    };
-    const esp_lcd_panel_dev_config_t panel_cfg = {
-        .reset_gpio_num = GPIO_NUM_NC, /* U15 PCA9535 P0.0 owns LCD_RST_N */
-        .rgb_ele_order = LCD_RGB_ELEMENT_ORDER_RGB,
-        .bits_per_pixel = 16,
-        .vendor_config = &vendor_cfg,
-    };
-    if (esp_lcd_new_panel_co5300(s_io, &panel_cfg, &s_panel) != ESP_OK) {
-        return NULL;
+    if (use_co5300) {
+        co5300_vendor_config_t vendor_cfg = {
+            .init_cmds = s_co5300_init,
+            .init_cmds_size = sizeof(s_co5300_init) / sizeof(s_co5300_init[0]),
+            .flags.use_qspi_interface = 1,
+        };
+        const esp_lcd_panel_dev_config_t panel_cfg = {
+            .reset_gpio_num = GPIO_NUM_NC, /* U15 PCA9535 P0.0 owns LCD_RST_N */
+            .rgb_ele_order = LCD_RGB_ELEMENT_ORDER_RGB,
+            .bits_per_pixel = 16,
+            .vendor_config = &vendor_cfg,
+        };
+        if (esp_lcd_new_panel_co5300(s_io, &panel_cfg, &s_panel) != ESP_OK) {
+            return NULL;
+        }
+        if (esp_lcd_panel_set_gap(s_panel, charm_display_x_gap_for_touch(touch_ic), 0) != ESP_OK) {
+            return NULL;
+        }
+        ESP_LOGI(TAG, "DO0180FMST08 V2 detected: CO5300 + CST820 (0x15, x_gap=%u)",
+                 (unsigned)charm_display_x_gap_for_touch(touch_ic));
+    } else {
+        sh8601_vendor_config_t vendor_cfg = {
+            .init_cmds = s_sh8601_init,
+            .init_cmds_size = sizeof(s_sh8601_init) / sizeof(s_sh8601_init[0]),
+            .flags.use_qspi_interface = 1,
+        };
+        const esp_lcd_panel_dev_config_t panel_cfg = {
+            .reset_gpio_num = GPIO_NUM_NC, /* U15 PCA9535 P0.0 owns LCD_RST_N */
+            .rgb_ele_order = LCD_RGB_ELEMENT_ORDER_RGB,
+            .bits_per_pixel = 16,
+            .vendor_config = &vendor_cfg,
+        };
+        if (esp_lcd_new_panel_sh8601(s_io, &panel_cfg, &s_panel) != ESP_OK) {
+            return NULL;
+        }
+        ESP_LOGI(TAG, "DO0180FMST08 V1 selected: SH8601%s (x_gap=0)",
+                 (touch_ic == CHARM_TOUCH_IC_FT3168) ? " + FT3168 (0x38)" : " display-only");
     }
     if (esp_lcd_panel_reset(s_panel) != ESP_OK ||
         esp_lcd_panel_init(s_panel) != ESP_OK ||
@@ -362,8 +337,7 @@ lv_display_t *charm_display_start(lv_indev_t **touch_out)
     }
     lv_display_add_event_cb(disp, round_area_cb, LV_EVENT_INVALIDATE_AREA, NULL);
 
-    i2c_master_bus_handle_t i2c_bus = board_charm_i2c0_bus_handle();
-    if (i2c_bus) {
+    if (i2c_bus && touch_ic != CHARM_TOUCH_IC_NONE) {
         const esp_lcd_touch_config_t tp_cfg = {
             .x_max = CHARM_OLED_H_RES - 1,
             .y_max = CHARM_OLED_V_RES - 1,
@@ -372,11 +346,15 @@ lv_display_t *charm_display_start(lv_indev_t **touch_out)
             .levels = { .reset = 0, .interrupt = 0 },
         };
         esp_lcd_panel_io_handle_t tp_io = NULL;
-        esp_lcd_panel_io_i2c_config_t tp_io_cfg = ESP_LCD_TOUCH_IO_I2C_CST816S_CONFIG();
+        esp_lcd_panel_io_i2c_config_t tp_io_cfg = (touch_ic == CHARM_TOUCH_IC_FT3168)
+            ? (esp_lcd_panel_io_i2c_config_t)ESP_LCD_TOUCH_IO_I2C_FT5x06_CONFIG()
+            : (esp_lcd_panel_io_i2c_config_t)ESP_LCD_TOUCH_IO_I2C_CST816S_CONFIG();
+        tp_io_cfg.scl_speed_hz = CHARM_I2C_FREQ_HZ;
         tp_io_cfg.transaction_timeout_ms = 100;
         touch_init_ctx_t init_ctx = {
             .tp_io = NULL,
             .tp_cfg = &tp_cfg,
+            .ic = touch_ic,
             .out_tp = &s_tp,
         };
         if (esp_lcd_new_panel_io_i2c(i2c_bus, &tp_io_cfg, &tp_io) == ESP_OK) {
@@ -393,11 +371,14 @@ lv_display_t *charm_display_start(lv_indev_t **touch_out)
                 }
             } else {
                 charm_i2c0_set_default_mux_mask(CHARM_I2C_MUX_CH_NONE);
-                ESP_LOGW(TAG, "CST816D touch unavailable; continuing display-only");
+                ESP_LOGW(TAG, "Touch controller (0x%02X) init failed; continuing display-only",
+                         (touch_ic == CHARM_TOUCH_IC_FT3168) ? CHARM_I2C_ADDR_TOUCH_FT3168 : CHARM_I2C_ADDR_TOUCH_CST820);
             }
         } else {
-            ESP_LOGW(TAG, "CST816D panel IO unavailable; continuing display-only");
+            ESP_LOGW(TAG, "Touch panel IO unavailable; continuing display-only");
         }
+    } else if (i2c_bus) {
+        ESP_LOGW(TAG, "No FT3168 (0x38) or CST820 (0x15) touch detected; continuing display-only");
     }
 
     if (esp_lv_adapter_start() != ESP_OK) {

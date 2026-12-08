@@ -10,7 +10,7 @@
  *   - U25 TCA9548APWR    (0x70) 8-ch I2C mux:
  *       - Ch0 (0x01, SD0/SC0): U12 DRV2605L        @ 0x5A
  *       - Ch1 (0x02, SD1/SC1): J6  OV5640/OV2640   @ 0x3C / 0x30 (when CAM_PWR_EN=1)
- *       - Ch2 (0x04, SD2/SC2): TP1 CST816D         @ 0x15
+ *       - Ch2 (0x04, SD2/SC2): TP1 FT3168 / CST820 @ 0x38 / 0x15 (when DISP_PWR_EN=1)
  *   - U10 BMI270         (0x68) 6-axis IMU
  */
 #pragma once
@@ -45,6 +45,12 @@ typedef struct {
     uint8_t event_flag;   /* 0=press/contact, 1=lift/none */
 } charm_touch_point_t;
 
+typedef enum {
+    CHARM_TOUCH_IC_NONE = 0,
+    CHARM_TOUCH_IC_CST820 = 1,  /* 0x15 (DO0180FMST08 V2: CO5300AF-05, x_gap=16) */
+    CHARM_TOUCH_IC_FT3168 = 2,  /* 0x38 (DO0180FMST08 V1: SH8601, x_gap=0) */
+} charm_touch_ic_t;
+
 typedef struct {
     bool pca9535;
     bool pca9535_2;
@@ -54,7 +60,8 @@ typedef struct {
     bool drv2605;
     bool ov5640;
     bool ov2640;
-    bool cst816d;
+    bool cst820;
+    bool ft3168;
     bool st25dv_user;
     bool st25dv_sys;
 } charm_i2c0_inventory_t;
@@ -88,7 +95,11 @@ esp_err_t charm_haptics_init(const charm_i2c_ops_t *i2c, bool lra_mode);
 esp_err_t charm_haptics_play_effect(const charm_i2c_ops_t *i2c, uint8_t waveform_id);
 esp_err_t charm_haptics_standby(const charm_i2c_ops_t *i2c);
 
-/* TP1 CST816D (0x15 behind U25 TCA9548APWR Ch2 = 0x04) */
+/* TP1 DO0180FMST08 touch auto-probe (FT3168 0x38 / CST820 0x15 behind U25 Ch2 = 0x04) */
+esp_err_t charm_touch_detect(const charm_i2c_ops_t *i2c, charm_touch_ic_t *out_ic);
+charm_touch_ic_t charm_touch_get_detected_ic(void);
+void charm_touch_set_detected_ic(charm_touch_ic_t ic);
+void charm_touch_reset_detected_ic(void);
 esp_err_t charm_touch_read(const charm_i2c_ops_t *i2c, charm_touch_point_t *out);
 esp_err_t charm_touch_sleep(const charm_i2c_ops_t *i2c);
 

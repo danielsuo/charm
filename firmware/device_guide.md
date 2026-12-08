@@ -1,6 +1,6 @@
 # Charm
 
-Pocket-sized square AMOLED Muse companion (`charm-amoled-s3`) with a 1.93"
+Pocket-sized square AMOLED Muse companion (`charm-amoled-s3`) with a 1.78"
 368x448 touchscreen, 5 MP rear camera, top-edge capacitive fingerprint unlock,
 hardware privacy slider, 32 GB eMMC spool, Wi-Fi primary radio, and LTE Cat-1
 bis (`EG800Q-NA` + `MFF2` eSIM) cellular fallback.

@@ -2,11 +2,11 @@
  * Copyright (c) 2026 Charm Contributors
  * SPDX-License-Identifier: Apache-2.0
  *
- * Charm v6 1.93" 368x448 CFAL368448A0-0193DW (CH13620 QSPI AMOLED) + CST816D touch driver.
+ * Charm v6 1.78" 368x448 DO0180FMST08 (SH8601 + FT3168 V1 / CO5300 + CST820 V2) QSPI AMOLED driver.
  *   - Panel power: U15 PCA9535AHF P0.5 (CHARM_EXP_DISP_PWR_EN) -> U24 TPS22916
- *   - Panel reset: U15 P0.0 (CHARM_EXP_LCD_RST_N)
- *   - Touch reset: U15 P0.1 (CHARM_EXP_TP_RST_N)
- *   - Dedicated SPI2_HOST QSPI @ 40 MHz (GPIO4..9) + U25 Ch2 CST816D @ 0x15
+ *   - Panel reset: U15 P0.0 (CHARM_EXP_LCD_RST_N, J4 Pin 1)
+ *   - Touch reset: U15 P0.1 (CHARM_EXP_TP_RST_N, J4 Pin 14)
+ *   - Dedicated SPI2_HOST QSPI @ 40 MHz (GPIO4..9) + U25 Ch2 FT3168 (0x38) / CST820 (0x15)
  */
 #pragma once
 
@@ -16,6 +16,7 @@
 
 #include "board_charm_v6.h"
 #include "expander_pca9535.h"
+#include "i2c0_devices.h"
 
 #if defined(ESP_PLATFORM)
 #include "lvgl.h"
@@ -36,8 +37,9 @@ typedef struct {
     bool paused;
 } charm_display_t;
 
-/* Pure host-testable CO5300 alignment & brightness helpers. */
+/* Pure host-testable SH8601/CO5300 alignment, x_gap & brightness helpers. */
 void charm_display_round_window(int32_t *x1, int32_t *y1, int32_t *x2, int32_t *y2);
+uint16_t charm_display_x_gap_for_touch(charm_touch_ic_t ic);
 uint8_t charm_display_brightness_to_reg(int pct);
 esp_err_t charm_display_set_power_rails(charm_exp_t *exp, bool on);
 esp_err_t charm_display_reset_panel_and_touch(charm_exp_t *exp);
