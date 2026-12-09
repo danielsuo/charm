@@ -80,9 +80,11 @@ static void charm_runtime_gnss_unlock(void)
 static void charm_runtime_pre_lte_power_on(void *ctx)
 {
     (void)ctx;
+    /* Cold-switch interlock: latch lte_tx_active=true and park U31 on LTE RF1 (CTRL=0) + 5 ms settle
+     * BEFORE U3 EG800Q-NA MODEM_EN or AT+CFUN=1 can energize the +23 dBm LTE PA. */
     charm_runtime_gnss_lock();
-    if (s_gnss.initialized && s_gnss.rf_gnss_active) {
-        (void)charm_gnss_set_rf_switch(&s_gnss, false);
+    if (s_gnss.initialized) {
+        (void)charm_gnss_sync_rf_switch(&s_gnss, true);
     } else {
         charm_exp_t *exp2 = (charm_exp_t *)board_charm_expander2();
         if (exp2 && exp2->initialized) {
@@ -450,7 +452,7 @@ static unsigned charm_muse_poll_buttons(void)
     poll_auth_sensors(now_ms);
     if ((now_ms - s_last_gnss_poll_ms) >= 200) {
         s_last_gnss_poll_ms = now_ms;
-        bool lte_active = s_cellular.initialized && (s_cellular.state != CHARM_MODEM_STATE_OFF);
+        bool lte_active = charm_cellular_is_rf_tx_active(&s_cellular);
         charm_runtime_gnss_lock();
         if (s_gnss.initialized) {
             (void)charm_gnss_sync_rf_switch(&s_gnss, lte_active);
@@ -528,9 +530,10 @@ static esp_err_t charm_muse_read_power(muse_power_t *out)
         return ESP_ERR_INVALID_ARG;
     }
     charm_exp_t *exp = (charm_exp_t *)board_charm_expander();
+    charm_exp_t *exp2 = (charm_exp_t *)board_charm_expander2();
     const charm_i2c_ops_t *i2c = (const charm_i2c_ops_t *)board_charm_i2c_ops();
     charm_power_status_t st = {0};
-    esp_err_t err = charm_power_sample_status(exp, i2c, board_charm_usb_vbus_present(), &st);
+    esp_err_t err = charm_power_sample_status2(exp, exp2, i2c, &st);
     if (err != ESP_OK) {
         return err;
     }
@@ -538,7 +541,7 @@ static esp_err_t charm_muse_read_power(muse_power_t *out)
     out->battery_mv = (int)st.vcell_mv;
     out->battery_pct = (int)st.soc_pct;
     out->charging = st.chg_active;
-    out->charge_done = st.usb_vbus_present && !st.chg_active && st.soc_pct >= 98u;
+    out->charge_done = st.chg_done_or_suspended && st.soc_pct >= 98u;
     return ESP_OK;
 }
 

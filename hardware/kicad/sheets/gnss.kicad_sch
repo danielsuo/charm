@@ -5,12 +5,152 @@
 	(uuid "41a2ef33-a8cd-5b66-b1de-97cd71cf6f99")
 	(paper "A3")
 	(title_block
-		(title "Sheet 7: G1 Standalone GNSS (TA0757A SAW, MAX2659ELT+T LNA, AT6558R-5N32, 1XXD26000MAA TCXO)")
-		(date "2026-12-06")
-		(rev "v6-RevA")
-		(company "Charm Hardware — 54x54x6.1mm Square OLED Edition")
+		(title "Sheet 7: G1 Standalone GNSS (TA0757A SAW, MAX2659ELT+T LNA, AT6558R-5N32, HXC 1T026000VX 3.3V TCXO)")
+		(date "2026-12-09")
+		(rev "v6-RevA-Krypton")
+		(company "Charm Hardware — 37.6x47.3x12.85mm Stacked Rev A + G1")
 	)
 	(lib_symbols
+		(symbol "charm:+3V3"
+			(power global)
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0)
+				(hide yes)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "#PWR"
+				(at 0 -3.81 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "+3V3"
+				(at 0 3.556 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Datasheet" ""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Description" "Power symbol creates a global label with name \"+3V3\""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_keywords" "global power"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(symbol "+3V3_0_1"
+				(polyline
+					(pts
+						(xy -0.762 1.27) (xy 0 2.54)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 0 2.54) (xy 0.762 1.27)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 0 0) (xy 0 2.54)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "+3V3_1_1"
+				(pin power_in line
+					(at 0 0 90)
+					(length 0)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
+
 		(symbol "charm:+3V3_GNSS"
 			(power global)
 			(pin_numbers
@@ -1198,10 +1338,10 @@
 			(in_bom yes)
 			(on_board yes)
 			(property "Reference" "Y" (at -10.16 6.35 0) (effects (font (size 1.27 1.27)) (justify left)))
-			(property "Value" "1XXD26000MAA" (at -10.16 -6.60 0) (effects (font (size 1.27 1.27)) (justify left)))
+			(property "Value" "1T026000VX" (at -10.16 -6.60 0) (effects (font (size 1.27 1.27)) (justify left)))
 			(property "Footprint" "charm:Crystal_SMD_2016-4Pin_2.0x1.6mm" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-			(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/baa05572e4a6d21d26cda8e6eb2263dc.pdf?productCode=C135223" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-			(property "Description" "KDS 1XXD26000MAA 26.000MHz +-0.5ppm TCXO 2.0x1.6x0.70mm (C135223)" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+			(property "Datasheet" "https://wmsc.lcsc.com/ftps/wm/product/detail?productCode=C47018482" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+			(property "Description" "HXC 1T026000VX 26.000MHz 1.8-3.3V +-0.5ppm Clipped-Sine TCXO 2.0x1.6mm -40~+85C (C47018482)" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(symbol "TCXO_4P_0_1"
 				(rectangle (start -10.16 5.08) (end 10.16 -5.08) (stroke (width 0.254) (type default)) (fill (type background)))
 			)
@@ -1962,7 +2102,7 @@
 		(uuid "6cc3714e-f786-5b79-89d3-361de5b2b18e")
 	)
 	(symbol
-		(lib_id "charm:+3V3_GNSS")
+		(lib_id "charm:+3V3")
 		(at 242.570 121.920 0)
 		(unit 1)
 		(exclude_from_sim no)
@@ -1970,7 +2110,7 @@
 		(on_board yes)
 		(uuid "42bcb1ee-6dcd-512e-9017-1da8f61410d9")
 		(property "Reference" "#PWR7010" (at 242.57 121.92 0) (effects (font (size 1.016 1.016)) (hide yes)))
-		(property "Value" "+3V3_GNSS" (at 242.57 119.38 0) (effects (font (size 1.016 1.016))))
+		(property "Value" "+3V3" (at 242.57 119.38 0) (effects (font (size 1.016 1.016))))
 		(property "Footprint" "" (at 242.57 121.92 0) (effects (font (size 1.016 1.016)) (hide yes)))
 		(property "Datasheet" "" (at 242.57 121.92 0) (effects (font (size 1.016 1.016)) (hide yes)))
 		(pin "1" (uuid "21f146a6-d157-5781-bcaa-12423b57e65b"))
@@ -2174,13 +2314,13 @@
 		(property "Value" "2.2uH" (at 217.17 145.41 0) (effects (font (size 1.143 1.143)) (justify left)))
 		(property "Footprint" "charm:L_0603_1608Metric" (at 214.63 144.78 0) (effects (font (size 1.016 1.016)) (hide yes)))
 		(property "Datasheet" "" (at 214.63 144.78 0) (effects (font (size 1.016 1.016)) (hide yes)))
-		(property "LCSC" "C76797" (at 214.63 148.59 0)
+		(property "LCSC" "C98327" (at 214.63 148.59 0)
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
-		(property "MPN" "MLZ1608A2R2WT000" (at 214.63 148.59 0)
+		(property "MPN" "MPL1608S2R2MHT" (at 214.63 148.59 0)
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
-		(property "Manufacturer" "TDK" (at 214.63 148.59 0)
+		(property "Manufacturer" "Sunlord" (at 214.63 148.59 0)
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 		(property "BOM_Type" "SMT (Extended)" (at 214.63 148.59 0)
@@ -2849,7 +2989,7 @@
 		(uuid "d141c794-3e45-587c-aeec-7ef919848516")
 	)
 	(symbol
-		(lib_id "charm:+3V3_GNSS")
+		(lib_id "charm:+3V3")
 		(at 143.510 208.280 0)
 		(unit 1)
 		(exclude_from_sim no)
@@ -2857,7 +2997,7 @@
 		(on_board yes)
 		(uuid "da702b5a-4aaa-5ee3-9333-d9d23955a94c")
 		(property "Reference" "#PWR7024" (at 143.51 208.28 0) (effects (font (size 1.016 1.016)) (hide yes)))
-		(property "Value" "+3V3_GNSS" (at 143.51 205.74 0) (effects (font (size 1.016 1.016))))
+		(property "Value" "+3V3" (at 143.51 205.74 0) (effects (font (size 1.016 1.016))))
 		(property "Footprint" "" (at 143.51 208.28 0) (effects (font (size 1.016 1.016)) (hide yes)))
 		(property "Datasheet" "" (at 143.51 208.28 0) (effects (font (size 1.016 1.016)) (hide yes)))
 		(pin "1" (uuid "26743dfd-8caf-5010-98da-a87c0ebc5c0b"))
@@ -2975,19 +3115,19 @@
 		(on_board yes)
 		(uuid "ac7ecc97-1a0e-59d6-ba8e-541815fc4cea")
 		(property "Reference" "Y2" (at 57.15 152.40 0) (effects (font (size 1.143 1.143)) (justify left)))
-		(property "Value" "1XXD26000MAA" (at 57.15 155.57 0) (effects (font (size 1.143 1.143)) (justify left)))
+		(property "Value" "1T026000VX" (at 57.15 155.57 0) (effects (font (size 1.143 1.143)) (justify left)))
 		(property "Footprint" "charm:Crystal_SMD_2016-4Pin_2.0x1.6mm" (at 54.61 154.94 0) (effects (font (size 1.016 1.016)) (hide yes)))
 		(property "Datasheet" "" (at 54.61 154.94 0) (effects (font (size 1.016 1.016)) (hide yes)))
-		(property "LCSC" "C135223" (at 54.61 158.75 0)
+		(property "LCSC" "C47018482" (at 54.61 158.75 0)
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
-		(property "MPN" "1XXD26000MAA" (at 54.61 158.75 0)
+		(property "MPN" "1T026000VX" (at 54.61 158.75 0)
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
-		(property "Manufacturer" "KDS" (at 54.61 158.75 0)
+		(property "Manufacturer" "HXC" (at 54.61 158.75 0)
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
-		(property "BOM_Type" "SMT" (at 54.61 158.75 0)
+		(property "BOM_Type" "SMT (Extended)" (at 54.61 158.75 0)
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 		(pin "4" (uuid "0542e1a4-d6d9-5aea-87c5-9d1ffb3b190b"))

@@ -286,10 +286,10 @@ esp_err_t charm_exp_prepare_sleep2(charm_exp_t *exp2)
     if (!exp2 || !exp2->initialized) {
         return ESP_ERR_INVALID_STATE;
     }
-    /* Drop modem/GNSS/RF-switch/camera control lines LOW. */
+    /* Drop modem/GNSS/RF-switch/camera control lines LOW; keep I2C_MUX_RST_N HIGH (0 uA across R75). */
     return charm_exp_update_outputs(
         exp2,
-        0u,
+        CHARM_EXP2_I2C_MUX_RST_N,
         CHARM_EXP2_MODEM_PWRKEY_CTL | CHARM_EXP2_GNSS_RST_N |
         CHARM_EXP2_CAM_PWDN | CHARM_EXP2_CAM_RST_N | CHARM_EXP2_RF_SW_GNSS);
 }

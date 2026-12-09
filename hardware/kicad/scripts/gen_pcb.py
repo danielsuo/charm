@@ -5,7 +5,7 @@ Architecture:
   - 35.1 x 44.8 mm 6-layer PCB (0.80 mm JLCPCB Proto Special) inside 37.6 x 47.3 mm watch shell
     (X in [1.25, 36.35], Y in [1.25, 46.05], 1,455.6 mm^2 net FR4).
   - Edge.Cuts outer contour + zero BT1 PCB cutout (502530 350-400mAh LiPo stacked in Tier 3 behind B.Cu)
-    + bottom-right J1 USB-C mid-mount notch (25.31..34.29, 42.05..46.05)
+    + bottom-right J1 USB-C mid-mount notch (24.87..34.13, 39.75..46.05)
     + top-left 9.0 x 9.0 mm OV5640-FF CAM1 through-PCB pocket (2.05..11.05, 2.05..11.05), all R >= 0.80 mm.
   - RF keepout rule_area zone: ANT2 2.4 GHz (28.35..36.35, 1.25..6.40 = 8.00 x 5.15 mm, 0.0 mm^2 DO0180FMST08 overlap).
   - Exact netlist import from charm.kicad_sch via kicad-cli (100% ERC/BOM sync).
@@ -46,7 +46,7 @@ def pt(x, y):
 PCB_X1, PCB_Y1, PCB_X2, PCB_Y2 = 1.25, 1.25, 36.35, 46.05
 CAM1_RECT = (2.05, 2.05, 11.05, 11.05)   # 9.0 x 9.0 mm flush OV5640-FF through-PCB pocket (R0.80)
 BT1_NOTCH = None                         # Stacked 502530 LiPo in Tier 3 behind B.Cu (zero PCB cutout)
-J1_NOTCH  = (25.31, 42.05, 34.29, 46.05) # 8.98 x 4.00 mm USB-C mid-mount cutout (centered @ X=29.80)
+J1_NOTCH  = (24.87, 39.75, 34.13, 46.05) # 9.26 x 6.30 mm USB-C mid-mount cutout (>=9.24mm MC-109-C16-EP16, centered @ X=29.50; S1 @ +-5.62 clears notch +0.49mm & PCB_X2 +0.73mm)
 
 ANT1_RECTS = []
 ANT2_RECTS = [
@@ -57,9 +57,11 @@ def point_in_pcb(x, y, margin=0.0):
     """Return True if (x, y) is inside solid FR4 at least `margin` mm from all Edge.Cuts."""
     if x < PCB_X1 + margin or x > PCB_X2 - margin or y < PCB_Y1 + margin or y > PCB_Y2 - margin:
         return False
-    # J1 mid-mount USB-C notch (single source of truth from J1_NOTCH)
+    # J1 mid-mount USB-C notch + R0.40 front-corner dogbone relief (single source of truth from J1_NOTCH)
     jx1, jy1, jx2, _jy2 = J1_NOTCH
     if (jx1 - margin) < x < (jx2 + margin) and y > jy1 - margin:
+        return False
+    if ((jx1 - margin) < x < (jx1 + 0.80 + margin) or (jx2 - 0.80 - margin) < x < (jx2 + margin)) and y > jy1 - 0.40 - margin:
         return False
     # Exterior convex rounded corners: (cx, cy, r_fillet, x_out_sign, y_out_sign)
     for cx, cy, r_fillet, sx_o, sy_o in [
@@ -235,21 +237,22 @@ RF_PARTS = {"ANT2", "L3", "C39", "C40"}
 
 FIXED_PLACEMENTS = {
     # --- B.Cu (<= 2.40 mm under BT1; SPK1 top-center above BT1; MK1+U7/U8 on B.Cu for F.Cu<=0.90mm) ---
-    "J1":      (29.80, 41.05, "B", 180.0),   # Mid-mount USB-C, notch X=25.31..34.29 Y=42.05..46.05
-    "SW1":     (34.45,  9.80, "B",  90.0),   # Right-edge TALK button (clears ANT2 Y=6.40)
-    "SW2":     (34.45, 16.20, "B",  90.0),   # Right-edge SNAP button
-    "SW4":     (34.45, 22.60, "B",  90.0),   # Right-edge POWER button
-    "SW3":     (34.55, 31.20, "B", 270.0),   # Right-edge PRIVACY SP3T slide
-    "SPK1":    (19.30,  6.85, "B",   0.0),   # HDK-150808ZA-8P (X=11.52..27.08, Y=2.57..11.13, strictly above BT1)
-    "J6":      ( 4.15, 20.10, "B", 270.0),   # XUNPU 24P OV2640 DVP FPC (left edge south of CAM1 Y=11.05)
+    "J1":      (29.50, 39.20, "B", 180.0),   # Mid-mount USB-C (MC-109-C16-EP16 exact: S1 @ X=23.88/35.12, Y=40.35/44.35; clears notch +0.49mm, X2 +0.73mm, Y2 +0.75mm)
+    "SW1":     (34.57,  9.50, "B", 270.0),   # Right-edge TALK button (rot=270: actuator OUTWARD +X east to 37.45mm; clears ANT2 Y=6.40)
+    "SW2":     (34.57, 15.60, "B", 270.0),   # Right-edge SNAP button (rot=270: actuator OUTWARD +X east to 37.45mm)
+    "SW4":     (34.57, 21.70, "B", 270.0),   # Right-edge POWER button (rot=270: actuator OUTWARD +X east to 37.45mm; clears SW3 +-5.30 tabs)
+    "SW3":     (34.55, 30.85, "B", 270.0),   # Right-edge PRIVACY SP3T slide (K3-1311S-F1: +-3.0/+-1.5 leads, +-5.30 tabs, 2x 0.90mm NPTH)
+    "SPK1":    (19.30,  7.50, "B",   0.0),   # HDK-150808ZA-8P (opposite-end 13.75mm spring pads; Y=3.22..11.78 clears MK1 port @ Y=2.34 & U3 @ Y=12.15)
+    "J6":      ( 4.15, 20.10, "B", 270.0),   # XUNPU FPC-05F-24PH15 24P OV5640-FF bottom-contact DVP FPC (k->25-k remap)
     "U3":      (18.20, 21.00, "B",   0.0),   # EG800Q-NA 15.8x17.7x2.40mm (Y=12.15..29.85)
-    "J8":      ( 8.40, 38.65, "B",   0.0),   # XUNPU SMN-305-ARP7 4FF Nano-SIM (13.1x14.2x1.40mm, below J6/U3)
-    "M1":      ( 4.30, 30.10, "B",   0.0),   # C0820B006F flying-lead solder pads (3.60x2.10mm between J6 28.82 & J8 32.08)
-    "J3":      (29.80,  8.35, "B",   0.0),   # U.FL populated for B2 FXUB16.07.0150AQ (clears U1, frees +0.4mm S)
-    "Q1":      (34.10, 38.05, "B",   0.0),   # AO3401A SOT-23 mic switch (south of SW3 36.12, north of J1 40.08, east of U27 32.34)
-    "MK1":     (30.15, 22.25, "B",  90.0),   # ICS-43434 0.98mm on B.Cu (clears L8 & U12!)
-    "U21":     (30.65, 34.65, "B", 180.0),   # RT9013-28GB SOT-23-5
-    "U27":     (30.65, 38.05, "B", 180.0),   # RT9013-15GB SOT-23-5
+    "J8":      ( 8.40, 38.65, "B",   0.0),   # XUNPU SMN-305-ARP7 4FF Nano-SIM (13.1x14.2x1.40mm, Y=-2.95/+5.85 tabs, active-LOW SW)
+    "M1":      ( 4.30, 30.10, "B",   0.0),   # C0820B006F flying-lead nopaste solder pads (3.60x2.10mm between J6 & J8)
+    "J3":      (29.80,  8.35, "B",   0.0),   # U.FL populated for B2 BW4GFNX39-15B1 (C496569) 39.6x14.5mm wideband LTE+GNSS FPC (VSWR ~2.0 @ 1575 MHz)
+    "Q1":      (34.10, 37.80, "B",   0.0),   # AO3401A SOT-23 mic switch (clears SW3 south tab 36.80 & J1 north 38.65, east of U27)
+    "MK1":     (15.50,  3.30, "F", 270.0),   # ICS-43434 DS-000069 in top F.Cu border (CrtYd Y=1.35..5.25 inside PCB_Y1=1.25, Fab 1.55..5.05 < 5.10 CG); 0.80mm port @ (15.50, 2.59) exits B.Cu north of SPK1
+    "U32":     (19.50,  2.95, "F",   0.0),   # TXU0102DCUR 0.90mm H I_off mic SCK/WS isolator right beside MK1 (clears U_EMMC1 Y=4.90)
+    "U21":     (30.65, 34.40, "B", 180.0),   # RT9013-30GB(Z00) SOT-23-5 (+3V0_CAM DOVDD+AVDD)
+    "U27":     (30.65, 37.20, "B", 180.0),   # RT9013-15GB SOT-23-5 (clears J1 signal pads @ Y=38.65)
     "U17":     (27.50, 29.80, "F",  90.0),   # SN74AVC4T774RSVR UQFN-16 (0.55mm H <= 0.90mm F.Cu, 2.2mm clear of U3.35 RF_LTE_MODEM!)
     "U12":     (29.50, 27.75, "B", 180.0),   # DRV2605LDGST TSSOP-10 (1.10mm max -> placed on B.Cu <= 2.40mm, clears F.Cu OLED shield!)
     "U7":      (17.85, 33.20, "B",   0.0),   # TPS63020DSJR 3.3V (1.00mm on B.Cu)
@@ -257,8 +260,8 @@ FIXED_PLACEMENTS = {
     "L1":      (17.75, 38.20, "B", 180.0),   # YSMC0320H-1R5MB 3.3V inductor (180=SW2 W, SW1 E matching U7!)
     "L2":      (25.45, 38.20, "B", 180.0),   # YSMC0320H-1R5MB 3.8V inductor (180=SW2 W, SW1 E matching U8!)
     "C11":     (16.50, 31.20, "F",   0.0),   # FB_3V3 feedforward cap (0402 thin -> F.Cu near U7)
-    "ESD_USB": (22.00, 42.80, "B",   0.0),   # USBLC6-2SC6 left of J1
-    "ESD_SIM": (12.20, 30.80, "B",   0.0),   # ESDA6V1W5 right above J8 SIM pins C1..C7
+    "ESD_USB1": (20.80, 43.20, "B",   0.0),   # USBLC6-2SC6 left of J1 S1 (X=23.38)
+    "ESD_SIM1": (12.20, 30.80, "B",   0.0),   # ESDA6V1W5 right above J8 SIM pins C1..C7
     "CBULK1":  (21.65, 35.50, "B",  90.0),   # 100uF bulk cap (rot=90: 3.36x4.98) centered cleanly between U7/L1 & U8/L2!
     "C8":      (21.65, 31.50, "B",   0.0),   # 22uF 0805 (rot=0: 3.16x1.72, 1.40mm max -> B.Cu between U7 & U8)
     "C9":      (21.65, 39.20, "B",   0.0),   # 22uF 0805 (rot=0: 3.16x1.72, 1.40mm max -> B.Cu between L1 & L2)
@@ -289,9 +292,9 @@ FIXED_PLACEMENTS = {
     "C39":     (26.95,  5.60, "F", 180.0),   # 2.4 GHz pi-match shunt near U1.1 (solid In1.Cu GND)
     "L3":      (27.30,  4.20, "F",  90.0),   # 2.4 GHz pi-match series
     "C40":     (27.40,  2.80, "F", 180.0),   # 2.4 GHz pi-match shunt feeding ANT2.1 (solid In1.Cu GND)
-    "U_EMMC":  (18.60,  7.60, "F",  90.0),   # 32GB eMMC LFBGA-153
+    "U_EMMC1":  (18.60, 10.65, "F",  90.0),   # 32GB eMMC LFBGA-153 (Y=4.90..16.40: clears MK1 4.67, U32 3.88, CAM1 X=11.05, U1 X=25.50, J4 Y=18.35)
     "U1":      (29.00, 14.90, "F", 270.0),   # ESP32-S3FN8
-    "U_PSRAM": (23.30, 22.00, "F",   0.0),   # APS6404L-3SQR-ZR USON-8 (1.7mm clear of Y1)
+    "U_PSRAM1": (23.30, 22.00, "F",   0.0),   # APS6404L-3SQR-ZR USON-8 (1.7mm clear of Y1)
     "Y1":      (27.60, 22.00, "F",   0.0),   # T201640MFBDE2X 40MHz XTAL
     "J4":      (14.90, 19.80, "F",   0.0),   # CHIN-BAN GY071S034 34P 0.40mm B2B (shifted -0.6mm W so J4.14 clears U3.79/80!)
     "U25":     (15.00, 28.00, "F",   0.0),   # TCA9548ARGER @ 0x70
@@ -314,10 +317,10 @@ FIXED_PLACEMENTS = {
     "C89":     (10.00, 33.60, "F",   0.0),   # AT6558R VDD_IO 3
     "C90":     (12.20, 34.20, "F",  90.0),   # AT6558R VX_OUT
     "C91":     (11.90, 37.40, "F",  90.0),   # AT6558R TCXO AC-coupling 1nF
-    "U28":     (24.10, 43.10, "F",   0.0),   # TPS22916BYFPR +3V3_GNSS load switch (between J_BT1 & J1_NOTCH)
-    "C72":     (24.10, 41.60, "F",   0.0),   # U28 IN cap
-    "C73":     (24.10, 44.60, "F",   0.0),   # U28 OUT cap
-    "R64":     (22.50, 44.60, "F",  90.0),   # U28 EN pulldown (clears C73 23.24)
+    "U28":     (22.10, 40.50, "F",   0.0),   # TPS22916BYFPR +3V3_GNSS load switch (clears J1 S1 @ X=23.38 & J_BT1)
+    "C72":     (22.10, 39.00, "F",   0.0),   # U28 IN cap
+    "C73":     (22.10, 42.00, "F",   0.0),   # U28 OUT cap
+    "R64":     (20.50, 44.20, "F",  90.0),   # U28 EN pulldown
     "R65":     (11.80, 35.80, "F",  90.0),   # GNSS_UART_TX 22R
     "R66":     (13.20, 35.80, "F",  90.0),   # GNSS_UART_RX 22R
     "R67":     (11.60, 36.20, "F",  90.0),   # GNSS_RST_N 10k pullup (well north of U26.19-24 via corridor!)
@@ -326,7 +329,7 @@ FIXED_PLACEMENTS = {
     "R35":     (10.80, 28.60, "F",  90.0),   # I2C_SDA_TP pullup west of U25
     "R22":     (33.80, 28.80, "F",  90.0),   # SW2_SNAP_N pullup
     "R29":     (32.30, 22.40, "F",   0.0),   # I2C_SDA pullup
-    "XTAL_L":  (33.70, 19.40, "F",  90.0),   # 40MHz series inductor (open F.Cu & B.Cu between SW2 & SW4, near U1.54 & Y1!)
+    "XTAL_L1":  (33.70, 19.40, "F",  90.0),   # 40MHz series inductor (open F.Cu & B.Cu between SW2 & SW4, near U1.54 & Y1!)
     "R38":     (31.85, 24.15, "F",   0.0),   # SW3_MICOFF_N pullup (clear F.Cu & B.Cu outside CBULK1/C57 pocket!)
     "R37":     (29.80, 30.80, "F",   0.0),   # SW3_LOCK_N pullup (clear of CBULK1 & U17, open B.Cu!)
     "R55":     (23.20, 24.40, "F",   0.0),   # PSRAM_CS_N pullup right by U_PSRAM.1 (clear of CBULK1/L8!)
@@ -340,8 +343,8 @@ FIXED_PLACEMENTS = {
     "R50":     (31.50, 29.40, "F",   0.0),   # AMP_GAIN pullup
     "U9":      (31.50, 33.65, "F",  90.0),   # MAX98357A (0.80mm H)
     "U10":     (33.50, 26.60, "F",  90.0),   # BMI270 (0.80mm H)
-    "U11":     (33.40, 37.20, "F",   0.0),   # ST25DV04KC (0.55mm H)
-    "L_NFC":   (33.40, 40.20, "F",   0.0),   # NFC PCB loop tap
+    "U11":     (32.50, 36.20, "F",   0.0),   # ST25DV04KC (0.55mm H; north of J1 @ Y=38.65)
+    "L_NFC1":   (32.50, 38.00, "F",   0.0),   # Molex 1462360111 NFC flex coil solder pads (north of J1_NOTCH Y=39.75)
     "U5":      ( 7.50, 25.00, "F",   0.0),   # BQ24074RGTR (0.90mm H)
     "U6":      ( 6.50, 31.20, "F", 180.0),   # MAX17048G (0.75mm H)
     "U13":     (15.50, 34.50, "F",   0.0),   # TPS22965DSGR (0.55mm H)
@@ -360,7 +363,16 @@ FIXED_PLACEMENTS = {
     "R11":     (18.00, 33.00, "F",   0.0),   # U7 FB_3V3 bottom resistor (0402 -> F.Cu north of C17)
     "R12":     (25.45, 33.20, "F",   0.0),   # U8 FB_3V8 top resistor (0402 -> F.Cu over U8)
     "R13":     (25.45, 34.40, "F",   0.0),   # U8 FB_3V8 bottom resistor (0402 -> F.Cu over U8)
-    "TP_BOOT": (25.20,  6.80, "F",   0.0),   # BOOT pad clear of RF_2G4_MCU & C38 (E of U_EMMC, W of C39!)
+    "TP_BOOT1": (25.20,  6.80, "F",   0.0),   # BOOT pad clear of RF_2G4_MCU & C38 (E of U_EMMC1, W of C39!)
+    "TP_NTC1":  (22.60, 41.20, "F",   0.0),   # Optional 3-wire LiPo pack NTC pad near J_BT1 & R7 (NCP15XH103F03RC)
+    "L5":       (28.30, 10.75, "B",   0.0),   # 27nH +-8kV IEC RF ESD shunt inductor between J3.1 & C76
+    # 6x JLCPCB Global Optical Fiducials (3x F.Cu + 3x B.Cu asymmetric L-triangle, 1.0mm ENIG Cu / 2.0mm mask opening)
+    "FID1":     (12.40,  2.50, "F",   0.0),
+    "FID2":     (35.10,  7.40, "F",   0.0),
+    "FID3":     ( 2.50, 44.80, "F",   0.0),
+    "FID4":     (12.40,  2.50, "B",   0.0),
+    "FID5":     (34.90, 38.20, "B",   0.0),
+    "FID6":     ( 2.50, 44.80, "B",   0.0),
     "J_BT1":   (20.50, 41.50, "F",   0.0),   # 502530 LiPo solder pads
 }
 
@@ -637,7 +649,7 @@ def main():
                "RF_SW_COM", "RF_GNSS_SW_OUT", "RF_GNSS_ANT", "RF_GNSS_SAW", "RF_GNSS_LNA_M", "RF_GNSS_LNA_IN",
                "RF_GNSS_LNA_OUT", "RF_GNSS_AT_M", "RF_GNSS_RX_IN"}
     pwr_nets = {"+VBUS", "+VBAT", "+VSYS", "+3V3", "MODEM_3V8_PRE", "MODEM_VBAT",
-                "+3V3_DISP", "+3V3_CAM", "+1V8_CELL", "+1V8_CAM", "+2V8_CAM",
+                "+3V3_DISP", "+3V3_CAM", "+1V8_CELL", "+1V8_CAM", "+3V0_CAM", "CAM_AVDD_FLT",
                 "+1V5_CAM", "+3V3_FP", "+3V3_AUDIO", "+3V3_GNSS", "SW1_3V3", "SW2_3V3", "SW1_3V8", "SW2_3V8",
                 "EMMC_VDDI", "U1_VDD_SPI", "GNSS_VCORE", "GNSS_VDD12BB", "GNSS_VDD12BK",
                 "GNSS_VDD_ANA", "GNSS_VDD_RF", "GNSS_VDD_PLL", "GNSS_VX_OUT", "GNSS_DX_OUT"}
@@ -652,20 +664,25 @@ def main():
             nc_mgr.SetNetclassPatternAssignment(net_name, "DIFF_90")
     nc_mgr.RecomputeEffectiveNetclasses()
 
-    # 1. Edge.Cuts Outer Perimeter (35.1 x 44.8 mm inside 37.6 x 47.3 mm watch shell, R >= 0.80 mm)
+    # 1. Edge.Cuts Outer Perimeter (35.1 x 44.8 mm inside 37.6 x 47.3 mm shell; J1 9.26mm notch w/ R0.40 dogbone corner relief)
+    dog_r = 0.40  # JLCPCB 0.8mm router corner relief so full 9.26mm (>=9.24mm MC-109) opens cleanly at J1_NOTCH[1]=42.05
     outer_verts = [
         (PCB_X1, PCB_Y1),
         (PCB_X2, PCB_Y1),
         (PCB_X2, PCB_Y2),
         (J1_NOTCH[2], PCB_Y2),
-        (J1_NOTCH[2], J1_NOTCH[1]),
-        (J1_NOTCH[0], J1_NOTCH[1]),
+        (J1_NOTCH[2], J1_NOTCH[1] - dog_r),
+        (J1_NOTCH[2] - 2 * dog_r, J1_NOTCH[1] - dog_r),
+        (J1_NOTCH[2] - 2 * dog_r, J1_NOTCH[1]),
+        (J1_NOTCH[0] + 2 * dog_r, J1_NOTCH[1]),
+        (J1_NOTCH[0] + 2 * dog_r, J1_NOTCH[1] - dog_r),
+        (J1_NOTCH[0], J1_NOTCH[1] - dog_r),
         (J1_NOTCH[0], PCB_Y2),
         (PCB_X1, PCB_Y2),
     ]
     outer_radii = [
         1.00, 1.00, 1.00,
-        0.80, 0.80, 0.80, 0.80,
+        0.35, dog_r, dog_r, 0.20, 0.20, dog_r, dog_r, 0.35,
         1.00,
     ]
     add_rounded_poly_edge(board, outer_verts, outer_radii, pcbnew.Edge_Cuts, 0.10)
@@ -724,7 +741,7 @@ def main():
             pnum = p.GetNumber()
             if pnum:
                 nname = pin_net.get((ref, pnum))
-                if ref == "U_EMMC" and not nname and pnum in emmc_nc_omit:
+                if ref == "U_EMMC1" and not nname and pnum in emmc_nc_omit:
                     fp.Remove(p)
                     continue
                 if nname and nname in net_objs:
@@ -746,7 +763,7 @@ def main():
         placed_pos[ref] = (sx, sy, side, ang)
 
     # 4. Place remaining FIXED_PLACEMENTS (lock U3, U1, J6, SPK1, J8, M1, U_EMMC, U29 first!)
-    priority_fixed = ["U3", "U1", "J6", "SPK1", "J3", "U31", "J8", "M1", "U_EMMC", "U29", "Y2", "Y3", "F1", "U30", "U_PSRAM", "Y1", "U26", "J4", "J_BT1", "MK1", "U15", "U25", "U28", "U9", "U7", "U8", "U17", "U21", "U27", "Q1", "U5", "U13", "U11", "L_NFC", "U10", "L1", "L2", "U12", "ESD_USB", "CBULK1", "CBULK2", "CBULK3", "CBULK4", "CBULK5", "C8", "C9", "C14", "C15", "ESD_SIM"]
+    priority_fixed = ["U3", "U1", "J6", "SPK1", "J3", "U31", "J8", "M1", "U_EMMC1", "U29", "Y2", "Y3", "F1", "U30", "U_PSRAM1", "Y1", "U26", "J4", "J_BT1", "MK1", "U15", "U25", "U28", "U9", "U7", "U8", "U17", "U21", "U27", "Q1", "U5", "U13", "U11", "L_NFC1", "U10", "L1", "L2", "U12", "ESD_USB1", "CBULK1", "CBULK2", "CBULK3", "CBULK4", "CBULK5", "C8", "C9", "C14", "C15", "ESD_SIM1"]
     rem_fixed = [r for r in FIXED_PLACEMENTS if r not in EDGE_PARTS and r in fps]
     rem_fixed.sort(key=lambda r: (
         0 if r in priority_fixed else 1,
@@ -761,7 +778,7 @@ def main():
         pb_f = fixed_moat_boxes
         if side == "B" and ref not in ("U3", "J1", "J3", "U31", "J6", "J8", "SPK1", "M1", "U17"):
             keep_b = list(fixed_moat_boxes["B"])
-            for kref in ("U_EMMC",):
+            for kref in ("U_EMMC1",):
                 if kref in placed_pos:
                     keep_b.append((f"{kref}_BKO", get_fp_box(fps[kref], pad_margin=0.45)))
             pb_f = {"F": fixed_moat_boxes["F"], "B": keep_b}
@@ -775,7 +792,7 @@ def main():
         x, y, s, a, box = res
         place_fp(fp, x, y, s, a)
         placed_boxes[s].append((ref, box))
-        moat = 0.06 if (ref in ("U3", "J3", "U31", "J6", "J8", "SPK1", "M1", "U_EMMC", "U29", "Y2", "Y3", "F1", "U30", "U26", "U21", "U27", "Q1", "U17", "U12", "U7", "U8", "L1", "L2", "ESD_USB", "ESD_SIM", "C8", "C9", "C14", "C15", "C39", "C40", "L3", "C52", "C53", "C54", "L4") or ref.startswith("CBULK")) else 0.40
+        moat = 0.06 if (ref in ("U3", "J3", "U31", "J6", "J8", "SPK1", "M1", "U_EMMC1", "U29", "Y2", "Y3", "F1", "U30", "U26", "U21", "U27", "Q1", "U17", "U12", "U7", "U8", "L1", "L2", "ESD_USB1", "ESD_SIM1", "C8", "C9", "C14", "C15", "C39", "C40", "L3", "C52", "C53", "C54", "L4") or ref.startswith("CBULK")) else 0.40
         fixed_moat_boxes[s].append((ref, (box[0] - moat, box[1] - moat, box[2] + moat, box[3] + moat)))
         record_tht_holes(ref, fp, tht_holes)
         placed_pos[ref] = (x, y, s, a)
@@ -791,12 +808,12 @@ def main():
     fanout_moat_b = []
     core_moat_f = []
     core_moat_b = []
-    for mref in ("U_EMMC", "U_PSRAM", "Y1", "U1", "U3", "U6", "U9", "U11", "U13", "U15", "U17", "U18", "U21", "U23", "U24", "U25", "U26", "U27", "U28", "U29", "Y2", "Y3", "U5", "U7", "U8", "U10", "J1", "J4", "J6", "J8", "MK1", "U12", "ESD_USB", "ESD_SIM"):
+    for mref in ("U_EMMC1", "U_PSRAM1", "Y1", "U1", "U3", "U6", "U9", "U11", "U13", "U15", "U17", "U18", "U21", "U23", "U24", "U25", "U26", "U27", "U28", "U29", "Y2", "Y3", "U5", "U7", "U8", "U10", "J1", "J4", "J6", "J8", "MK1", "U12", "ESD_USB1", "ESD_SIM1"):
         if mref in fps:
-            is_core = mref in ("U1", "U_PSRAM", "U3", "U5", "U7", "U8", "U10", "U13", "U15", "U18", "U24", "U25", "U26", "J4", "J6", "J8")
-            pm = 0.25 if mref == "U_EMMC" else (1.40 if mref == "J4" else (1.45 if mref == "U3" else (1.35 if mref == "U1" else (1.25 if mref == "U_PSRAM" else (0.55 if mref == "U29" else (1.15 if mref in ("U5", "U7", "U8", "U10", "U13", "U15", "U18", "U24", "U25", "U26", "U17", "J6", "J8") else 0.55))))))
+            is_core = mref in ("U1", "U_PSRAM1", "U3", "U5", "U7", "U8", "U10", "U13", "U15", "U18", "U24", "U25", "U26", "J4", "J6", "J8")
+            pm = 0.25 if mref == "U_EMMC1" else (1.40 if mref == "J4" else (1.45 if mref == "U3" else (1.35 if mref == "U1" else (1.25 if mref == "U_PSRAM1" else (0.55 if mref == "U29" else (1.15 if mref in ("U5", "U7", "U8", "U10", "U13", "U15", "U18", "U24", "U25", "U26", "U17", "J6", "J8") else 0.55))))))
             mbox = get_fp_box(fps[mref], pad_margin=pm)
-            cm = 1.20 if mref in ("U1", "U_PSRAM", "J4") else 0.85
+            cm = 1.20 if mref in ("U1", "U_PSRAM1", "J4") else 0.85
             if fps[mref].IsFlipped():
                 fanout_moat_b.append((f"{mref}_MOAT", mbox))
                 if is_core:
@@ -820,7 +837,7 @@ def main():
 
     passives = [c["ref"] for c in comps if c["ref"] not in FIXED_PLACEMENTS]
     pwr_nets_set = {"+VBUS", "+VBAT", "+VSYS", "+3V3", "MODEM_3V8_PRE", "MODEM_VBAT",
-                    "+3V3_DISP", "+3V3_CAM", "+1V8_CELL", "+1V8_CAM", "+2V8_CAM",
+                    "+3V3_DISP", "+3V3_CAM", "+1V8_CELL", "+1V8_CAM", "+3V0_CAM", "CAM_AVDD_FLT",
                     "+1V5_CAM", "+3V3_FP", "+3V3_AUDIO", "+3V3_GNSS", "SW1_3V3", "SW2_3V3", "SW1_3V8", "SW2_3V8",
                     "EMMC_VDDI", "U1_VDD_SPI", "GNSS_VCORE", "GNSS_VDD12BB", "GNSS_VDD12BK",
                     "GNSS_VDD_ANA", "GNSS_VDD_RF", "GNSS_VDD_PLL", "GNSS_VX_OUT", "GNSS_DX_OUT"}
@@ -845,7 +862,7 @@ def main():
         "C87": ( 3.8, 35.2, "F"), "C88": ( 5.2, 35.2, "F"), "C89": ( 7.6, 37.8, "F"), "C90": ( 9.8, 38.2, "F"),
         "C72": (23.6, 34.5, "F"), "C73": (26.4, 34.5, "F"), "R64": (26.4, 36.0, "F"),
         "R65": ( 9.8, 36.2, "F"), "R66": ( 9.8, 34.8, "F"), "R67": ( 9.8, 39.6, "F"),
-        "XTAL_L": (29.8, 24.2, "F"), "C68": (27.5, 20.4, "F"), "C69": (26.0, 24.4, "F"),
+        "XTAL_L1": (29.8, 24.2, "F"), "C68": (27.5, 20.4, "F"), "C69": (26.0, 24.4, "F"),
         "C62": ( 6.2, 23.5, "B"), "C37": (26.2, 23.6, "F"),
         "R53": ( 4.0, 12.2, "B"), "R54": (11.2, 12.2, "F"), "R55": (22.2, 24.4, "F"),
         "C60": ( 4.2, 21.6, "F"), "C29": (12.6, 26.5, "F"), "C42": (24.5, 18.5, "F"), "C32": (24.5, 17.5, "F"),
@@ -955,7 +972,7 @@ def main():
         removed_silk += 1
     if removed_silk:
         print(f"Pruned {removed_silk} overlapping passive silkscreen segments (0 silk_overlap).")
-    for r in sorted(["U1", "U_EMMC", "U_PSRAM", "Y1", "U3", "U4", "J4", "J6", "J7", "SPK1", "M1", "U15", "U25", "U26", "U5", "U7", "U8", "U17", "U21", "U27", "SW1", "SW2", "SW3", "SW4", "ANT2"]):
+    for r in sorted(["U1", "U_EMMC1", "U_PSRAM1", "Y1", "U3", "U4", "J4", "J6", "J7", "SPK1", "M1", "U15", "U25", "U26", "U5", "U7", "U8", "U17", "U21", "U27", "SW1", "SW2", "SW3", "SW4", "ANT2"]):
         if r in placed_pos:
             print(f"  {r:8s} -> {placed_pos[r]}")
     tb = board.GetTitleBlock()

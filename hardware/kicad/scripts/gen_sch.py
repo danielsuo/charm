@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate KiCad 10 project + 6-sheet hierarchical schematics for Charm v6 Square OLED."""
+"""Generate KiCad 10 project + 7-sheet hierarchical schematics for Charm v6 1.78in Stacked Rev A + G1."""
 import json
 import math
 import re
@@ -56,8 +56,24 @@ LCSC_META = {
     "C75274": ("0402CG471J500NT", "FH", "Basic"),
     "C60425": ("0402B333K160NT", "FH", "Basic"),
     "C1546": ("0402CG101J500NT", "FH", "Basic"),
+    "C1548": ("0402CG150J500NT", "FH", "Basic"),
     "C1555": ("0402CG220J500NT", "FH", "Basic"),
+    "C15195": ("CL05B103KB5NNNC", "Samsung Electro-Mechanics", "Basic"),
     "C32346": ("Q13FC13500004", "EPSON", "Basic"),
+    "C4940": ("0402WGF3401TCE", "UNI-ROYAL", "Extended"),
+    "C51721": ("0402WGF3901TCE", "UNI-ROYAL", "Extended"),
+    "C85812": ("BLM15AG121SN1D", "Murata Electronics", "Extended"),
+    "C77131": ("NCP15XH103F03RC", "Murata Electronics", "Extended"),
+    "C600583": ("T520B107M010ATE070", "KEMET", "Extended"),
+    "C130823": ("RT9013-30GB(Z00)", "Richtek", "Extended"),
+    "C7420784": ("S201640M9PF10PPM", "SST", "Extended"),
+    "C47018482": ("1T026000VX", "HXC", "Extended"),
+    "C703691": ("ESDALC6V1W5", "STMicroelectronics", "Extended"),
+    "C84374": ("PESD5V0S1BL,315", "Nexperia", "Extended"),
+    "C12669": ("LQG15HS27NJ02D", "Murata Electronics", "Extended"),
+    "C98327": ("MPL1608S2R2MHT", "Sunlord", "Extended"),
+    "C17350773": ("1462360111", "Molex", "Extended"),
+    "C496569": ("BW4GFNX39-15B1", "Bat Wireless", "Extended"),
 }
 
 
@@ -152,14 +168,16 @@ class Sheet:
                     f'\t\t(property "{k}" "{v}" (at {x:.2f} {fy:.2f} 0)\n'
                     f'\t\t\t(effects (font (size 1.016 1.016)) (hide yes))\n\t\t)\n'
                 )
+        in_bom_flag = "no" if (bom == "PCB" or lcsc in ("FID", "PAD")) else "yes"
+        on_board_flag = "no" if sym_name == "Assembly_BOM_Item" else "yes"
         blk = (
             f'\t(symbol\n'
             f'\t\t(lib_id "charm:{sym_name}")\n'
             f'\t\t(at {x:.3f} {y:.3f} {rot})\n'
             f'\t\t(unit 1)\n'
             f'\t\t(exclude_from_sim no)\n'
-            f'\t\t(in_bom yes)\n'
-            f'\t\t(on_board yes)\n'
+            f'\t\t(in_bom {in_bom_flag})\n'
+            f'\t\t(on_board {on_board_flag})\n'
             f'{dnp_line}'
             f'\t\t(uuid "{suuid}")\n'
             f'\t\t(property "Reference" "{ref}" (at {x + 2.54:.2f} {y - 2.54:.2f} 0) (effects (font (size 1.143 1.143)) (justify left)))\n'
@@ -258,7 +276,7 @@ class Sheet:
             return
         self.wire(wx, wy, ex, ey)
         if net in {"GND", "+VBUS", "+VBAT", "+VSYS", "+3V3", "+1V8", "+2V8", "+1V5",
-                   "+3V3_DISP", "+3V3_AUDIO", "+3V3_CAM", "+1V8_CAM", "+2V8_CAM", "+1V5_CAM",
+                   "+3V3_DISP", "+3V3_AUDIO", "+3V3_CAM", "+1V8_CAM", "+2V8_CAM", "+3V0_CAM", "+1V5_CAM",
                    "+3V3_SENS", "+3V3_CELL", "+1V8_CELL", "+3V3_GNSS"}:
             # Orient power symbol vertically: GND points down (rot 0), rails point up (rot 0)
             self.add_pwr(net, ex, ey, rot=0)
@@ -319,9 +337,9 @@ class Sheet:
             f'\t(paper "A3")\n'
             f'\t(title_block\n'
             f'\t\t(title "{self.title}")\n'
-            f'\t\t(date "2026-12-06")\n'
-            f'\t\t(rev "v6-RevA")\n'
-            f'\t\t(company "Charm Hardware — 54x54x6.1mm Square OLED Edition")\n'
+            f'\t\t(date "2026-12-09")\n'
+            f'\t\t(rev "v6-RevA-Krypton")\n'
+            f'\t\t(company "Charm Hardware — 37.6x47.3x12.85mm Stacked Rev A + G1")\n'
             f'\t)\n'
             f'\t(lib_symbols\n{lib_syms}\t)\n'
             + "".join(self.items)
@@ -340,10 +358,10 @@ def gen_project():
                     "board_outline_line_width": 0.05,
                     "copper_line_width": 0.15,
                     "courtyard_line_width": 0.05,
-                    "silk_line_width": 0.12,
+                    "silk_line_width": 0.15,
                     "silk_text_size_h": 0.8,
                     "silk_text_size_v": 0.8,
-                    "silk_text_thickness": 0.12,
+                    "silk_text_thickness": 0.15,
                     "zones": {"min_clearance": 0.2},
                 },
                 "diff_pair_dimensions": [{"gap": 0.127, "via_gap": 0.25, "width": 0.14}],
@@ -351,8 +369,8 @@ def gen_project():
                 "rules": {
                     "min_clearance": 0.09,
                     "min_copper_edge_clearance": 0.25,
-                    "min_hole_clearance": 0.17,
-                    "min_hole_to_hole": 0.25,
+                    "min_hole_clearance": 0.254,
+                    "min_hole_to_hole": 0.254,
                     "min_microvia_diameter": 0.2,
                     "min_microvia_drill": 0.1,
                     "min_silk_clearance": 0.0,
@@ -414,7 +432,7 @@ def main():
         ("Power & Battery", "sheets/power_battery.kicad_sch", uid("sheet:power_battery")),
         ("MCU, Storage & I/O Expander", "sheets/mcu_storage.kicad_sch", uid("sheet:mcu_storage")),
         ("Cellular Cat-1 bis & SIM", "sheets/cellular_sim.kicad_sch", uid("sheet:cellular_sim")),
-        ("Display, Audio, Haptics & FP", "sheets/display_audio_haptics.kicad_sch", uid("sheet:display_audio_haptics")),
+        ("Display, Audio & Haptics", "sheets/display_audio_haptics.kicad_sch", uid("sheet:display_audio_haptics")),
         ("Vision, Sensors & NFC", "sheets/vision_sensors_nfc.kicad_sch", uid("sheet:vision_sensors_nfc")),
         ("Standalone GNSS (G1)", "sheets/gnss.kicad_sch", uid("sheet:gnss")),
     ]
@@ -422,20 +440,22 @@ def main():
     # =========================================================================
     # SHEET 1: ROOT (charm.kicad_sch)
     # =========================================================================
-    s1 = Sheet("Root", "charm.kicad_sch", ROOT_UUID, "Charm v6 1.78in Stacked Rev A + G1 W1 — Root Architecture", "1", lib)
-    s1.note("CHARM v6 1.78\" STACKED REV A + G1 W1 (37.6x47.3x12.85mm, 35.1x44.8mm 0.80mm 6L JLC06161H-3313)\nSheet 1: System Hierarchy & Off-Board Module/Bench BOM", 25, 25)
+    s1 = Sheet("Root", "charm.kicad_sch", ROOT_UUID, "Charm v6 1.78in Stacked Rev A + G1 — Root Architecture", "1", lib)
+    s1.note("CHARM v6 1.78\" STACKED REV A + G1 (37.6x47.3x12.85mm, 35.1x44.8mm 0.80mm 6L ENIG JLC06081H-3313)\nSheet 1: System Hierarchy, Off-Board Module/Bench BOM & JLCPCB Global Fiducials", 25, 25)
     # Root Sheet note & off-board assembly BOM items (PWR_FLAGs live on the originating sheets s2/s5)
     # Assembly-only off-board BOM items (excluded from SMT pick-and-place)
     asm_items = [
-        ("DISP1", "DO0180FMST08", "Waveshare/Spec", "1.78\" 368x448 AMOLED+2.5D CG (33.60x41.20x2.55mm, J4 C49451423 GY071S034)"),
-        ("TP1", "FT3168-CST820-CTP", "FocalTech/Hynitron", "Integrated FT3168 (0x38) / CST820 (0x15) CapTouch (I2C on U25 Ch2)"),
-        ("CAM1", "OV5640-FF-5MP", "Adafruit/OmniVision", "OV5640-FF 5MP Flush 24P DVP Camera Module (8.5x8.5x5.10mm in 9x9mm cutout)"),
-        ("BT1", "502530-400mAh-LiPo", "Vendor", "502530 (5.20x25.5x32.0mm, 350-400mAh) Stacked LiPo w/ Kapton barrier (Tier 3)"),
-        ("B2", "FXUB16.07.0150AQ", "Taoglas", "617-6000MHz Wideband LTE+GNSS FPC 90.4x15x0.24mm I-PEX MHF1 -> J3 (Mouser=73/DK=100; LCSC fallback C454896)"),
+        ("DISP1", "DO0180FMST08", "Waveshare/DWO", "ASSEMBLY", "1.78\" 368x448 QSPI AMOLED+2.5D CG (33.60x41.20x2.55mm, AXE634124 -> J4 GY071S034 C49451423)"),
+        ("TP1", "FT3168-CST820-CTP", "FocalTech/Hynitron", "ASSEMBLY", "Integrated FT3168 (0x38) / CST820 (0x15) CapTouch (I2C on U25 Ch2, TP_VDD on J4.16/18/20)"),
+        ("CAM1", "OV5640-FF-5MP", "OmniVision", "ASSEMBLY", "OV5640-FF 5MP Flush 24P DVP Camera (8.5x8.5x5.10mm; bottom-contact J6 k->25-k; 3.0V DOVDD/AVDD, 1.5V DVDD)"),
+        ("BT1", "502530-380mAh-LiPo", "Vendor", "ASSEMBLY", "502530 (5.0x25.0x30.0mm, 350-400mAh) 3.7V PCM LiPo w/ Kapton barrier (0.6C 228mA charge + R7 NTC)"),
+        ("B2", "BW4GFNX39-15B1", "Bat Wireless", "C496569", "Compact Wideband 4G LTE+GNSS FPC 39.6x14.5mm (700-2700MHz, VNA-verified VSWR~2.0 @ 1575.42MHz GNSS L1) RG1.13 120mm IPEX-1/U.FL -> J3 (LCSC C496569)"),
     ]
-    for i, (ref, val, mfr, desc) in enumerate(asm_items):
-        lcsc_code = "ASSEMBLY"
+    for i, (ref, val, mfr, lcsc_code, desc) in enumerate(asm_items):
         s1.add_sym("Assembly_BOM_Item", ref, val, 210, 45 + i * 25, lcsc=lcsc_code, mpn=val, mfr=mfr, bom="Assembly")
+    # 6x JLCPCB global optical fiducials (FID1..FID3 F.Cu, FID4..FID6 B.Cu; 1.0mm ENIG Cu / 2.0mm mask opening, excluded from BOM/CPL)
+    for fi in range(6):
+        s1.add_sym("Fiducial_JLC", f"FID{fi+1}", "Fiducial_1mm", 290 + (fi % 3) * 22, 45 + (fi // 3) * 25, lcsc="FID", mpn="FIDUCIAL_1MM", bom="PCB")
 
     child_boxes = [(n, f, u, 30 + (i % 2) * 75, 45 + (i // 2) * 45) for i, (n, f, u) in enumerate(children)]
 
@@ -462,31 +482,38 @@ def main():
     })
     s2.place_two_pin_vert("R", "R1", "5.1k", 30, 95, "USB_CC1", "GND", "charm:R_0402_1005Metric", lcsc="C25905", mpn="0402WGF5101TCE", mfr="UNI-ROYAL")
     s2.place_two_pin_vert("R", "R2", "5.1k", 45, 95, "USB_CC2", "GND", "charm:R_0402_1005Metric", lcsc="C25905", mpn="0402WGF5101TCE", mfr="UNI-ROYAL")
+    esd_cc1 = s2.add_sym("PESD5V0S1BL", "ESD_CC1", "PESD5V0S1BL,315", 30, 118, lcsc="C84374", mpn="PESD5V0S1BL,315", mfr="Nexperia")
+    s2.bind_all(esd_cc1, {"1": "USB_CC1", "2": "GND"})
+    esd_cc2 = s2.add_sym("PESD5V0S1BL", "ESD_CC2", "PESD5V0S1BL,315", 68, 118, lcsc="C84374", mpn="PESD5V0S1BL,315", mfr="Nexperia")
+    s2.bind_all(esd_cc2, {"1": "USB_CC2", "2": "GND"})
 
-    esd_usb = s2.add_sym("USBLC6-2SC6", "ESD_USB", "USBLC6-2SC6", 95, 55, fp="charm:SOT-23-6", lcsc="C7519", mpn="USBLC6-2SC6", mfr="STMicroelectronics")
+    esd_usb = s2.add_sym("USBLC6-2SC6", "ESD_USB1", "USBLC6-2SC6", 95, 55, fp="charm:SOT-23-6", lcsc="C7519", mpn="USBLC6-2SC6", mfr="STMicroelectronics")
     s2.bind_all(esd_usb, {"1": "USB_D_N", "6": "USB_D_N", "3": "USB_D_P", "4": "USB_D_P", "5": "+VBUS", "2": "GND"})
 
-    # Battery solder pads
-    j_bt = s2.add_sym("Batt_Pads_2P", "J_BT1", "LiPo_502530_Pads", 95, 95, lcsc="PAD", mpn="PAD_2P_BATT", mfr="Custom", bom="Assembly")
+    # Battery solder pads (+VBAT, GND) + optional 3-wire pack NTC pad (TP_NTC1 on BQ_TS)
+    j_bt = s2.add_sym("Batt_Pads_2P", "J_BT1", "LiPo_502530_Pads", 95, 92, lcsc="PAD", mpn="PAD_2P_BATT", mfr="Custom", bom="Assembly")
     s2.bind_all(j_bt, {"1": "+VBAT", "2": "GND"})
+    tp_ntc = s2.add_sym("Boot_TestPad", "TP_NTC1", "PACK_NTC_PAD", 108, 118, lcsc="PAD", mpn="TP_NTC1", bom="Assembly")
+    s2.bind_all(tp_ntc, {"1": "BQ_TS"})
 
-    # U5 BQ24074RGTR (500mA charger + dynamic power path)
+    # U5 BQ24074RGTR (228mA ~0.6C fast-charge, 456mA USB2 SDP ILIM, EN2=+VSYS <=5.5V, PGOOD#->U26 P0.7, R7 10k B=3380K NTC)
     u5 = s2.add_sym("BQ24074RGT", "U5", "BQ24074RGTR", 155, 65, lcsc="C54313", mpn="BQ24074RGTR", mfr="TI")
     s2.bind_all(u5, {
         "13": "+VBUS", "10": "+VSYS", "11": "+VSYS", "2": "+VBAT", "3": "+VBAT",
-        "8": "GND", "17": "GND", "4": "GND", "6": "GND", "5": "+VBUS",
+        "8": "GND", "17": "GND", "4": "GND", "6": "GND", "5": "+VSYS",
         "12": "BQ_ILIM", "16": "BQ_ISET", "15": "BQ_ITERM", "14": "BQ_TMR", "1": "BQ_TS",
-        "9": "CHG_STAT_N", "7": "NC",
+        "9": "CHG_STAT_N", "7": "USB_PGOOD_N",
     })
     s2.place_two_pin_vert("C", "C1", "1uF", 130, 45, "+VBUS", "GND", "charm:C_0402_1005Metric", lcsc="C52923")
     s2.place_two_pin_vert("C", "C2", "4.7uF", 185, 45, "+VSYS", "GND", "charm:C_0603_1608Metric", lcsc="C19666")
     s2.place_two_pin_vert("C", "C3", "4.7uF", 198, 45, "+VBAT", "GND", "charm:C_0603_1608Metric", lcsc="C19666")
-    s2.place_two_pin_vert("R", "R3", "2.4k", 130, 105, "BQ_ILIM", "GND", "charm:R_0402_1005Metric", lcsc="C25882")
-    s2.place_two_pin_vert("R", "R4", "1.8k", 143, 105, "BQ_ISET", "GND", "charm:R_0402_1005Metric", lcsc="C25871", mpn="0402WGF1801TCE", mfr="UNI-ROYAL")
+    s2.place_two_pin_vert("R", "R3", "3.4k", 130, 105, "BQ_ILIM", "GND", "charm:R_0402_1005Metric", lcsc="C4940", mpn="0402WGF3401TCE", mfr="UNI-ROYAL")
+    s2.place_two_pin_vert("R", "R4", "3.9k", 143, 105, "BQ_ISET", "GND", "charm:R_0402_1005Metric", lcsc="C51721", mpn="0402WGF3901TCE", mfr="UNI-ROYAL")
     s2.place_two_pin_vert("R", "R5", "2.0k", 156, 105, "BQ_ITERM", "GND", "charm:R_0402_1005Metric", lcsc="C4109", mpn="0402WGF2001TCE", mfr="UNI-ROYAL")
     s2.place_two_pin_vert("R", "R6", "51k", 169, 105, "BQ_TMR", "GND", "charm:R_0402_1005Metric", lcsc="C25794", mpn="0402WGF5102TCE", mfr="UNI-ROYAL")
-    s2.place_two_pin_vert("R", "R7", "10k", 182, 105, "BQ_TS", "GND", "charm:R_0402_1005Metric", lcsc="C25744")
+    s2.place_two_pin_vert("R", "R7", "10k_NTC_3380K", 182, 105, "BQ_TS", "GND", "charm:R_0402_1005Metric", lcsc="C77131", mpn="NCP15XH103F03RC", mfr="Murata Electronics")
     s2.place_two_pin_vert("R", "R8", "100k", 195, 105, "+3V3", "CHG_STAT_N", "charm:R_0402_1005Metric", lcsc="C25741")
+    s2.place_two_pin_vert("R", "R9", "100k", 208, 105, "+3V3", "USB_PGOOD_N", "charm:R_0402_1005Metric", lcsc="C25741")
 
     # U6 MAX17048G+T10 fuel gauge
     u6 = s2.add_sym("MAX17048G", "U6", "MAX17048G+T10", 245, 65, lcsc="C2682616", mpn="MAX17048G+T10", mfr="Analog Devices")
@@ -528,12 +555,12 @@ def main():
     s2.place_two_pin_vert("R", "R13", "150k", 210, 212, "FB_3V8", "GND", "charm:R_0402_1005Metric", lcsc="C25755", mpn="0402WGF1503TCE", mfr="UNI-ROYAL")
     s2.place_two_pin_vert("C", "C16", "10pF", 224, 195, "MODEM_3V8_PRE", "FB_3V8", "charm:C_0402_1005Metric", lcsc="C32949", mpn="CL05C100JB5NNNC", mfr="Samsung")
 
-    # U13 TPS22965DSGR + 5x 100uF TAJB107K006RNJ bulk bank -> MODEM_VBAT
+    # U13 TPS22965DSGR (C17=10nF -> ~18ms slew, ~100mA benign inrush) + 5x 100uF 10V 70mOhm KEMET T520 polymer tant -> MODEM_VBAT
     u13 = s2.add_sym("TPS22965DSGR", "U13", "TPS22965DSGR", 280, 165, lcsc="C122837", mpn="TPS22965DSGR", mfr="TI")
     s2.bind_all(u13, {"1": "MODEM_3V8_PRE", "2": "MODEM_3V8_PRE", "3": "MODEM_EN", "4": "+3V3", "6": "U13_CT", "5": "GND", "9": "GND", "7": "MODEM_VBAT", "8": "MODEM_VBAT"})
-    s2.place_two_pin_vert("C", "C17", "1nF", 312, 185, "U13_CT", "GND", "charm:C_0402_1005Metric", lcsc="C1523", mpn="0402B102K500NT", mfr="FH")
+    s2.place_two_pin_vert("C", "C17", "10nF", 312, 185, "U13_CT", "GND", "charm:C_0402_1005Metric", lcsc="C15195", mpn="CL05B103KB5NNNC", mfr="Samsung Electro-Mechanics")
     for idx in range(5):
-        s2.place_two_pin_vert("C_Polarized", f"CBULK{idx+1}", "100uF", 330 + idx * 14, 165, "MODEM_VBAT", "GND", "charm:CP_EIA-3528-21_Kemet-B", lcsc="C16133", mpn="TAJB107K006RNJ", mfr="KYOCERA AVX")
+        s2.place_two_pin_vert("C_Polarized", f"CBULK{idx+1}", "100uF_10V", 330 + idx * 14, 165, "MODEM_VBAT", "GND", "charm:CP_EIA-3528-21_Kemet-B", lcsc="C600583", mpn="T520B107M010ATE070", mfr="KEMET")
     s2.place_two_pin_vert("C", "C18", "10uF", 330, 195, "MODEM_VBAT", "GND", "charm:C_0603_1608Metric", lcsc="C96446")
     s2.place_two_pin_vert("C", "C19", "100nF", 344, 195, "MODEM_VBAT", "GND", "charm:C_0402_1005Metric", lcsc="C307331")
 
@@ -556,11 +583,11 @@ def main():
     s2.place_two_pin_vert("C", "C25", "1uF", 125, 235, "+3V3", "GND", "charm:C_0402_1005Metric", lcsc="C52923")
     s2.place_two_pin_vert("C", "C26", "1uF", 172, 250, "+3V3_CAM", "GND", "charm:C_0402_1005Metric", lcsc="C52923")
 
-    # U21 RT9013-28GB (2.8V AVDD+DOVDD, EN=CAM_PWR_EN) & U27 RT9013-15GB (1.5V DVDD, EN=CAM_PWR_EN, VIN=+3V3_CAM)
-    u21 = s2.add_sym("RT9013-28GB", "U21", "RT9013-28GB", 220, 250, lcsc="C2972227", mpn="RT9013-28GB", mfr="Richtek")
-    s2.bind_all(u21, {"1": "+3V3", "3": "CAM_PWR_EN", "2": "GND", "4": "NC", "5": "+2V8_CAM"})
+    # U21 RT9013-30GB(Z00) (3.0V DOVDD+AVDD <=3.0V OV5640 max so 3.28V XCLK <= DOVDD+0.3V) & U27 RT9013-15GB (1.5V DVDD via +3V3_CAM so +3V0 precedes +1V5)
+    u21 = s2.add_sym("RT9013-30GB", "U21", "RT9013-30GB(Z00)", 220, 250, lcsc="C130823", mpn="RT9013-30GB(Z00)", mfr="Richtek")
+    s2.bind_all(u21, {"1": "+3V3", "3": "CAM_PWR_EN", "2": "GND", "4": "NC", "5": "+3V0_CAM"})
     s2.place_two_pin_vert("C", "C27", "1uF", 198, 250, "+3V3", "GND", "charm:C_0402_1005Metric", lcsc="C52923")
-    s2.place_two_pin_vert("C", "C29", "1uF", 242, 250, "+2V8_CAM", "GND", "charm:C_0402_1005Metric", lcsc="C52923")
+    s2.place_two_pin_vert("C", "C29", "1uF", 242, 250, "+3V0_CAM", "GND", "charm:C_0402_1005Metric", lcsc="C52923")
 
     u27 = s2.add_sym("RT9013-15GB", "U27", "RT9013-15GB", 295, 250, lcsc="C22435115", mpn="RT9013-15GB", mfr="Richtek")
     s2.bind_all(u27, {"1": "+3V3_CAM", "3": "CAM_PWR_EN", "2": "GND", "4": "NC", "5": "+1V5_CAM"})
@@ -596,18 +623,18 @@ def main():
         "38": "CAM_D3", "39": "CAM_D4", "40": "CAM_D5", "41": "CAM_D6", "42": "CAM_VSYNC",
         "43": "EMMC_CMD", "44": "EMMC_D0",
         "45": "I2S_BCLK", "47": "I2S_WS", "48": "I2S_DIN", "49": "I2S_DOUT",
-        "50": "CAM_HREF", "51": "SPI3_SCLK", "52": "CAM_D7",
+        "50": "CAM_HREF", "51": "STRAP_GPIO45", "52": "CAM_D7",
         "53": "XTAL_N", "54": "XTAL_P",
     })
-    # Y1 40MHz Crystal + 24nH XTAL_P harmonic filter + 2x 20pF load caps
-    s3.place_two_pin_horiz("L", "XTAL_L", "24nH", 130, 110, "XTAL_P", "XTAL_P_FLT", "charm:L_0402_1005Metric", lcsc="C74301", mpn="SDCL1005C24NJTDF", mfr="Sunlord")
-    y1 = s3.add_sym("Crystal_GND24", "Y1", "T201640MFBDE2X", 152, 125, fp="charm:Crystal_SMD_2016-4Pin_2.0x1.6mm", lcsc="C20885029", mpn="T201640MFBDE2X", mfr="YXC")
+    # Y1 40MHz +-10ppm/+-10ppm Crystal (SST S201640M9PF10PPM C7420784, CL=9pF) + 24nH XTAL_P filter + 2x 12pF C0G load caps
+    s3.place_two_pin_horiz("L", "XTAL_L1", "24nH", 130, 110, "XTAL_P", "XTAL_P_FLT", "charm:L_0402_1005Metric", lcsc="C74301", mpn="SDCL1005C24NJTDF", mfr="Sunlord")
+    y1 = s3.add_sym("Crystal_GND24", "Y1", "S201640M9PF10PPM", 152, 125, fp="charm:Crystal_SMD_2016-4Pin_2.0x1.6mm", lcsc="C7420784", mpn="S201640M9PF10PPM", mfr="SST")
     s3.bind_all(y1, {"1": "XTAL_N", "3": "XTAL_P_FLT", "2": "GND", "4": "GND"})
-    s3.place_two_pin_vert("C", "C68", "20pF", 135, 145, "XTAL_N", "GND", "charm:C_0402_1005Metric", lcsc="C1554")
-    s3.place_two_pin_vert("C", "C69", "20pF", 168, 145, "XTAL_P_FLT", "GND", "charm:C_0402_1005Metric", lcsc="C1554")
+    s3.place_two_pin_vert("C", "C68", "12pF", 135, 145, "XTAL_N", "GND", "charm:C_0402_1005Metric", lcsc="C1547")
+    s3.place_two_pin_vert("C", "C69", "12pF", 168, 145, "XTAL_P_FLT", "GND", "charm:C_0402_1005Metric", lcsc="C1547")
 
-    # U_PSRAM APS6404L-3SQR-ZR (8MB 3.3V Quad SPI PSRAM on SPICS1/GPIO26 + GPIO27..32)
-    u_psram = s3.add_sym("APS6404L-3SQR-ZR", "U_PSRAM", "APS6404L-3SQR-ZR", 145, 185, lcsc="C3040877", mpn="APS6404L-3SQR-ZR", mfr="AP Memory")
+    # U_PSRAM1 APS6404L-3SQR-ZR (8MB 3.3V Quad SPI PSRAM on SPICS1/GPIO26 + GPIO27..32)
+    u_psram = s3.add_sym("APS6404L-3SQR-ZR", "U_PSRAM1", "APS6404L-3SQR-ZR", 145, 185, lcsc="C3040877", mpn="APS6404L-3SQR-ZR", mfr="AP Memory")
     s3.bind_all(u_psram, {
         "1": "PSRAM_CS_N", "2": "SPI_Q", "3": "SPI_WP", "4": "GND",
         "5": "SPI_D", "6": "SPI_CLK", "7": "SPI_HD", "8": "U1_VDD_SPI",
@@ -615,16 +642,17 @@ def main():
     s3.place_two_pin_vert("C", "C70", "100nF", 172, 185, "U1_VDD_SPI", "GND", "charm:C_0402_1005Metric", lcsc="C307331")
     s3.place_two_pin_vert("R", "R55", "10k", 122, 185, "U1_VDD_SPI", "PSRAM_CS_N", "charm:R_0402_1005Metric", lcsc="C25744")
 
-    # ESP32-S3 decoupling, CHIP_PU RC, pull-ups, ANT2 2.4GHz CLC-match
+    # ESP32-S3 decoupling (incl. C94 10nF HF bypass at VDDA pins 55/56), CHIP_PU RC, pull-ups, ANT2 2.4GHz CLC-match
     for idx, (cn, cv, cfp, clc) in enumerate([
         ("C32", "10uF", "charm:C_0603_1608Metric", "C96446"),
         ("C33", "100nF", "charm:C_0402_1005Metric", "C307331"),
         ("C34", "100nF", "charm:C_0402_1005Metric", "C307331"),
         ("C35", "100nF", "charm:C_0402_1005Metric", "C307331"),
         ("C36", "100nF", "charm:C_0402_1005Metric", "C307331"),
+        ("C94", "10nF", "charm:C_0402_1005Metric", "C15195"),
     ]):
-        s3.place_two_pin_vert("C", cn, cv, 155 + idx * 12, 35, "+3V3", "GND", cfp, lcsc=clc)
-    s3.place_two_pin_vert("C", "C37", "1uF", 215, 35, "U1_VDD_SPI", "GND", "charm:C_0402_1005Metric", lcsc="C52923")
+        s3.place_two_pin_vert("C", cn, cv, 155 + idx * 11, 35, "+3V3", "GND", cfp, lcsc=clc)
+    s3.place_two_pin_vert("C", "C37", "1uF", 225, 35, "U1_VDD_SPI", "GND", "charm:C_0402_1005Metric", lcsc="C52923")
     s3.place_two_pin_vert("R", "R19", "10k", 30, 45, "+3V3", "CHIP_PU", "charm:R_0402_1005Metric", lcsc="C25744")
     s3.place_two_pin_vert("C", "C38", "1uF", 30, 62, "CHIP_PU", "GND", "charm:C_0402_1005Metric", lcsc="C52923")
 
@@ -636,7 +664,7 @@ def main():
     s3.bind_all(ant2, {"1": "RF_2G4_ANT", "2": "NC"})
 
     # Boot testpad + GPIO pull-ups / pull-downs / I2C pull-ups
-    tp_boot = s3.add_sym("Boot_TestPad", "TP_BOOT", "BOOT_PAD", 155, 65, lcsc="PAD", mpn="TP_BOOT", bom="Assembly")
+    tp_boot = s3.add_sym("Boot_TestPad", "TP_BOOT1", "BOOT_PAD", 155, 65, lcsc="PAD", mpn="TP_BOOT1", bom="Assembly")
     s3.bind_all(tp_boot, {"1": "BOOT_PAD"})
     pu_nets = [
         ("R20", "10k", "BOOT_PAD"), ("R21", "10k", "SW1_TALK_N"), ("R22", "10k", "SW2_SNAP_N"),
@@ -647,12 +675,12 @@ def main():
     ]
     for i, (rn, rv, net) in enumerate(pu_nets):
         s3.place_two_pin_vert("R", rn, rv, 180 + (i % 7) * 14, 60 + (i // 7) * 24, "+3V3", net, "charm:R_0402_1005Metric", lcsc="C25744" if rv == "10k" else "C25900")
-    # Boot strapping pull-downs: GPIO45 (SPI3_SCLK, VDD_SPI=3.3V) & GPIO46 (CAM_D7, Boot=0)
-    s3.place_two_pin_vert("R", "R56", "10k", 278, 60, "SPI3_SCLK", "GND", "charm:R_0402_1005Metric", lcsc="C25744")
+    # Boot strapping pull-downs: GPIO45 (STRAP_GPIO45, VDD_SPI=3.3V) & GPIO46 (CAM_D7, Boot=0)
+    s3.place_two_pin_vert("R", "R56", "10k", 278, 60, "STRAP_GPIO45", "GND", "charm:R_0402_1005Metric", lcsc="C25744")
     s3.place_two_pin_vert("R", "R57", "10k", 291, 60, "CAM_D7", "GND", "charm:R_0402_1005Metric", lcsc="C25744")
 
-    # U_EMMC Samsung 32GB eMMC (1-bit SDMMC @ 3.3V)
-    u_emmc = s3.add_sym("KLMBG2JETD-B041", "U_EMMC", "KLMBG2JETD-B041", 215, 145, lcsc="C2803245", mpn="KLMBG2JETD-B041", mfr="Samsung")
+    # U_EMMC1 Samsung 32GB eMMC (1-bit SDMMC @ 3.3V)
+    u_emmc = s3.add_sym("KLMBG2JETD-B041", "U_EMMC1", "KLMBG2JETD-B041", 215, 145, lcsc="C2803245", mpn="KLMBG2JETD-B041", mfr="Samsung")
     emmc_map = {"M6": "EMMC_CLK", "M5": "EMMC_CMD", "A3": "EMMC_D0", "K5": "EMMC_RSTN", "C2": "EMMC_VDDI"}
     for p in ["C6", "M4", "N4", "P3", "P5", "E6", "F5", "J10", "K9"]:
         emmc_map[p] = "+3V3"
@@ -675,22 +703,34 @@ def main():
     })
     s3.place_two_pin_vert("C", "C44", "100nF", 275, 55, "+3V3", "GND", "charm:C_0402_1005Metric", lcsc="C307331")
 
-    # U26 PCA9535AHF,128 (I2C 0x21, A0=+3V3, A1=A2=0, wired-OR INT# -> EXP_INT_N)
+    # U26 PCA9535AHF,128 (I2C 0x21, A0=+3V3, A1=A2=0, wired-OR INT# -> EXP_INT_N; P0.7=USB_PGOOD_N, P1.0=I2C_MUX_RST_N, P1.1..P1.7 conditioned low)
     u26 = s3.add_sym("PCA9535AHF", "U26", "PCA9535AHF,128", 375, 85, lcsc="C2669654", mpn="PCA9535AHF,128", mfr="NXP")
     s3.bind_all(u26, {
         "21": "+3V3", "9": "GND", "25": "GND", "18": "+3V3", "23": "GND", "24": "GND",
         "19": "I2C_SCL", "20": "I2C_SDA", "22": "EXP_INT_N",
         "1": "SW1_TALK_N", "2": "SW2_SNAP_N", "3": "MODEM_PWRKEY_CTL", "4": "GNSS_RST_N",
-        "5": "CAM_PWDN", "6": "CAM_RST_N", "7": "RF_SW_GNSS",
+        "5": "CAM_PWDN", "6": "CAM_RST_N", "7": "RF_SW_GNSS", "8": "USB_PGOOD_N",
+        "10": "I2C_MUX_RST_N",
+        "11": "U26_SPARE_PD", "12": "U26_SPARE_PD", "13": "U26_SPARE_PD", "14": "U26_SPARE_PD",
+        "15": "U26_SPARE_PD", "16": "U26_SPARE_PD", "17": "U26_SPARE_PD",
     })
     s3.place_two_pin_vert("C", "C71", "100nF", 345, 55, "+3V3", "GND", "charm:C_0402_1005Metric", lcsc="C307331")
     s3.place_two_pin_vert("R", "R58", "10k", 345, 110, "CAM_PWDN", "GND", "charm:R_0402_1005Metric", lcsc="C25744")
     s3.place_two_pin_vert("R", "R59", "10k", 358, 110, "CAM_RST_N", "GND", "charm:R_0402_1005Metric", lcsc="C25744")
+    # Condition all gated-domain U15 inputs/resets & U26 spare pins (0 sleep shoot-through, 0 spurious EXP_INT_N wakes)
+    s3.place_two_pin_vert("R", "R69", "100k", 275, 130, "GNSS_1PPS", "GND", "charm:R_0402_1005Metric", lcsc="C25741")
+    s3.place_two_pin_vert("R", "R70", "100k", 288, 130, "LCD_TE", "GND", "charm:R_0402_1005Metric", lcsc="C25741")
+    s3.place_two_pin_vert("R", "R71", "100k", 301, 130, "MODEM_STATUS", "GND", "charm:R_0402_1005Metric", lcsc="C25741")
+    s3.place_two_pin_vert("R", "R72", "100k", 314, 130, "+3V3", "MODEM_RI_N", "charm:R_0402_1005Metric", lcsc="C25741")
+    s3.place_two_pin_vert("R", "R73", "100k", 327, 130, "LCD_RST_N", "GND", "charm:R_0402_1005Metric", lcsc="C25741")
+    s3.place_two_pin_vert("R", "R74", "100k", 340, 130, "TP_RST_N", "GND", "charm:R_0402_1005Metric", lcsc="C25741")
+    s3.place_two_pin_vert("R", "R75", "100k", 371, 130, "+3V3", "I2C_MUX_RST_N", "charm:R_0402_1005Metric", lcsc="C25741")
+    s3.place_two_pin_vert("R", "R76", "100k", 384, 130, "U26_SPARE_PD", "GND", "charm:R_0402_1005Metric", lcsc="C25741")
 
-    # U25 TCA9548ARGER VQFN-24-EP 0.90mm H (Ch0=U12 0x5A, Ch1=OV5640 SCCB 0x3C, Ch2=TP1 FT3168 0x38 / CST820 0x15)
+    # U25 TCA9548ARGER VQFN-24-EP 0.90mm H (Ch0=U12 0x5A, Ch1=OV5640 SCCB 0x3C, Ch2=TP1 FT3168 0x38 / CST820 0x15; RESET# on U26 P1.0)
     u25 = s3.add_sym("TCA9548ARGER", "U25", "TCA9548ARGER", 305, 195, lcsc="C555456", mpn="TCA9548ARGER", mfr="TI")
     s3.bind_all(u25, {
-        "21": "+3V3", "24": "+3V3", "9": "GND", "25": "GND", "22": "GND", "23": "GND", "18": "GND",
+        "21": "+3V3", "24": "I2C_MUX_RST_N", "9": "GND", "25": "GND", "22": "GND", "23": "GND", "18": "GND",
         "19": "I2C_SCL", "20": "I2C_SDA",
         "1": "I2C_SDA_HAP", "2": "I2C_SCL_HAP",
         "3": "I2C_SDA_CAM", "4": "I2C_SCL_CAM",
@@ -699,20 +739,23 @@ def main():
     s3.place_two_pin_vert("C", "C45", "100nF", 275, 165, "+3V3", "GND", "charm:C_0402_1005Metric", lcsc="C307331")
     s3.place_two_pin_vert("R", "R33", "4.7k", 345, 165, "+3V3", "I2C_SDA_HAP", "charm:R_0402_1005Metric", lcsc="C25900")
     s3.place_two_pin_vert("R", "R34", "4.7k", 358, 165, "+3V3", "I2C_SCL_HAP", "charm:R_0402_1005Metric", lcsc="C25900")
-    # Ch2 TP1 (FT3168 0x38 / CST820 0x15) pull-ups tied to switched +3V3_DISP (0 sleep back-power; Ch1 OV5640 PUs on Sheet 6 to +2V8_CAM)
+    # Ch2 TP1 (FT3168 0x38 / CST820 0x15) pull-ups tied to switched +3V3_DISP (0 sleep back-power; Ch1 OV5640 PUs on Sheet 6 to +3V0_CAM)
     s3.place_two_pin_vert("R", "R35", "4.7k", 345, 200, "+3V3_DISP", "I2C_SDA_TP", "charm:R_0402_1005Metric", lcsc="C25900")
     s3.place_two_pin_vert("R", "R36", "4.7k", 358, 200, "+3V3_DISP", "I2C_SCL_TP", "charm:R_0402_1005Metric", lcsc="C25900")
 
-    # Switches SW1 (TALK), SW2 (SNAP), SW4 (POWER), SW3 (PRIVACY SP3T)
+    # Switches SW1 (TALK), SW2 (SNAP), SW4 (POWER + ESD_SW4 TVS), SW3 (PRIVACY SP3T K3-1311S-F1: Pin 3=COM=GND, 1=LOCK, 2=LIVE, 4=MIC_OFF)
     for idx, (sref, net) in enumerate([("SW1", "SW1_TALK_N"), ("SW2", "SW2_SNAP_N"), ("SW4", "SW4_PWR_N")]):
         sw = s3.add_sym("SW_Tact_Side", sref, "EVQP7C01P", 45 + idx * 45, 240, lcsc="C388883", mpn="EVQP7C01P", mfr="Panasonic")
         s3.bind_all(sw, {"1": net, "2": "GND"})
+    esd_sw4 = s3.add_sym("PESD5V0S1BL", "ESD_SW4", "PESD5V0S1BL,315", 135, 262, lcsc="C84374", mpn="PESD5V0S1BL,315", mfr="Nexperia")
+    s3.bind_all(esd_sw4, {"1": "SW4_PWR_N", "2": "GND"})
 
     sw3 = s3.add_sym("SW_SP3T_Slide", "SW3", "K3-1311S-F1", 205, 240, lcsc="C2911497", mpn="K3-1311S-F1", mfr="Korean Hroparts")
-    s3.bind_all(sw3, {"1": "SW3_LOCK_N", "2": "GND", "3": "MIC_LIVE_N", "4": "SW3_MICOFF_N", "5": "GND"})
-    s3.place_two_pin_vert("R", "R37", "100k", 245, 240, "+3V3", "SW3_LOCK_N", "charm:R_0402_1005Metric", lcsc="C25741")
-    s3.place_two_pin_vert("R", "R38", "100k", 258, 240, "+3V3", "SW3_MICOFF_N", "charm:R_0402_1005Metric", lcsc="C25741")
-    s3.place_two_pin_vert("R", "R39", "100k", 271, 240, "+3V3", "MIC_LIVE_N", "charm:R_0402_1005Metric", lcsc="C25741")
+    s3.bind_all(sw3, {"1": "SW3_LOCK_N", "2": "MIC_LIVE_N", "3": "GND", "4": "SW3_MICOFF_N", "5": "GND"})
+    # 1.0M pull-ups cut continuous closed-throw deep-sleep current from 33uA -> 3.3uA (-30uA; P2-3)
+    s3.place_two_pin_vert("R", "R37", "1.0M", 245, 240, "+3V3", "SW3_LOCK_N", "charm:R_0402_1005Metric", lcsc="C26083")
+    s3.place_two_pin_vert("R", "R38", "1.0M", 258, 240, "+3V3", "SW3_MICOFF_N", "charm:R_0402_1005Metric", lcsc="C26083")
+    s3.place_two_pin_vert("R", "R39", "1.0M", 271, 240, "+3V3", "MIC_LIVE_N", "charm:R_0402_1005Metric", lcsc="C26083")
 
     # =========================================================================
     # SHEET 4: CELLULAR CAT-1 BIS (U3 EG800Q-NA), TRANSLATORS, S2 HINGED NANO-SIM (J8), ANT1
@@ -736,7 +779,7 @@ def main():
     s4.place_two_pin_vert("C", "C46", "100nF", 40, 60, "MODEM_VBAT", "GND", "charm:C_0402_1005Metric", lcsc="C307331")
     s4.place_two_pin_vert("C", "C47", "100nF", 53, 60, "MODEM_VBAT", "GND", "charm:C_0402_1005Metric", lcsc="C307331")
     s4.place_two_pin_vert("C", "C48", "1uF", 66, 60, "+1V8_CELL", "GND", "charm:C_0402_1005Metric", lcsc="C52923")
-    s4.place_two_pin_vert("R", "R40", "10k", 79, 60, "+1V8_CELL", "GND", "charm:R_0402_1005Metric", lcsc="C25744")
+    s4.place_two_pin_vert("R", "R40", "100k", 79, 60, "+1V8_CELL", "GND", "charm:R_0402_1005Metric", lcsc="C25741")
 
     # Q3 (PWRKEY), Q4 (RESET_N) 2N7002KN low-side drivers
     q3 = s4.add_sym("2N7002KN", "Q3", "2N7002KN", 45, 110, lcsc="C49009905", mpn="2N7002KN", mfr="Nexperia")
@@ -767,8 +810,8 @@ def main():
         "8": "MODEM_RI_N", "1": "MODEM_STATUS",
     })
 
-    # J8 S2 Hinged 4FF Nano-SIM (XUNPU SMN-305-ARP7 C720512 on B.Cu; S/W -> U3.79 USIM_DET w/ 100k PU R52 to +1V8_CELL) + ESD_SIM
-    esd_sim = s4.add_sym("ESDA6V1W5", "ESD_SIM", "ESDA6V1W5", 295, 120, lcsc="C48677", mpn="ESDA6V1W5", mfr="STMicroelectronics")
+    # J8 S2 Hinged 4FF Nano-SIM (XUNPU SMN-305-ARP7 C720512 on B.Cu; WITH CARD: SW->C5 GND active-LOW, AT+QSIMDET=1,0) + ESDALC6V1W5 (7.5pF)
+    esd_sim = s4.add_sym("ESDALC6V1W5", "ESD_SIM1", "ESDALC6V1W5", 295, 120, lcsc="C703691", mpn="ESDALC6V1W5", mfr="STMicroelectronics")
     s4.bind_all(esd_sim, {"1": "SIM_DATA_R", "2": "GND", "3": "SIM_CLK_R", "4": "SIM_RST_R", "5": "USIM_VDD"})
     s4.place_two_pin_horiz("R", "R44", "22R", 265, 100, "USIM_DATA", "SIM_DATA_R", "charm:R_0402_1005Metric", lcsc="C25092")
     s4.place_two_pin_horiz("R", "R45", "22R", 265, 112, "USIM_CLK", "SIM_CLK_R", "charm:R_0402_1005Metric", lcsc="C25092")
@@ -776,26 +819,29 @@ def main():
     s4.place_two_pin_vert("R", "R47", "10k", 335, 65, "USIM_VDD", "SIM_DATA_R", "charm:R_0402_1005Metric", lcsc="C25744")
     s4.place_two_pin_vert("C", "C51", "100nF", 348, 65, "USIM_VDD", "GND", "charm:C_0402_1005Metric", lcsc="C307331")
     s4.place_two_pin_vert("R", "R52", "100k", 361, 65, "+1V8_CELL", "USIM_DET", "charm:R_0402_1005Metric", lcsc="C25741")
+    esd_sim2 = s4.add_sym("PESD5V0S1BL", "ESD_SIM2", "PESD5V0S1BL,315", 365, 95, lcsc="C84374", mpn="PESD5V0S1BL,315", mfr="Nexperia")
+    s4.bind_all(esd_sim2, {"1": "USIM_DET", "2": "GND"})
 
     j8 = s4.add_sym("SMN-305-ARP7", "J8", "SMN-305-ARP7", 305, 75, lcsc="C720512", mpn="SMN-305-ARP7", mfr="XUNPU")
     s4.bind_all(j8, {"C1": "USIM_VDD", "C2": "SIM_RST_R", "C3": "SIM_CLK_R", "C5": "GND", "C6": "NC", "C7": "SIM_DATA_R", "SW": "USIM_DET", "GND": "GND"})
 
-    # Populated J3 U.FL shared wideband LTE+GNSS feed via U31 BGS12P2L6E6327 +37dBm SPDT RF switch
-    s4.place_two_pin_horiz("C", "C52", "33pF", 180, 225, "RF_LTE_MODEM", "RF_LTE_PI1", "charm:C_0402_1005Metric", lcsc="C1562", mpn="0402CG330J500NT", mfr="FH")
+    # Populated J3 U.FL shared wideband LTE+GNSS (B2 BW4GFNX39-15B1 39.6x14.5mm, VNA VSWR~2.0 @ 1575MHz) via U31 BGS12P2L6E6327 +38dBm cold-switched SPDT + L5 27nH +-8kV ESD shunt
+    s4.place_two_pin_horiz("C", "C52", "100pF", 180, 225, "RF_LTE_MODEM", "RF_LTE_PI1", "charm:C_0402_1005Metric", lcsc="C1546", mpn="0402CG101J500NT", mfr="FH")
     s4.place_two_pin_vert("C", "C53", "1.5pF_DNP", 198, 238, "RF_LTE_PI1", "GND", "charm:C_0402_1005Metric", lcsc="C1552", mpn="0402CG1R5C500NT", mfr="FH", dnp=True)
-    s4.place_two_pin_horiz("L", "L4", "0R", 214, 225, "RF_LTE_PI1", "RF_LTE_OUT", "charm:L_0402_1005Metric", lcsc="C17168", mpn="0402WGF0000TCE", mfr="UNI-ROYAL")
+    s4.place_two_pin_horiz("R", "L4", "0R", 214, 225, "RF_LTE_PI1", "RF_LTE_OUT", "charm:R_0402_1005Metric", lcsc="C17168", mpn="0402WGF0000TCE", mfr="UNI-ROYAL")
     s4.place_two_pin_vert("C", "C54", "1.5pF_DNP", 232, 238, "RF_LTE_OUT", "GND", "charm:C_0402_1005Metric", lcsc="C1552", mpn="0402CG1R5C500NT", mfr="FH", dnp=True)
     u31 = s4.add_sym("BGS12P2L6", "U31", "BGS12P2L6E6327", 272, 225, lcsc="C3312945", mpn="BGS12P2L6E6327", mfr="Infineon")
     s4.bind_all(u31, {
         "3": "RF_LTE_OUT", "1": "RF_GNSS_SW_OUT", "5": "RF_SW_COM",
         "4": "+3V3", "2": "GND", "6": "RF_SW_GNSS",
     })
-    s4.place_two_pin_vert("C", "C92", "1nF", 252, 250, "+3V3", "GND", "charm:C_0402_1005Metric", lcsc="C1523")
+    s4.place_two_pin_vert("C", "C92", "100pF", 252, 250, "+3V3", "GND", "charm:C_0402_1005Metric", lcsc="C1546")
     s4.place_two_pin_vert("R", "R68", "10k", 264, 250, "RF_SW_GNSS", "GND", "charm:R_0402_1005Metric", lcsc="C25744")
-    s4.place_two_pin_vert("C", "C93", "1nF", 276, 250, "RF_SW_GNSS", "GND", "charm:C_0402_1005Metric", lcsc="C1523")
+    s4.place_two_pin_vert("C", "C93", "100pF", 276, 250, "RF_SW_GNSS", "GND", "charm:C_0402_1005Metric", lcsc="C1546")
     s4.place_two_pin_horiz("C", "C77", "100pF", 295, 240, "RF_GNSS_SW_OUT", "RF_GNSS_ANT", "charm:C_0402_1005Metric", lcsc="C1546")
     s4.place_two_pin_horiz("C", "C76", "100pF", 300, 220, "RF_SW_COM", "RF_LTE_J3", "charm:C_0402_1005Metric", lcsc="C1546")
-    j3 = s4.add_sym("U_FL_Coax", "J3", "U.FL-R-SMT-1(10)", 330, 220, lcsc="C88373", mpn="U.FL-R-SMT-1(10)", mfr="Hirose", dnp=False)
+    s4.place_two_pin_vert("L", "L5", "27nH", 316, 238, "RF_LTE_J3", "GND", "charm:L_0402_1005Metric", lcsc="C12669", mpn="LQG15HS27NJ02D", mfr="Murata Electronics")
+    j3 = s4.add_sym("U_FL_Coax", "J3", "U.FL-R-SMT-1(10)", 335, 220, lcsc="C88373", mpn="U.FL-R-SMT-1(10)", mfr="Hirose", dnp=False)
     s4.bind_all(j3, {"1": "RF_LTE_J3", "2": "GND"})
 
     # =========================================================================
@@ -809,18 +855,20 @@ def main():
         "1": "LCD_RST_N", "2": "LCD_TE", "3": "GND", "4": "GND",
         "5": "OLED_D0", "6": "NC", "7": "OLED_D1", "8": "I2C_SCL_TP",
         "9": "OLED_SCLK", "10": "I2C_SDA_TP", "11": "OLED_CS_N", "12": "TP_INT_N",
-        "13": "OLED_D2", "14": "TP_RST_N", "15": "OLED_D3", "16": "NC",
-        "17": "OLED_IM1", "18": "NC", "19": "OLED_IM0", "20": "NC",
-        "21": "GND", "22": "DSI_PWR_EN_PU", "23": "NC", "24": "+3V3_DISP",
-        "25": "NC", "26": "+3V3_DISP", "27": "GND", "28": "GND",
-        "29": "NC", "30": "NC", "31": "NC", "32": "NC",
+        "13": "OLED_D2", "14": "TP_RST_N", "15": "OLED_D3", "16": "+3V3_DISP",
+        "17": "OLED_IM1", "18": "+3V3_DISP", "19": "OLED_IM0", "20": "+3V3_DISP",
+        "21": "GND", "22": "DSI_PWR_EN_PU", "23": "GND", "24": "+3V3_DISP",
+        "25": "GND", "26": "+3V3_DISP", "27": "GND", "28": "GND",
+        "29": "GND", "30": "NC", "31": "GND", "32": "NC",
         "33": "GND", "34": "NC",
         "35": "GND", "36": "GND", "37": "GND", "38": "GND",
     })
     s5.place_two_pin_vert("R", "R48", "10k", 110, 115, "+3V3_DISP", "DSI_PWR_EN_PU", "charm:R_0402_1005Metric", lcsc="C25744")
     s5.place_two_pin_vert("R", "R61", "10k", 123, 115, "+3V3_DISP", "TP_INT_N", "charm:R_0402_1005Metric", lcsc="C25744")
+    # SH8601A0/CO5300 QSPI strap: IM[2:0]=010 -> J4.17 IM1=1 (R62 10k PU to +3V3_DISP), J4.19 IM0=0 (R63 10k PD to GND)
     s5.place_two_pin_vert("R", "R62", "10k", 136, 115, "+3V3_DISP", "OLED_IM1", "charm:R_0402_1005Metric", lcsc="C25744")
-    s5.place_two_pin_vert("R", "R63", "10k", 149, 115, "+3V3_DISP", "OLED_IM0", "charm:R_0402_1005Metric", lcsc="C25744")
+    s5.place_two_pin_vert("R", "R63", "10k", 149, 115, "OLED_IM0", "GND", "charm:R_0402_1005Metric", lcsc="C25744")
+    s5.place_two_pin_vert("C", "C95", "100nF", 110, 145, "+3V3_DISP", "GND", "charm:C_0402_1005Metric", lcsc="C307331")
 
     # U9 MAX98357A + SPK1
     u9 = s5.add_sym("MAX98357A", "U9", "MAX98357AETE+T", 175, 85, lcsc="C910544", mpn="MAX98357AETE+T", mfr="Analog Devices")
@@ -837,16 +885,26 @@ def main():
     spk1 = s5.add_sym("HDK-150808ZA-8P", "SPK1", "HDK-150808ZA-8P", 225, 85, lcsc="C52164134", mpn="HDK-150808ZA-8P", mfr="Dragonstate", bom="Assembly")
     s5.bind_all(spk1, {"1": "SPK_P", "2": "SPK_N"})
 
-    # MK1 ICS-43434 + Q1 AO3401A privacy hardware mic cut (SW3 LIVE -> MIC_LIVE_N)
+    # MK1 ICS-43434 + Q1 AO3401A privacy mic cut + U32 TXU0102DCUR I_off clock isolator + R77 10k bleed + R51 100k SD PD
     q1 = s5.add_sym("AO3401A", "Q1", "AO3401A", 285, 70, lcsc="C15127", mpn="AO3401A", mfr="Alpha & Omega")
     s5.bind_all(q1, {"1": "MIC_LIVE_N", "2": "+3V3", "3": "+3V3_AUDIO"})
     s5.add_pwr("PWR_FLAG", snap(299.72), snap(35.56))
     s5.wire(snap(299.72), snap(35.56), snap(304.80), snap(35.56))
     s5.add_pwr("+3V3_AUDIO", snap(304.80), snap(35.56))
-    mk1 = s5.add_sym("ICS-43434", "MK1", "ICS-43434", 335, 85, lcsc="C5656610", mpn="ICS-43434", mfr="TDK InvenSense")
-    s5.bind_all(mk1, {"5": "+3V3_AUDIO", "2": "GND", "3": "GND", "4": "I2S_BCLK", "1": "I2S_WS", "6": "I2S_DIN"})
+    s5.place_two_pin_vert("R", "R77", "10k", 302, 65, "+3V3_AUDIO", "GND", "charm:R_0402_1005Metric", lcsc="C25744")
     s5.place_two_pin_vert("C", "C57", "100nF", 315, 65, "+3V3_AUDIO", "GND", "charm:C_0402_1005Metric", lcsc="C307331")
-    s5.place_two_pin_vert("R", "R51", "10k", 365, 95, "I2S_DIN", "GND", "charm:R_0402_1005Metric", lcsc="C25744")
+    u32 = s5.add_sym("TXU0102DCUR", "U32", "TXU0102DCUR", 305, 145, lcsc="C5217871", mpn="TXU0102DCUR", mfr="TI")
+    s5.bind_all(u32, {
+        "3": "+3V3", "7": "+3V3_AUDIO", "2": "GND", "6": "+3V3_AUDIO",
+        "5": "I2S_BCLK", "4": "I2S_WS",
+        "8": "MIC_BCLK", "1": "MIC_WS",
+    })
+    s5.place_two_pin_vert("C", "C96", "100nF", 275, 145, "+3V3", "GND", "charm:C_0402_1005Metric", lcsc="C307331")
+    s5.place_two_pin_vert("R", "R78", "100k", 340, 145, "MIC_BCLK", "GND", "charm:R_0402_1005Metric", lcsc="C25741")
+    s5.place_two_pin_vert("R", "R79", "100k", 353, 145, "MIC_WS", "GND", "charm:R_0402_1005Metric", lcsc="C25741")
+    mk1 = s5.add_sym("ICS-43434", "MK1", "ICS-43434", 345, 85, lcsc="C5656610", mpn="ICS-43434", mfr="TDK InvenSense")
+    s5.bind_all(mk1, {"5": "+3V3_AUDIO", "2": "GND", "3": "GND", "4": "MIC_BCLK", "1": "MIC_WS", "6": "I2S_DIN"})
+    s5.place_two_pin_vert("R", "R51", "100k", 380, 95, "I2S_DIN", "GND", "charm:R_0402_1005Metric", lcsc="C25741")
 
     # U12 DRV2605LDGST (on U25 Ch0 I2C_SCL_HAP / I2C_SDA_HAP!) + M1 C0820B006F ERM (bench/consigned)
     u12 = s5.add_sym("DRV2605LDGS", "U12", "DRV2605LDGST", 175, 195, lcsc="C425927", mpn="DRV2605LDGST", mfr="TI")
@@ -863,45 +921,48 @@ def main():
     # =========================================================================
     # SHEET 6: DIRECT 24P OV5640-FF DVP (J6), SENSORS (U10 BMI270) & NFC (U11)
     # =========================================================================
-    s6 = Sheet(children[4][0], children[4][1], children[4][2], "Sheet 6: Direct 24-Pin OV5640-FF DVP (J6 C2856821, +1V5/+2V8), BMI270 & ST25DV04KC NFC", "6", lib)
-    # J6 24-pin OV5640-FF DVP FPC (XUNPU FPC-05F-24PH15 C2856821 1.50mm H on B.Cu; DOVDD=+2V8_CAM, DVDD=+1V5_CAM)
+    s6 = Sheet(children[4][0], children[4][1], children[4][2], "Sheet 6: Direct 24-Pin OV5640-FF DVP (J6 C2856821 Bottom-Contact, +1V5/+3V0), BMI270 & ST25DV04KC NFC", "6", lib)
+    # J6 24-pin OV5640-FF DVP FPC (XUNPU FPC-05F-24PH15 C2856821 front-flip bottom-contact on B.Cu: k -> 25-k remap; DOVDD=+3V0_CAM, AVDD=RC-filtered +3V0_CAM_AVDD, DVDD=+1V5_CAM)
     j6 = s6.add_sym("FPC-24P", "J6", "FPC-05F-24PH15", 125, 130, lcsc="C2856821", mpn="FPC-05F-24PH15", mfr="XUNPU")
     s6.bind_all(j6, {
-        "1": "NC", "2": "GND", "3": "I2C_SDA_CAM", "4": "+2V8_CAM", "5": "I2C_SCL_CAM",
-        "6": "CAM_RST_N", "7": "CAM_VSYNC", "8": "CAM_PWDN", "9": "CAM_HREF", "10": "+1V5_CAM",
-        "11": "+2V8_CAM", "12": "CAM_D7", "13": "CAM_XCLK", "14": "CAM_D6", "15": "GND",
-        "16": "CAM_D5", "17": "CAM_PCLK", "18": "CAM_D4", "19": "CAM_D0", "20": "CAM_D3",
-        "21": "CAM_D1", "22": "CAM_D2", "23": "NC", "24": "NC",
+        "1": "NC", "2": "NC", "3": "CAM_D2", "4": "CAM_D1", "5": "CAM_D3",
+        "6": "CAM_D0", "7": "CAM_D4", "8": "CAM_PCLK", "9": "CAM_D5", "10": "GND",
+        "11": "CAM_D6", "12": "CAM_XCLK", "13": "CAM_D7", "14": "+3V0_CAM", "15": "+1V5_CAM",
+        "16": "CAM_HREF", "17": "CAM_PWDN", "18": "CAM_VSYNC", "19": "CAM_RST_N", "20": "I2C_SCL_CAM",
+        "21": "CAM_AVDD_FLT", "22": "I2C_SDA_CAM", "23": "GND", "24": "NC",
+        "MP": "GND",
     })
-    s6.place_two_pin_vert("C", "C60", "100nF", 55, 75, "+2V8_CAM", "GND", "charm:C_0402_1005Metric", lcsc="C307331")
-    s6.place_two_pin_vert("C", "C61", "100nF", 68, 75, "+2V8_CAM", "GND", "charm:C_0402_1005Metric", lcsc="C307331")
-    s6.place_two_pin_vert("C", "C62", "100nF", 81, 75, "+1V5_CAM", "GND", "charm:C_0402_1005Metric", lcsc="C307331")
-    # SCCB pull-ups tied to switched +2V8_CAM behind U21 (zero back-power & <=3.0V OV5640 DOVDD spec!)
-    s6.place_two_pin_vert("R", "R53", "4.7k", 185, 165, "+2V8_CAM", "I2C_SCL_CAM", "charm:R_0402_1005Metric", lcsc="C25900")
-    s6.place_two_pin_vert("R", "R54", "4.7k", 198, 165, "+2V8_CAM", "I2C_SDA_CAM", "charm:R_0402_1005Metric", lcsc="C25900")
+    s6.place_two_pin_vert("C", "C60", "100nF", 45, 75, "+3V0_CAM", "GND", "charm:C_0402_1005Metric", lcsc="C307331")
+    s6.place_two_pin_horiz("L", "FB1", "120R@100MHz", 60, 60, "+3V0_CAM", "CAM_AVDD_FLT", "charm:L_0402_1005Metric", lcsc="C85812")
+    s6.place_two_pin_vert("C", "C61", "1uF", 72, 75, "CAM_AVDD_FLT", "GND", "charm:C_0402_1005Metric", lcsc="C52923")
+    s6.place_two_pin_vert("C", "C62", "100nF", 86, 75, "+1V5_CAM", "GND", "charm:C_0402_1005Metric", lcsc="C307331")
+    # SCCB pull-ups tied to switched +3V0_CAM behind U21 (zero back-power, <=3.0V OV5640 DOVDD max, and 3.28V XCLK <= DOVDD+0.3V!)
+    s6.place_two_pin_vert("R", "R53", "4.7k", 185, 165, "+3V0_CAM", "I2C_SCL_CAM", "charm:R_0402_1005Metric", lcsc="C25900")
+    s6.place_two_pin_vert("R", "R54", "4.7k", 198, 165, "+3V0_CAM", "I2C_SDA_CAM", "charm:R_0402_1005Metric", lcsc="C25900")
 
-    # U10 BMI270 6-axis IMU (I2C0 0x68, INT1 -> GPIO13)
+    # U10 BMI270 6-axis IMU (I2C0 0x68, INT1 -> GPIO13, OCSB pin 10 tied to +3V3)
     u10 = s6.add_sym("BMI270", "U10", "BMI270", 300, 80, lcsc="C2836813", mpn="BMI270", mfr="Bosch")
     s6.bind_all(u10, {
-        "8": "+3V3", "5": "+3V3", "7": "GND", "6": "GND", "1": "GND", "12": "+3V3",
+        "8": "+3V3", "5": "+3V3", "7": "GND", "6": "GND", "1": "GND", "12": "+3V3", "10": "+3V3",
         "13": "I2C_SCL", "14": "I2C_SDA", "4": "IMU_INT1",
     })
     s6.place_two_pin_vert("C", "C66", "100nF", 275, 55, "+3V3", "GND", "charm:C_0402_1005Metric", lcsc="C307331")
 
-    # U11 ST25DV04KC-JF6L3 NFC Type 5 Tag (I2C0 0x53/0x57) + L_NFC PCB Loop
+    # U11 ST25DV04KC-JF6L3 NFC Type 5 Tag (I2C0 0x53/0x57, C_TUN=28.5pF) + L_NFC1 Molex 1462360111 (C17350773, 3.16uH ferrite FPC) + C97 15pF -> 13.57MHz
     u11 = s6.add_sym("ST25DV04KC-JF6L3", "U11", "ST25DV04KC-JF6L3", 300, 175, lcsc="C5267457", mpn="ST25DV04KC-JF6L3", mfr="STMicroelectronics")
     s6.bind_all(u11, {
         "A1": "+3V3", "C1": "+3V3", "C3": "GND", "E3": "GND",
         "D2": "I2C_SCL", "E1": "I2C_SDA", "B4": "NFC_AC0", "D4": "NFC_AC1",
     })
-    l_nfc = s6.add_sym("NFC_Loop_2P", "L_NFC", "NFC_PCB_Loop_13MHz", 345, 175, lcsc="PCB", mpn="NFC_PCB_LOOP", bom="PCB")
+    l_nfc = s6.add_sym("NFC_Loop_2P", "L_NFC1", "1462360111", 345, 175, lcsc="C17350773", mpn="1462360111", mfr="Molex", bom="Assembly")
     s6.bind_all(l_nfc, {"1": "NFC_AC0", "2": "NFC_AC1"})
+    s6.place_two_pin_vert("C", "C97", "15pF", 345, 205, "NFC_AC0", "NFC_AC1", "charm:C_0402_1005Metric", lcsc="C1548")
     s6.place_two_pin_vert("C", "C67", "100nF", 275, 155, "+3V3", "GND", "charm:C_0402_1005Metric", lcsc="C307331")
 
     # =========================================================================
-    # SHEET 7: STANDALONE GNSS (G1: TA0757A SAW, MAX2659 LNA, AT6558R-5N32, TCXO, 32K)
+    # SHEET 7: STANDALONE GNSS (G1: TA0757A SAW, MAX2659 LNA, AT6558R-5N32, 3.3V TCXO, 32K)
     # =========================================================================
-    s7 = Sheet(children[5][0], children[5][1], children[5][2], "Sheet 7: G1 Standalone GNSS (TA0757A SAW, MAX2659ELT+T LNA, AT6558R-5N32, 1XXD26000MAA TCXO)", "7", lib)
+    s7 = Sheet(children[5][0], children[5][1], children[5][2], "Sheet 7: G1 Standalone GNSS (TA0757A SAW, MAX2659ELT+T LNA, AT6558R-5N32, HXC 1T026000VX 3.3V TCXO)", "7", lib)
     f1 = s7.add_sym("TA0757A", "F1", "TA0757A", 55, 80, lcsc="C498204", mpn="TA0757A", mfr="TST")
     s7.bind_all(f1, {"C": "RF_GNSS_ANT", "A": "RF_GNSS_SAW", "B": "GND", "D": "GND", "E": "GND"})
     s7.place_two_pin_horiz("C", "C78", "470pF", 85, 75, "RF_GNSS_SAW", "RF_GNSS_LNA_M", "charm:C_0402_1005Metric", lcsc="C75274")
@@ -917,13 +978,14 @@ def main():
         "40": "RF_GNSS_RX_IN",
         "39": "GNSS_VDD_RF", "38": "GNSS_VDD_PLL", "1": "GNSS_VDD_ANA",
         "2": "GNSS_VX_OUT", "3": "GNSS_XREF",
-        "5": "GNSS_VDD12BK", "6": "+3V3_GNSS", "7": "+3V3_GNSS",
+        "5": "GNSS_VDD12BK", "6": "+3V3", "7": "+3V3_GNSS",
         "21": "+3V3_GNSS", "22": "GNSS_DX_OUT", "23": "GNSS_VCORE", "24": "GNSS_VDD12BB",
         "11": "GNSS_RTC_O", "12": "GNSS_RTC_I", "41": "GND",
         "19": "GNSS_UART_TX", "18": "GNSS_UART_RX",
         "17": "GNSS_RST_N", "35": "GNSS_1PPS",
     })
-    s7.place_two_pin_horiz("L", "L9", "2.2uH", 215, 145, "GNSS_DX_OUT", "GNSS_VCORE", "charm:L_0603_1608Metric", lcsc="C76797")
+    # L9 Sunlord MPL1608S2R2MHT (C98327, 2.2uH 0603 Isat=750mA >= 500mA; replaces 130mA MLZ1608 ferrite)
+    s7.place_two_pin_horiz("L", "L9", "2.2uH", 215, 145, "GNSS_DX_OUT", "GNSS_VCORE", "charm:L_0603_1608Metric", lcsc="C98327", mpn="MPL1608S2R2MHT", mfr="Sunlord")
     s7.place_two_pin_vert("C", "C81", "4.7uF", 190, 160, "GNSS_VCORE", "GND", "charm:C_0603_1608Metric", lcsc="C19666")
     for idx, (cn, net) in enumerate([
         ("C82", "+3V3_GNSS"), ("C83", "GNSS_VDD12BB"), ("C84", "GNSS_VDD12BK"),
@@ -931,11 +993,12 @@ def main():
     ]):
         s7.place_two_pin_vert("C", cn, "1uF", 40 + idx * 14, 215, net, "GND", "charm:C_0402_1005Metric", lcsc="C52923")
     for idx, (cn, net) in enumerate([
-        ("C88", "+3V3_GNSS"), ("C89", "+3V3_GNSS"), ("C90", "GNSS_VX_OUT"),
+        ("C88", "+3V3_GNSS"), ("C89", "+3V3"), ("C90", "GNSS_VX_OUT"),
     ]):
         s7.place_two_pin_vert("C", cn, "100nF", 130 + idx * 14, 215, net, "GND", "charm:C_0402_1005Metric", lcsc="C307331")
 
-    y2 = s7.add_sym("TCXO_4P", "Y2", "1XXD26000MAA", 55, 155, lcsc="C135223", mpn="1XXD26000MAA", mfr="KDS")
+    # Y2 HXC 1T026000VX (C47018482, 26.000MHz 1.8-3.3V +-0.5ppm clipped-sine TCXO -40~+85C; replaces 2.94V-max 1XXD26000MAA)
+    y2 = s7.add_sym("TCXO_4P", "Y2", "1T026000VX", 55, 155, lcsc="C47018482", mpn="1T026000VX", mfr="HXC")
     s7.bind_all(y2, {"4": "GNSS_VX_OUT", "1": "GND", "2": "GND", "3": "GNSS_TCXO_OUT"})
     s7.place_two_pin_horiz("C", "C91", "1nF", 88, 155, "GNSS_TCXO_OUT", "GNSS_XREF", "charm:C_0402_1005Metric", lcsc="C1523")
 

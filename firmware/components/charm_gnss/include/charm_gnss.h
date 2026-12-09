@@ -64,6 +64,9 @@ typedef struct {
     char line_buf[128];
     size_t line_len;
     bool line_overflow;
+    bool lte_tx_active;   /* Cold-switch interlock: blocks U31 RF_SW_GNSS=1 while LTE PA active */
+    bool fast_baud_verified; /* Set on first valid NMEA frame after $PCAS01 switch */
+    uint8_t fast_baud_miss_polls; /* Auto-fallback to 9600 after 10 empty/garbled polls */
     bool rf_gnss_active;
     bool powered;
     bool initialized;

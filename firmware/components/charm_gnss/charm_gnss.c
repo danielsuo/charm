@@ -52,7 +52,13 @@ static esp_err_t esp_gnss_set_baud(void *ctx, uint32_t baud)
     if (!s_uart2_ready || baud == 0u) {
         return ESP_ERR_INVALID_STATE;
     }
-    return uart_set_baudrate(CHARM_GNSS_UART_PORT, baud);
+    /* Drain any in-flight $PCAS01 frame at the current baud rate before switching divisor. */
+    (void)uart_wait_tx_done(CHARM_GNSS_UART_PORT, pdMS_TO_TICKS(100));
+    esp_err_t err = uart_set_baudrate(CHARM_GNSS_UART_PORT, baud);
+    if (err == ESP_OK) {
+        (void)uart_flush_input(CHARM_GNSS_UART_PORT);
+    }
+    return err;
 }
 
 static void esp_gnss_set_pins_sleep(void *ctx, bool sleep_mode)
@@ -460,9 +466,19 @@ esp_err_t charm_gnss_set_rf_switch(charm_gnss_t *ctx, bool gnss_path)
     if (!ctx || !ctx->initialized) {
         return ESP_ERR_INVALID_STATE;
     }
+    /* Cold-switch interlock: NEVER switch U31 BGS12P2L6E6327 to GNSS RF2 (CTRL=1) while
+     * U3 EG800Q-NA RF TX is unquiesced (protects U31 against +23 dBm hot-switching and
+     * keeps F1 TA0757A SAW behind 40-54 dB isolation). */
+    if (gnss_path && ctx->lte_tx_active) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    bool changed = (ctx->rf_gnss_active != gnss_path);
     esp_err_t err = charm_exp_set_pin(ctx->exp2, CHARM_EXP2_RF_SW_GNSS, gnss_path);
     if (err == ESP_OK) {
         ctx->rf_gnss_active = gnss_path;
+        if (changed) {
+            gnss_delay(ctx, 5u);
+        }
     }
     return err;
 }
@@ -472,6 +488,7 @@ esp_err_t charm_gnss_sync_rf_switch(charm_gnss_t *ctx, bool lte_active)
     if (!ctx || !ctx->initialized) {
         return ESP_ERR_INVALID_STATE;
     }
+    ctx->lte_tx_active = lte_active;
     bool want_gnss = ctx->powered && !lte_active;
     if (want_gnss == ctx->rf_gnss_active) {
         return ESP_OK;
@@ -521,7 +538,28 @@ esp_err_t charm_gnss_power_on(charm_gnss_t *ctx,
         ctx->state = CHARM_GNSS_STATE_ERROR;
         return err;
     }
-    gnss_delay(ctx, 120u);
+    /* AT6558R-5N32 cold-boot -> UART RX ready (~300-500 ms per DS-AT6558-R).
+     * Wait 350 ms, then probe up to +500 ms (850 ms total) for first '$G' NMEA preamble at 9600
+     * so $PCAS04 / $PCAS01 are never dropped mid-ROM-boot (avoids 9600 vs 115200 desync). */
+    gnss_delay(ctx, 350u);
+    if (ctx->transport.read_bytes) {
+        bool saw_dollar = false;
+        bool boot_ready = false;
+        uint8_t probe[64];
+        for (unsigned attempt = 0u; attempt < 10u && !boot_ready; attempt++) {
+            int got = ctx->transport.read_bytes(ctx->transport.ctx, probe, sizeof(probe), 50u);
+            for (int i = 0; i < got; i++) {
+                if (saw_dollar && probe[i] == (uint8_t)'G') {
+                    boot_ready = true;
+                    break;
+                }
+                saw_dollar = (probe[i] == (uint8_t)'$');
+            }
+            if (got <= 0) {
+                gnss_delay(ctx, 50u);
+            }
+        }
+    }
 
     /* Configure constellation mask via CASIC $PCAS04. */
     char cmd[32];
@@ -543,6 +581,8 @@ esp_err_t charm_gnss_power_on(charm_gnss_t *ctx,
         gnss_delay(ctx, 30u);
     }
 
+    ctx->fast_baud_verified = true;
+    ctx->fast_baud_miss_polls = 0u;
     int bcode = casic_baud_code(fast_baud);
     if (bcode >= 0 && fast_baud != CHARM_GNSS_BAUD_INIT) {
         snprintf(payload, sizeof(payload), "PCAS01,%d", bcode);
@@ -553,12 +593,15 @@ esp_err_t charm_gnss_power_on(charm_gnss_t *ctx,
             if (!ctx->transport.set_baud ||
                 ctx->transport.set_baud(ctx->transport.ctx, fast_baud) == ESP_OK) {
                 ctx->baud = fast_baud;
+                ctx->fast_baud_verified = false;
             }
         }
     }
 
-    /* Switch U31 BGS12P2L6E6327 (U26 P0.6) to GNSS RF2 for fix acquisition. */
-    err = charm_gnss_set_rf_switch(ctx, true);
+    /* Cold-switch U31 BGS12P2L6E6327 (U26 P0.6) to GNSS RF2 ONLY when LTE RF TX is inactive/quiesced.
+     * If LTE is transmitting, keep U31 on LTE RF1 (CTRL=0) until charm_gnss_sync_rf_switch(ctx, false). */
+    err = ctx->lte_tx_active ? charm_gnss_set_rf_switch(ctx, false)
+                             : charm_gnss_set_rf_switch(ctx, true);
     if (err != ESP_OK) {
         if (ctx->transport.set_pins_sleep) {
             ctx->transport.set_pins_sleep(ctx->transport.ctx, true);
@@ -659,8 +702,23 @@ esp_err_t charm_gnss_poll(charm_gnss_t *ctx, uint32_t read_timeout_ms, int64_t n
     if (n < 0) {
         return ESP_FAIL;
     }
+    size_t parsed = 0u;
     if (n > 0) {
-        (void)charm_gnss_feed_bytes(ctx, buf, (size_t)n, now_ms);
+        parsed = charm_gnss_feed_bytes(ctx, buf, (size_t)n, now_ms);
+    }
+    if (!ctx->fast_baud_verified && ctx->baud != CHARM_GNSS_BAUD_INIT) {
+        if (parsed > 0u) {
+            ctx->fast_baud_verified = true;
+            ctx->fast_baud_miss_polls = 0u;
+        } else if (++ctx->fast_baud_miss_polls >= 10u) {
+            /* Fallback to 9600 bps if AT6558R rejected or missed $PCAS01. */
+            if (!ctx->transport.set_baud ||
+                ctx->transport.set_baud(ctx->transport.ctx, CHARM_GNSS_BAUD_INIT) == ESP_OK) {
+                ctx->baud = CHARM_GNSS_BAUD_INIT;
+            }
+            ctx->fast_baud_verified = true;
+            ctx->fast_baud_miss_polls = 0u;
+        }
     }
     return ESP_OK;
 }

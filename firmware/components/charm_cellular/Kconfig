@@ -24,12 +24,12 @@ menu "Charm Cellular Modem"
             (Soracom), "onomondo" (Onomondo), or "hologram" (Hologram).
 
     config CHARM_CELLULAR_SIM_DET_HOTPLUG
-        bool "Enable active-HIGH USIM_DET hot-plug for S2 J8 (XUNPU SMN-305-ARP7)"
+        bool "Enable active-LOW USIM_DET hot-plug for S2 J8 (XUNPU SMN-305-ARP7)"
         default y
         help
-            S2 J8 (XUNPU SMN-305-ARP7) shorts S/W to GND when empty and opens
-            with R52 (100 kOhm) pulled HIGH to +1V8_CELL when a 4FF Nano-SIM
-            is inserted (routed to U3 Pin 79 USIM_DET). Emits AT+QSIMDET=1,1
+            S2 J8 (XUNPU SMN-305-ARP7 C720512) opens SW to +1V8_CELL (R52 100 kOhm)
+            when empty and closes SW to C5 GND (active-LOW) when a 4FF Nano-SIM
+            is inserted (routed to U3 Pin 79 USIM_DET). Emits AT+QSIMDET=1,0
             during EG800Q-NA initialization.
 
 endmenu

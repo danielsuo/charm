@@ -15,7 +15,7 @@ FAB_DIR = KICAD_DIR / "fab"
 GERBER_DIR = FAB_DIR / "gerbers"
 
 # Non-SMT / DNP / PCB-feature RefDes excluded from JLCPCB SMT BOM & CPL (207 SMT placements)
-EXCLUDED_REFS = {"C53", "C54", "J_BT1", "TP_BOOT", "L_NFC", "SPK1", "M1"}
+EXCLUDED_REFS = {"C53", "C54", "J_BT1", "TP_BOOT1", "TP_NTC1", "L_NFC1", "SPK1", "M1", "FID1", "FID2", "FID3", "FID4", "FID5", "FID6"}
 
 
 def run(cmd, cwd=KICAD_DIR):

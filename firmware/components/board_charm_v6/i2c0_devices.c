@@ -4,6 +4,7 @@
  */
 
 #include "i2c0_devices.h"
+#include "bmi270_config_blob.h"
 
 #include <string.h>
 
@@ -15,6 +16,7 @@ static charm_touch_ic_t s_detected_touch_ic = CHARM_TOUCH_IC_NONE;
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "freertos/task.h"
 
 static const char *TAG = "charm.i2c0";
 
@@ -411,16 +413,35 @@ esp_err_t charm_fg_quick_start(const charm_i2c_ops_t *i2c)
 }
 
 /* --- U10 BMI270 (0x68) --- */
-#define BMI270_REG_CHIP_ID       0x00u
-#define BMI270_REG_DATA_8        0x0Cu
-#define BMI270_REG_ACC_CONF      0x40u
-#define BMI270_REG_ACC_RANGE     0x41u
-#define BMI270_REG_GYR_CONF      0x42u
-#define BMI270_REG_GYR_RANGE     0x43u
-#define BMI270_REG_INT1_IO_CTRL  0x53u
-#define BMI270_REG_INT_MAP_FEAT  0x58u
-#define BMI270_REG_PWR_CONF      0x7Cu
-#define BMI270_REG_PWR_CTRL      0x7Du
+#define BMI270_REG_CHIP_ID          0x00u
+#define BMI270_REG_DATA_8           0x0Cu
+#define BMI270_REG_INTERNAL_STATUS  0x21u
+#define BMI270_REG_FEAT_PAGE        0x2Fu
+#define BMI270_REG_ANYMO_1          0x3Cu  /* Page 1: [10:0] duration (20ms/LSB), [15:13] x/y/z_en */
+#define BMI270_REG_ACC_CONF         0x40u
+#define BMI270_REG_ACC_RANGE        0x41u
+#define BMI270_REG_GYR_CONF         0x42u
+#define BMI270_REG_GYR_RANGE        0x43u
+#define BMI270_REG_INT1_IO_CTRL     0x53u
+#define BMI270_REG_INT1_MAP_FEAT    0x56u  /* bit 6 (0x40) = any_motion_out -> INT1 (0x58 is INT_MAP_DATA!) */
+#define BMI270_REG_INIT_CTRL        0x59u
+#define BMI270_REG_INIT_ADDR_0      0x5Bu
+#define BMI270_REG_INIT_ADDR_1      0x5Cu
+#define BMI270_REG_INIT_DATA        0x5Eu
+#define BMI270_REG_PWR_CONF         0x7Cu
+#define BMI270_REG_PWR_CTRL         0x7Du
+#define BMI270_INIT_STATUS_MASK     0x0Fu
+#define BMI270_INIT_STATUS_OK       0x01u
+#define BMI270_CONFIG_CHUNK_BYTES   32u
+
+static void bmi270_delay_ms(uint32_t ms)
+{
+#if defined(ESP_PLATFORM)
+    vTaskDelay(pdMS_TO_TICKS(ms > 0u ? ms : 1u));
+#else
+    (void)ms;
+#endif
+}
 
 static esp_err_t write_reg8(const charm_i2c_ops_t *i2c, uint8_t addr7, uint8_t reg, uint8_t val)
 {
@@ -443,11 +464,70 @@ esp_err_t charm_imu_init(const charm_i2c_ops_t *i2c)
         return ESP_ERR_NOT_FOUND;
     }
 
-    /* Disable advanced power save before config; configure 100 Hz +/-4g & +/-500 dps. */
+    /* BST-BMI270-DS000 s4.4: disable adv_power_save, wait >=450 us, stream 8,192 B ASIC config,
+     * assert INIT_CTRL=1, wait >=20 ms, and verify INTERNAL_STATUS[3:0] == 0x01 (init_ok). */
     err = write_reg8(i2c, CHARM_I2C_ADDR_BMI270, BMI270_REG_PWR_CONF, 0x00u);
-    if (err == ESP_OK) {
-        err = write_reg8(i2c, CHARM_I2C_ADDR_BMI270, BMI270_REG_ACC_CONF, 0xA8u);
+    if (err != ESP_OK) {
+        return err;
     }
+    bmi270_delay_ms(1u);
+
+    uint8_t st_reg = BMI270_REG_INTERNAL_STATUS;
+    uint8_t int_status = 0u;
+    err = i2c->write_read(i2c->ctx, CHARM_I2C_ADDR_BMI270, &st_reg, 1, &int_status, 1);
+    if (err != ESP_OK) {
+        return err;
+    }
+    if ((int_status & BMI270_INIT_STATUS_MASK) != BMI270_INIT_STATUS_OK) {
+        err = write_reg8(i2c, CHARM_I2C_ADDR_BMI270, BMI270_REG_INIT_CTRL, 0x00u);
+        if (err != ESP_OK) {
+            return err;
+        }
+        uint8_t burst[1u + BMI270_CONFIG_CHUNK_BYTES];
+        burst[0] = BMI270_REG_INIT_DATA;
+        for (size_t off = 0u; off < CHARM_BMI270_CONFIG_FILE_LEN; off += BMI270_CONFIG_CHUNK_BYTES) {
+            uint16_t word_idx = (uint16_t)(off >> 1);
+            uint8_t addr_cmd[3] = {
+                BMI270_REG_INIT_ADDR_0,
+                (uint8_t)(word_idx & 0x0Fu),
+                (uint8_t)((word_idx >> 4) & 0xFFu),
+            };
+            err = i2c->write(i2c->ctx, CHARM_I2C_ADDR_BMI270, addr_cmd, sizeof(addr_cmd));
+            if (err != ESP_OK) {
+                return err;
+            }
+            memcpy(&burst[1], &s_bmi270_config_file[off], BMI270_CONFIG_CHUNK_BYTES);
+            err = i2c->write(i2c->ctx, CHARM_I2C_ADDR_BMI270, burst, sizeof(burst));
+            if (err != ESP_OK) {
+                return err;
+            }
+        }
+        err = write_reg8(i2c, CHARM_I2C_ADDR_BMI270, BMI270_REG_INIT_CTRL, 0x01u);
+        if (err != ESP_OK) {
+            return err;
+        }
+        bmi270_delay_ms(20u);
+
+        bool init_ok = false;
+        for (unsigned attempt = 0u; attempt < 10u; attempt++) {
+            int_status = 0u;
+            err = i2c->write_read(i2c->ctx, CHARM_I2C_ADDR_BMI270, &st_reg, 1, &int_status, 1);
+            if (err != ESP_OK) {
+                return err;
+            }
+            if ((int_status & BMI270_INIT_STATUS_MASK) == BMI270_INIT_STATUS_OK) {
+                init_ok = true;
+                break;
+            }
+            bmi270_delay_ms(2u);
+        }
+        if (!init_ok) {
+            return ESP_ERR_INVALID_STATE;
+        }
+    }
+
+    /* Configure 100 Hz +/-4g accel & 100 Hz +/-500 dps gyro; enable acc+gyr+temp (0x0E). */
+    err = write_reg8(i2c, CHARM_I2C_ADDR_BMI270, BMI270_REG_ACC_CONF, 0xA8u);
     if (err == ESP_OK) {
         err = write_reg8(i2c, CHARM_I2C_ADDR_BMI270, BMI270_REG_ACC_RANGE, 0x01u);
     }
@@ -458,8 +538,10 @@ esp_err_t charm_imu_init(const charm_i2c_ops_t *i2c)
         err = write_reg8(i2c, CHARM_I2C_ADDR_BMI270, BMI270_REG_GYR_RANGE, 0x02u);
     }
     if (err == ESP_OK) {
-        /* Enable Accel (bit 2), Gyro (bit 1), Temp (bit 3) = 0x0E */
         err = write_reg8(i2c, CHARM_I2C_ADDR_BMI270, BMI270_REG_PWR_CTRL, 0x0Eu);
+    }
+    if (err == ESP_OK) {
+        err = write_reg8(i2c, CHARM_I2C_ADDR_BMI270, BMI270_REG_PWR_CONF, 0x02u);
     }
     return err;
 }
@@ -497,13 +579,26 @@ esp_err_t charm_imu_sleep(const charm_i2c_ops_t *i2c, bool enable_wake_irq)
         }
         return err;
     }
-    /* Low-power accel only (0x04) + any-motion wake interrupt on INT1 (push-pull active-LOW) */
-    esp_err_t err = write_reg8(i2c, CHARM_I2C_ADDR_BMI270, BMI270_REG_ACC_CONF, 0x16u);
+    /* Arm any-motion WoM on Page 1 (0x3C..0x3F: 100ms, XYZ, ~83mg, enable=1) while adv_power_save=0,
+     * route any_motion_out (0x40) via INT1_MAP_FEAT (0x56) -> push-pull active-LOW INT1 (GPIO13),
+     * then enter 50 Hz ULP accel-only (0x04) with adv_power_save=1 (0x03). */
+    static const uint8_t anymo_cfg[5] = {BMI270_REG_ANYMO_1, 0x05u, 0xE0u, 0xAAu, 0x80u};
+    esp_err_t err = write_reg8(i2c, CHARM_I2C_ADDR_BMI270, BMI270_REG_PWR_CONF, 0x00u);
+    bmi270_delay_ms(1u);
+    if (err == ESP_OK) {
+        err = write_reg8(i2c, CHARM_I2C_ADDR_BMI270, BMI270_REG_FEAT_PAGE, 0x01u);
+    }
+    if (err == ESP_OK) {
+        err = i2c->write(i2c->ctx, CHARM_I2C_ADDR_BMI270, anymo_cfg, sizeof(anymo_cfg));
+    }
+    if (err == ESP_OK) {
+        err = write_reg8(i2c, CHARM_I2C_ADDR_BMI270, BMI270_REG_ACC_CONF, 0x17u);
+    }
     if (err == ESP_OK) {
         err = write_reg8(i2c, CHARM_I2C_ADDR_BMI270, BMI270_REG_INT1_IO_CTRL, 0x08u);
     }
     if (err == ESP_OK) {
-        err = write_reg8(i2c, CHARM_I2C_ADDR_BMI270, BMI270_REG_INT_MAP_FEAT, 0x40u);
+        err = write_reg8(i2c, CHARM_I2C_ADDR_BMI270, BMI270_REG_INT1_MAP_FEAT, 0x40u);
     }
     if (err == ESP_OK) {
         err = write_reg8(i2c, CHARM_I2C_ADDR_BMI270, BMI270_REG_PWR_CTRL, 0x04u);

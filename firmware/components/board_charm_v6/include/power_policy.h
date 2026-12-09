@@ -28,10 +28,11 @@ typedef enum {
 } charm_wake_reason_t;
 
 typedef struct {
-    bool usb_vbus_present;
-    bool chg_active;        /* Active-low CHG_STAT_N asserted */
-    bool low_battery;       /* Fuel gauge <= 3.40 V or <= 5% */
-    bool critical_battery;  /* Fuel gauge <= 3.25 V */
+    bool usb_vbus_present;      /* Active-low U5 PGOOD# on U26 P0.7 (or explicit vbus_level) */
+    bool chg_active;            /* Active-low U5 CHG# on U15 P0.3 asserted */
+    bool chg_done_or_suspended; /* VBUS good (PGOOD#=0) && CHG#=1 (terminated or TS thermal pause) */
+    bool low_battery;           /* Fuel gauge <= 3.40 V or <= 5% */
+    bool critical_battery;      /* Fuel gauge <= 3.25 V */
     uint16_t vcell_mv;
     uint8_t soc_pct;
 } charm_power_status_t;
@@ -40,7 +41,10 @@ typedef struct {
 bool charm_power_is_low_bat(uint16_t vcell_mv, uint8_t soc_pct);
 bool charm_power_is_critical_bat(uint16_t vcell_mv);
 
-/* Read VBUS + PCA9535 CHG_STAT_N + MAX17048G into charm_power_status_t. */
+/* Read VBUS (U26 P0.7 USB_PGOOD_N when exp2 != NULL, else vbus_level) + U15 CHG_STAT_N + MAX17048G. */
+esp_err_t charm_power_sample_status2(charm_exp_t *exp, charm_exp_t *exp2,
+                                     const charm_i2c_ops_t *i2c,
+                                     charm_power_status_t *out);
 esp_err_t charm_power_sample_status(charm_exp_t *exp, const charm_i2c_ops_t *i2c,
                                     bool vbus_level, charm_power_status_t *out);
 

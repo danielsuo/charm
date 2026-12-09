@@ -57,18 +57,86 @@ def rect_lines(x1, y1, x2, y2, layer, width=0.1):
     )
 
 
-def pad_smd(num, x, y, w, h, shape="roundrect", rratio=0.25):
+def pad_smd(num, x, y, w, h, shape="roundrect", rratio=0.25, mask_margin=None):
     extra = f" (roundrect_rratio {rratio})" if shape == "roundrect" else ""
+    if mask_margin is not None:
+        extra += f" (solder_mask_margin {mask_margin:.4f})"
     return (
-        f'\t(pad "{num}" smd {shape} (at {x:.3f} {y:.3f}) (size {w:.3f} {h:.3f}) '
+        f'\t(pad "{num}" smd {shape} (at {x:.4f} {y:.4f}) (size {w:.4f} {h:.4f}) '
         f'(layers "F.Cu" "F.Mask" "F.Paste"){extra})\n'
     )
 
 
 def pad_smd_nopaste(num, x, y, w, h):
     return (
-        f'\t(pad "{num}" smd rect (at {x:.3f} {y:.3f}) (size {w:.3f} {h:.3f}) '
+        f'\t(pad "{num}" smd rect (at {x:.4f} {y:.4f}) (size {w:.4f} {h:.4f}) '
         f'(layers "F.Cu" "F.Mask"))\n'
+    )
+
+
+def pad_smd_epad_window(num, x, y, w, h, nx, ny, coverage=0.55, gap=0.20, margin=0.10):
+    """Thermal exposed pad (F.Cu+F.Mask, no solid F.Paste) + nx*ny window-pane F.Paste apertures (~55% area)."""
+    s = pad_smd_nopaste(num, x, y, w, h)
+    avail_w = w - 2.0 * margin - (nx - 1) * gap
+    avail_h = h - 2.0 * margin - (ny - 1) * gap
+    scale = (coverage * w * h / (avail_w * avail_h)) ** 0.5
+    scale = min(1.0, max(0.50, scale))
+    pw = avail_w / nx * scale
+    ph = avail_h / ny * scale
+    pitch_x = (w - 2.0 * margin - pw) / (nx - 1) if nx > 1 else 0.0
+    pitch_y = (h - 2.0 * margin - ph) / (ny - 1) if ny > 1 else 0.0
+    for ix in range(nx):
+        px = x + (-(w - 2.0 * margin - pw) / 2.0 + ix * pitch_x if nx > 1 else 0.0)
+        for iy in range(ny):
+            py = y + (-(h - 2.0 * margin - ph) / 2.0 + iy * pitch_y if ny > 1 else 0.0)
+            s += (
+                f'\t(pad "" smd rect (at {px:.4f} {py:.4f}) (size {pw:.4f} {ph:.4f}) '
+                f'(layers "F.Paste"))\n'
+            )
+    return s
+
+
+def pad_smd_annular(num, cx, cy, od, id_mm, paste_gap=0.10, paste_id=None):
+    """Concentric annular SMD seal-ring pad (F.Cu+F.Mask) + 4-quadrant F.Paste per DS-000069 Fig 13/14."""
+    import math
+    ro, ri = od / 2.0, id_mm / 2.0
+    n = 32
+    # Anchor sits inside the copper ring at (cx - (ro+ri)/2, cy); two overlapping C-halves form a closed hole-clean ring
+    rm = 0.5 * (ro + ri)
+    ax, ay = cx - rm, cy
+    polys_shifted = ""
+    for s0, s1 in ((0, n // 2), (n // 2, n)):
+        pts_o = [(rm + ro * math.cos(2 * math.pi * k / n), ro * math.sin(2 * math.pi * k / n)) for k in range(s0, s1 + 1)]
+        pts_i = [(rm + ri * math.cos(2 * math.pi * k / n), ri * math.sin(2 * math.pi * k / n)) for k in range(s1, s0 - 1, -1)]
+        xy = " ".join(f"(xy {px:.4f} {py:.4f})" for px, py in (pts_o + pts_i))
+        polys_shifted += f"\t\t\t(gr_poly (pts {xy}) (width 0) (fill yes))\n"
+    anchor_w = round((ro - ri) * 0.8, 4)
+    out = (
+        f'\t(pad "{num}" smd custom (at {ax:.4f} {ay:.4f}) (size {anchor_w:.4f} {anchor_w:.4f}) '
+        f'(layers "F.Cu" "F.Mask")\n'
+        f'\t\t(options (clearance outline) (anchor circle))\n'
+        f'\t\t(primitives\n{polys_shifted}\t\t)\n\t)\n'
+    )
+    # 4-quadrant segmented solder paste stencil (DS-000069 Fig 14: OD=1.625, ID=1.125, 4x 0.10mm vent gaps)
+    pri = (paste_id if paste_id is not None else (id_mm + 0.10)) / 2.0
+    dth = math.asin(min(0.9, (paste_gap / 2.0) / pri))
+    for q in range(4):
+        t0 = q * (math.pi / 2.0) + dth
+        t1 = (q + 1) * (math.pi / 2.0) - dth
+        steps = 8
+        pts_o = [(cx + ro * math.cos(t0 + (t1 - t0) * k / steps), cy + ro * math.sin(t0 + (t1 - t0) * k / steps)) for k in range(steps + 1)]
+        pts_i = [(cx + pri * math.cos(t0 + (t1 - t0) * k / steps), cy + pri * math.sin(t0 + (t1 - t0) * k / steps)) for k in range(steps, -1, -1)]
+        xy = " ".join(f"(xy {px:.4f} {py:.4f})" for px, py in (pts_o + pts_i))
+        out += f'\t(fp_poly (pts {xy}) (stroke (width 0) (type solid)) (fill yes) (layer "F.Paste"))\n'
+    return out
+
+
+def silk_dot(x, y, r=0.12):
+    return (
+        f'\t(fp_circle (center {x:.3f} {y:.3f}) (end {x + r:.3f} {y:.3f}) '
+        f'(stroke (width 0.15) (type solid)) (fill yes) (layer "F.SilkS"))\n'
+        f'\t(fp_circle (center {x:.3f} {y:.3f}) (end {x + r:.3f} {y:.3f}) '
+        f'(stroke (width 0.10) (type solid)) (fill yes) (layer "F.Fab"))\n'
     )
 
 
@@ -89,12 +157,13 @@ def write_fp(name, body):
 
 
 def gen_all_footprints():
-    # 1. Hanbo MC-109-C16-EP16 (mid-mount 16-pin USB-C; CAD drawing usbc_p-1.png)
-    # Origin at center of SMD pad row (y=0.0); cutout starts y=+1.00 (>=0.32mm past SMD pads)
-    # Cutout width = 8.98mm (+-4.49mm); shield slots at +-5.25mm with 0.80mm width (>=0.36mm edge clr)
+    # 1. Hanbo MC-109-C16-EP16 (mid-mount 16-pin USB-C; C22374573 p.1 Recommended PCB Layout, 0.80mm PCB)
+    # Origin at center of SMD pad row (y=0.00, pad h=1.10 -> y in [-0.55, +0.55]); cutout back wall y=+0.55, width 9.24mm (+-4.62mm).
+    # 4 PTH shield slots: X=+-5.62mm (11.24mm c-c), rear Y=+1.15mm (1.00x1.50 pad / 0.60x1.10 drill),
+    # front Y=+5.15mm (1.00x1.90 pad / 0.60x1.50 drill, 4.00mm spacing), PCB EDGE y=+7.25mm (2.10mm south of front S1).
     b = fp_header("Hanbo_MC-109-C16-EP16", "Hanbo MC-109-C16-EP16 mid-mount 16P USB-C (C22374573)", "usbc midmount")
-    b += rect_lines(-5.70, -0.95, 5.70, 5.7, "F.CrtYd", 0.05)
-    b += rect_lines(-4.47, -0.8, 4.47, 5.7, "F.Fab", 0.1)
+    b += rect_lines(-6.20, -0.75, 6.20, 7.25, "F.CrtYd", 0.05)
+    b += rect_lines(-4.47, -0.55, 4.47, 7.25, "F.Fab", 0.1)
     usbc_pads = [
         ("A1B12", -3.20, 0.60), ("A4B9", -2.40, 0.60),
         ("B8", -1.75, 0.30), ("A5", -1.25, 0.30), ("B7", -0.75, 0.30),
@@ -103,12 +172,12 @@ def gen_all_footprints():
         ("B4A9", 2.40, 0.60), ("B1A12", 3.20, 0.60),
     ]
     for nm, x, w in usbc_pads:
-        b += pad_smd(nm, x, 0.0, w, 1.35)
-    # 4 shield slots outside 8.98mm cutout (+-5.25mm, y=1.90/3.85, >=0.30mm copper-to-edge clearance)
-    b += pad_tht_slot("S1", -5.25, 1.90, 0.80, 1.80, 0.50, 1.40)
-    b += pad_tht_slot("S1",  5.25, 1.90, 0.80, 1.80, 0.50, 1.40)
-    b += pad_tht_slot("S1", -5.25, 3.85, 0.80, 1.50, 0.50, 1.10)
-    b += pad_tht_slot("S1",  5.25, 3.85, 0.80, 1.50, 0.50, 1.10)
+        b += pad_smd(nm, x, 0.0, w, 1.10)
+    b += silk_dot(-3.85, -0.45)
+    b += pad_tht_slot("S1", -5.62, 1.15, 1.00, 1.50, 0.60, 1.10)
+    b += pad_tht_slot("S1",  5.62, 1.15, 1.00, 1.50, 0.60, 1.10)
+    b += pad_tht_slot("S1", -5.62, 5.15, 1.00, 1.90, 0.60, 1.50)
+    b += pad_tht_slot("S1",  5.62, 5.15, 1.00, 1.90, 0.60, 1.50)
     write_fp("Hanbo_MC-109-C16-EP16", b)
 
     # 2. L1a-S1 FPC Connectors:
@@ -155,8 +224,9 @@ def gen_all_footprints():
         for i in range(n_pins):
             x = (i - (n_pins - 1) / 2.0) * 0.50
             b += pad_smd(str(i + 1), x, -1.60, 0.30, 0.90)
-        b += pad_smd("", -tab_x, 1.10, 1.10, 1.80)
-        b += pad_smd("",  tab_x, 1.10, 1.10, 1.80)
+        b += silk_dot(-((n_pins - 1) * 0.25 + 0.65), -1.85)
+        b += pad_smd("MP", -tab_x, 1.10, 1.10, 1.80)
+        b += pad_smd("MP",  tab_x, 1.10, 1.10, 1.80)
         write_fp(name, b)
 
     gen_xunpu_fpc("XUNPU_FPC-05F-24PH15", 24, "XUNPU FPC-05F-24PH15 24P 0.5mm ZIF H=1.50mm (C2856821)")
@@ -222,16 +292,18 @@ def gen_all_footprints():
         b += pad_smd("GND", gx, gy, 1.10, 2.10)
     write_fp("ShouHan_NANO_SIM_7P_H1.37", b)
 
-    # 3b. XUNPU SMN-305-ARP7 Hinged 4FF Nano-SIM (13.00 x 14.10 x 1.40mm, C720512, smn305_pcb-1.png)
+    # 3b. XUNPU SMN-305-ARP7 Hinged 4FF Nano-SIM (13.00 x 14.10 x 1.40mm, C720512, verified C720512.pdf)
+    # 4.10mm from C1..C7 top edge (-7.05) -> upper GND tabs at Y=-2.95, +8.80mm -> lower SW/GND tabs at Y=+5.85
     b = fp_header("XUNPU_SMN-305-ARP7", "XUNPU SMN-305-ARP7 Hinged Nano SIM 13.0x14.1x1.4mm (C720512)", "nano sim smn305")
     b += rect_lines(-6.55, -7.10, 6.55, 7.10, "F.CrtYd", 0.05)
     b += rect_lines(-5.60, -6.75, 5.60, 6.90, "F.Fab", 0.1)
+    b += silk_dot(-4.10, -6.45)
     for nm, x in [("C1", -3.175), ("C5", -1.905), ("C2", -0.635), ("C6", 0.635), ("C3", 1.905), ("C7", 3.175)]:
         b += pad_smd(nm, x, -6.45, 0.90, 1.20)
-    b += pad_smd("GND", -5.85, -2.65, 1.30, 1.80)
-    b += pad_smd("GND",  5.85, -2.65, 1.30, 1.80)
-    b += pad_smd("SW",  -5.85,  6.15, 1.30, 1.80)  # Bottom-left card detect switch tab (closes to C5 when empty)
-    b += pad_smd("GND",  5.85,  6.15, 1.30, 1.80)
+    b += pad_smd("GND", -5.85, -2.95, 1.30, 1.80)
+    b += pad_smd("GND",  5.85, -2.95, 1.30, 1.80)
+    b += pad_smd("SW",  -5.85,  5.85, 1.30, 1.80)  # Bottom-left card detect switch (WITH CARD: closes to C5 GND = active-LOW)
+    b += pad_smd("GND",  5.85,  5.85, 1.30, 1.80)
     write_fp("XUNPU_SMN-305-ARP7", b)
 
     # 4. Ignion NN03-310 (nn03_p-4.png, 30.0 x 3.0mm)
@@ -264,30 +336,32 @@ def gen_all_footprints():
             b += pad_smd(f"{r}{ci}", x, y, 0.22, 0.22, shape="circle")
     write_fp("Himax_HX6538-A_WLCSP-65", b)
 
-    # 7. ST ST25DV04KC-JF6L3 WLCSP-10 (1.5 x 1.6mm, 10 staggered balls)
-    b = fp_header("ST_ST25DV04KC_WLCSP-10", "ST25DV04KC-JF6L3 WLCSP-10 NFC tag (C5267457)", "wlcsp10 nfc")
-    b += rect_lines(-1.00, -1.05, 1.00, 1.05, "F.CrtYd", 0.05)
-    b += rect_lines(-0.75, -0.80, 0.75, 0.80, "F.Fab", 0.1)
+    # 7. ST ST25DV04KC-JF6L3 WLCSP-10 (DS13519 Rev 9 Fig 5 & Table 262/263: E=1.483, D=1.649, e=0.400, e1=0.800, J=0.200, H=0.346, I=1.039mm)
+    b = fp_header("ST_ST25DV04KC_WLCSP-10", "ST25DV04KC-JF6L3 WLCSP-10 NFC tag J=0.200 H=0.346 NSMD (C5267457)", "wlcsp10 nfc")
+    b += rect_lines(-0.95, -1.00, 0.95, 1.00, "F.CrtYd", 0.05)
+    b += rect_lines(-0.742, -0.825, 0.742, 0.825, "F.Fab", 0.1)
+    b += silk_dot(-0.90, -0.75, 0.10)
     balls_st = [
-        ("A1", -0.525, -0.60), ("A3", 0.175, -0.60),
-        ("B2", -0.175, -0.30), ("B4", 0.525, -0.30),
-        ("C1", -0.525,  0.00), ("C3", 0.175,  0.00),
-        ("D2", -0.175,  0.30), ("D4", 0.525,  0.30),
-        ("E1", -0.525,  0.60), ("E3", 0.175,  0.60),
+        ("A1", -0.5195, -0.4000), ("A3",  0.1732, -0.4000),
+        ("B2", -0.1732, -0.2000), ("B4",  0.5195, -0.2000),
+        ("C1", -0.5195,  0.0000), ("C3",  0.1732,  0.0000),
+        ("D2", -0.1732,  0.2000), ("D4",  0.5195,  0.2000),
+        ("E1", -0.5195,  0.4000), ("E3",  0.1732,  0.4000),
     ]
     for nm, x, y in balls_st:
-        b += pad_smd(nm, x, y, 0.20, 0.20, shape="circle")
+        b += pad_smd(nm, x, y, 0.225, 0.225, shape="circle", mask_margin=0.0325)
     write_fp("ST_ST25DV04KC_WLCSP-10", b)
 
-    # 8. TI TPS22916BYFPR DSBGA-4 (0.7 x 0.7mm, 0.35mm pitch)
-    b = fp_header("TI_TPS22916BYFPR_DSBGA-4", "TI TPS22916BYFPR DSBGA-4 0.7x0.7mm load switch (C2150095)", "dsbga4")
+    # 8. TI TPS22916BYFPR DSBGA-4 (SLVSDO5F YFP0004: 0.78 x 0.78 x 0.50mm, 0.40mm pitch, D=0.23mm NSMD)
+    b = fp_header("TI_TPS22916BYFPR_DSBGA-4", "TI TPS22916BYFPR DSBGA-4 0.78x0.78mm P0.40mm load switch (C2150095)", "dsbga4")
     b += rect_lines(-0.55, -0.55, 0.55, 0.55, "F.CrtYd", 0.05)
-    b += rect_lines(-0.35, -0.35, 0.35, 0.35, "F.Fab", 0.1)
-    for nm, x, y in [("A1", -0.175, -0.175), ("A2", 0.175, -0.175), ("B1", -0.175, 0.175), ("B2", 0.175, 0.175)]:
-        b += pad_smd(nm, x, y, 0.20, 0.20, shape="circle")
+    b += rect_lines(-0.39, -0.39, 0.39, 0.39, "F.Fab", 0.1)
+    b += silk_dot(-0.52, -0.52, 0.10)
+    for nm, x, y in [("A1", -0.2000, -0.2000), ("A2", 0.2000, -0.2000), ("B1", -0.2000, 0.2000), ("B2", 0.2000, 0.2000)]:
+        b += pad_smd(nm, x, y, 0.230, 0.230, shape="circle", mask_margin=0.0250)
     write_fp("TI_TPS22916BYFPR_DSBGA-4", b)
 
-    # 9. TI TPS22965DSGR UDFN-8 (2.0 x 2.0mm, 0.5mm pitch + EP 9)
+    # 9. TI TPS22965DSGR UDFN-8 (2.0 x 2.0mm, 0.5mm pitch + EP 9 w/ 1x2 segmented paste)
     b = fp_header("TI_TPS22965DSGR_UDFN-8", "TI TPS22965DSGR WSON-8 2x2mm 4A load switch (C122837)", "wson8 udfn8")
     b += rect_lines(-1.45, -1.25, 1.45, 1.25, "F.CrtYd", 0.05)
     b += rect_lines(-1.00, -1.00, 1.00, 1.00, "F.Fab", 0.1)
@@ -295,10 +369,10 @@ def gen_all_footprints():
         y = (i - 1.5) * 0.50
         b += pad_smd(str(i + 1), -0.95, y, 0.65, 0.25)
         b += pad_smd(str(8 - i), 0.95, y, 0.65, 0.25)
-    b += pad_smd("9", 0.0, 0.0, 0.85, 1.55)
+    b += pad_smd_epad_window("9", 0.0, 0.0, 0.85, 1.55, 1, 2, coverage=0.58, gap=0.18, margin=0.08)
     write_fp("TI_TPS22965DSGR_UDFN-8", b)
 
-    # 10. TI TPS63020DSJR VSON-14 (3.0 x 4.0mm, 0.5mm pitch + EP 15)
+    # 10. TI TPS63020DSJR VSON-14 (3.0 x 4.0mm, 0.5mm pitch + EP 15 w/ 2x3 window-pane paste)
     b = fp_header("TI_TPS63020DSJR_VSON-14", "TI TPS63020DSJR VSON-14-EP 3x4mm 3A buck-boost (C15483)", "vson14 tps63020")
     b += rect_lines(-1.97, -2.12, 1.97, 2.12, "F.CrtYd", 0.05)
     b += rect_lines(-1.50, -2.00, 1.50, 2.00, "F.Fab", 0.1)
@@ -306,10 +380,10 @@ def gen_all_footprints():
         y = (i - 3.0) * 0.50
         b += pad_smd(str(i + 1), -1.45, y, 0.80, 0.28)
         b += pad_smd(str(14 - i), 1.45, y, 0.80, 0.28)
-    b += pad_smd("15", 0.0, 0.0, 1.55, 3.20)
+    b += pad_smd_epad_window("15", 0.0, 0.0, 1.55, 3.20, 2, 3, coverage=0.55, gap=0.20, margin=0.10)
     write_fp("TI_TPS63020DSJR_VSON-14", b)
 
-    # 11. NXP PCA9535AHF,128 HWQFN-24 (4.0 x 4.0mm, 0.5mm pitch + EP 25)
+    # 11. NXP PCA9535AHF,128 HWQFN-24 (4.0 x 4.0mm, 0.5mm pitch + EP 25 w/ 2x2 window-pane paste)
     b = fp_header("NXP_PCA9535AHF_HWQFN-24", "NXP PCA9535AHF HWQFN-24 4x4mm 16-bit I2C expander (C2669654)", "hwqfn24 pca9535")
     b += rect_lines(-2.42, -2.42, 2.42, 2.42, "F.CrtYd", 0.05)
     b += rect_lines(-2.00, -2.00, 2.00, 2.00, "F.Fab", 0.1)
@@ -319,10 +393,10 @@ def gen_all_footprints():
         b += pad_smd(str(i + 7), off, 1.95, 0.25, 0.70)         # Bot: 7..12 (left->right)
         b += pad_smd(str(i + 13), 1.95, -off, 0.70, 0.25)       # Right: 13..18 (bot->top)
         b += pad_smd(str(i + 19), -off, -1.95, 0.25, 0.70)      # Top: 19..24 (right->left)
-    b += pad_smd("25", 0.0, 0.0, 2.50, 2.50)
+    b += pad_smd_epad_window("25", 0.0, 0.0, 2.50, 2.50, 2, 2, coverage=0.55, gap=0.25, margin=0.12)
     write_fp("NXP_PCA9535AHF_HWQFN-24", b)
 
-    # 12. Maxim MAX17048G+T10 DFN-8 (2.0 x 2.0mm + EP 9)
+    # 12. Maxim MAX17048G+T10 DFN-8 (2.0 x 2.0mm + EP 9 w/ 2x1 segmented paste)
     b = fp_header("Maxim_MAX17048G_DFN-8", "MAX17048G+T10 TDFN-8 2x2mm fuel gauge (C2682616)", "dfn8 max17048")
     b += rect_lines(-1.12, -1.40, 1.12, 1.40, "F.CrtYd", 0.05)
     b += rect_lines(-1.00, -1.00, 1.00, 1.00, "F.Fab", 0.1)
@@ -330,19 +404,27 @@ def gen_all_footprints():
         x = (i - 1.5) * 0.50
         b += pad_smd(str(i + 1), x, 0.95, 0.28, 0.65)           # Bot: 1..4
         b += pad_smd(str(8 - i), x, -0.95, 0.28, 0.65)          # Top: 8..5
-    b += pad_smd("9", 0.0, 0.0, 1.55, 0.85)
+    b += pad_smd_epad_window("9", 0.0, 0.0, 1.55, 0.85, 2, 1, coverage=0.58, gap=0.18, margin=0.08)
     write_fp("Maxim_MAX17048G_DFN-8", b)
 
-    # 13. InvenSense ICS-43434 LGA-6 (3.50 x 2.65mm + acoustic port)
-    b = fp_header("InvenSense_ICS-43434_LGA-6", "TDK InvenSense ICS-43434 I2S MEMS mic (C5656610)", "lga6 mic")
-    b += rect_lines(-2.05, -1.65, 2.05, 1.65, "F.CrtYd", 0.05)
+    # 13. InvenSense ICS-43434 LGA-6 (DS-000069 v1.2 Fig 3/13/14/15: 3.50 x 2.65 x 0.98mm U-pattern + Pad 3 annular seal ring)
+    b = fp_header("InvenSense_ICS-43434_LGA-6", "TDK InvenSense ICS-43434 I2S MEMS mic DS-000069 (C5656610)", "lga6 mic")
+    b += rect_lines(-1.95, -1.525, 1.95, 1.525, "F.CrtYd", 0.05)
     b += rect_lines(-1.75, -1.325, 1.75, 1.325, "F.Fab", 0.1)
-    # 6 bottom LGA pads + ground ring around 0.9mm acoustic port at x=-0.95, y=0
-    mic_pads = [("1", 1.25, -0.80), ("2", 1.25, 0.0), ("3", 1.25, 0.80),
-                ("4", 0.25, 0.80), ("5", 0.25, 0.0), ("6", 0.25, -0.80)]
+    b += silk_dot(1.92, -1.25, 0.10)  # Pin 1 (WS) top-right corner per Fig 3 rotated 90 deg CCW (port at -X)
+    # 5 rectangular 1:1 signal/power pads (0.522 x 0.600mm) in U-pattern; exact offsets from Fig 13 & Fig 15
+    mic_pads = [
+        ("1", 1.3640, -0.9000),  # WS (outer top-right, Pin 1)
+        ("2", 0.5420, -0.9000),  # LR (inner top)
+        ("4", 0.5420,  0.9000),  # SCK (inner bottom)
+        ("5", 1.3640,  0.9000),  # VDD (outer bottom-right)
+        ("6", 1.3640,  0.0000),  # SD (outer middle-right)
+    ]
     for nm, x, y in mic_pads:
-        b += pad_smd(nm, x, y, 0.65, 0.45)
-    b += pad_npth(-0.95, 0.0, 0.90)
+        b += pad_smd(nm, x, y, 0.522, 0.600)
+    # Pad 3 (GND): concentric annular solder seal ring (OD=1.625, ID=1.025mm) + 4-quadrant F.Paste around 0.80mm NPTH bottom acoustic port
+    b += pad_smd_annular("3", -0.7100, 0.0000, od=1.625, id_mm=1.025, paste_gap=0.10, paste_id=1.125)
+    b += pad_npth(-0.710, 0.000, 0.80)
     write_fp("InvenSense_ICS-43434_LGA-6", b)
 
     # 14. YSMC0320H-1R5MB (3.0 x 3.0 x 2.0mm power inductor)
@@ -353,13 +435,14 @@ def gen_all_footprints():
     b += pad_smd("2", 1.05, 0.0, 1.10, 2.70)
     write_fp("YSMC0320H-1R5MB_3x3", b)
 
-    # 15. Dragonstate HDK-150808ZA-8P (15x8x2.5mm spring speaker, C52164134; 2 ENIG landing pads at +X end)
+    # 15. Dragonstate HDK-150808ZA-8P (15x8x2.5mm spring speaker, C52164134; DSE-5039 Rev 1 p.6 opposite-end ENIG pads 13.75mm c-c)
     b = fp_header("Dragonstate_HDK-150808ZA-8P", "Dragonstate HDK-150808ZA-8P 15x8x2.5mm spring speaker (C52164134)", "speaker")
-    b += rect_lines(-7.75, -4.25, 7.75, 4.25, "F.CrtYd", 0.05)
+    b += rect_lines(-7.90, -4.25, 7.90, 4.25, "F.CrtYd", 0.05)
     b += rect_lines(-7.50, -4.00, 7.50, 4.00, "F.Fab", 0.1)
-    # Right-end spring contact pads (13.75mm inner span -> x=+6.50mm, y=+-1.80mm)
-    b += pad_smd_nopaste("1", 6.50, -1.80, 1.60, 1.80)
-    b += pad_smd_nopaste("2", 6.50,  1.80, 1.60, 1.80)
+    b += silk_dot(-6.875, 1.55, 0.12)  # '+' Pad 1 polarity mark
+    # Opposite-end compression spring contact pads at x=+-6.875mm (13.75mm c-c), y=+3.00mm (no solder paste)
+    b += pad_smd_nopaste("1", -6.875, 3.00, 1.60, 2.00)
+    b += pad_smd_nopaste("2",  6.875, 3.00, 1.60, 2.00)
     write_fp("Dragonstate_HDK-150808ZA-8P", b)
 
     # 16. K2-1107ST-A4DW-06 (retained in lib for reference; SW1/SW2/SW4 use SW_SPST_EVQP7C C388883!)
@@ -372,22 +455,26 @@ def gen_all_footprints():
     b += pad_smd("3", 2.85, 1.00, 1.00, 1.20)
     write_fp("K2-1107ST-A4DW-06", b)
 
-    # 17. K3-1311S-F1 (9.7 x 2.7mm SP3T slide switch)
-    b = fp_header("K3-1311S-F1", "K3-1311S-F1 3-position SP3T privacy slide switch (C2911497)", "switch slide sp3t")
-    b += rect_lines(-4.90, -1.55, 4.90, 1.55, "F.CrtYd", 0.05)
-    b += rect_lines(-4.70, -1.35, 4.70, 1.35, "F.Fab", 0.1)
-    for nm, x in [("1", -3.00), ("2", -1.00), ("3", 1.00), ("4", 3.00)]:
-        b += pad_smd(nm, x, -1.20, 0.70, 1.10)
-    b += pad_smd("5", -3.95, 1.00, 0.90, 0.90)
-    b += pad_smd("5", 3.95, 1.00, 0.90, 0.90)
+    # 17. Korean Hroparts K3-1311S-F1 (C2911497 p.1 PCB Pattern Layout: leads +-3.00/+-1.50, shell +-5.30 [9.60..11.60], 2x 0.90mm NPTH @ +-2.50)
+    b = fp_header("K3-1311S-F1", "HRO K3-1311S-F1 3-position SP3T privacy slide switch (C2911497)", "switch slide sp3t")
+    b += rect_lines(-5.95, -2.85, 5.95, 1.00, "F.CrtYd", 0.05)
+    b += rect_lines(-5.25, -1.85, 5.25, 0.85, "F.Fab", 0.1)
+    b += silk_dot(-3.85, -2.10, 0.12)
+    for nm, x in [("1", -3.000), ("2", -1.500), ("3", 1.500), ("4", 3.000)]:
+        b += pad_smd(nm, x, -2.075, 0.90, 1.25)
+    b += pad_smd("5", -5.300, 0.000, 1.00, 0.90)
+    b += pad_smd("5",  5.300, 0.000, 1.00, 0.90)
+    b += pad_npth(-2.500, 0.000, 0.90)
+    b += pad_npth( 2.500, 0.000, 0.90)
     write_fp("K3-1311S-F1", b)
 
-    # 18. C0820B006F Coin ERM Motor (relocated to Tier-3 bay south of BT1 -> compact 3.5 x 2.0mm PCB solder pads)
+    # 18. C0820B006F Coin ERM Motor (relocated to Tier-3 bay south of BT1 -> compact 3.5 x 2.0mm nopaste hand-solder pads)
     b = fp_header("C0820B006F_ERM", "C0820B006F 8.5x8.5x2.0mm coin ERM motor 3.5x2.0mm solder pads (C2894728)", "motor erm")
     b += rect_lines(-1.80, -1.05, 1.80, 1.05, "F.CrtYd", 0.05)
     b += rect_lines(-1.75, -1.00, 1.75, 1.00, "F.Fab", 0.1)
-    b += pad_smd("1", -0.85, 0.00, 1.10, 1.40)
-    b += pad_smd("2",  0.85, 0.00, 1.10, 1.40)
+    b += silk_dot(-1.60, -0.95, 0.10)
+    b += pad_smd_nopaste("1", -0.85, 0.00, 1.10, 1.40)
+    b += pad_smd_nopaste("2",  0.85, 0.00, 1.10, 1.40)
     write_fp("C0820B006F_ERM", b)
 
     # 19. MFF2 eUICC DFN-8 (5.0 x 6.0mm, DNP)
@@ -406,26 +493,41 @@ def gen_all_footprints():
     b += rect_lines(-1.0, -1.0, 1.0, 1.0, "F.Fab", 0.1)
     write_fp("Charm_Assembly_Only", b)
 
-    # 21. Battery wire solder pads (BT1 leads +VBAT / GND)
+    # 21. Battery wire solder pads (BT1 leads +VBAT / GND; nopaste hand-solder ENIG pads)
     b = fp_header("Charm_Pad_2P_Batt", "2-pad LiPo battery wire solder pads (+VBAT, GND)", "battery pads")
     b += rect_lines(-2.2, -1.5, 2.2, 1.5, "F.CrtYd", 0.05)
-    b += pad_smd("1", -1.1, 0.0, 1.6, 2.0)
-    b += pad_smd("2", 1.1, 0.0, 1.6, 2.0)
+    b += silk_dot(-2.1, -1.2, 0.12)
+    b += pad_smd_nopaste("1", -1.1, 0.0, 1.6, 2.0)
+    b += pad_smd_nopaste("2",  1.1, 0.0, 1.6, 2.0)
     write_fp("Charm_Pad_2P_Batt", b)
 
-    # 22. NFC PCB coil tap & GPIO0 BOOT recovery pad
-    b = fp_header("Charm_NFC_Loop_2P", "2-pad feed tap for 13.56MHz NFC PCB coil", "nfc coil")
-    b += rect_lines(-1.5, -1.0, 1.5, 1.0, "F.CrtYd", 0.05)
-    b += pad_smd("1", -0.6, 0.0, 0.6, 1.0)
-    b += pad_smd("2", 0.6, 0.0, 0.6, 1.0)
+    # 22. Molex 1462360111 (C17350773) 27.3x23.0x0.27mm ferrite-backed 13.56MHz NFC FPC direct-solder pads (2.50mm c-c, nopaste)
+    b = fp_header("Charm_NFC_Loop_2P", "2-pad 2.50mm-pitch feed for Molex 1462360111 (C17350773) 13.56MHz ferrite NFC FPC", "nfc coil 1462360111")
+    b += rect_lines(-2.35, -1.45, 2.35, 1.45, "F.CrtYd", 0.05)
+    b += rect_lines(-2.25, -1.25, 2.25, 1.25, "F.Fab", 0.1)
+    b += pad_smd_nopaste("1", -1.25, 0.0, 1.80, 2.50)
+    b += pad_smd_nopaste("2",  1.25, 0.0, 1.80, 2.50)
     write_fp("Charm_NFC_Loop_2P", b)
+
+    # 22b. JLCPCB PCBA Global Optical Fiducial (1.0mm bare ENIG Cu dot, 2.0mm solder-mask opening, no paste, exclude BOM/CPL)
+    b = fp_header(
+        "Charm_Fiducial_1mm_Mask2mm",
+        "JLCPCB global optical fiducial 1.0mm Cu / 2.0mm mask opening",
+        "fiducial jlcpcb",
+        attrs=("smd", "exclude_from_pos_files", "exclude_from_bom"),
+        ref_y=-1.5, val_y=1.5,
+    )
+    b += '\t(fp_circle (center 0 0) (end 1.15 0) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))\n'
+    b += '\t(fp_circle (center 0 0) (end 1.00 0) (stroke (width 0.10) (type solid)) (fill no) (layer "F.Fab"))\n'
+    b += '\t(pad "" smd circle (at 0 0) (size 1.0000 1.0000) (layers "F.Cu" "F.Mask") (solder_mask_margin 0.5000))\n'
+    write_fp("Charm_Fiducial_1mm_Mask2mm", b)
 
     b = fp_header("Charm_TestPad_1P", "1mm bare copper test/boot pad", "testpad")
     b += rect_lines(-0.7, -0.7, 0.7, 0.7, "F.CrtYd", 0.05)
     b += pad_smd_nopaste("1", 0.0, 0.0, 1.0, 1.0)
     write_fp("Charm_TestPad_1P", b)
 
-    # 23. AT6558R-5N32 QFN-40-1EP 5.0x5.0x0.90mm P0.40mm EP3.4x3.4mm (C500608, at6_pkg-22.png)
+    # 23. AT6558R-5N32 QFN-40-1EP 5.0x5.0x0.90mm P0.40mm EP3.4x3.4mm (C500608, at6_pkg-22.png, 3x3 window-pane EPAD paste)
     b = fp_header("QFN-40-1EP_5x5mm_P0.4mm_EP3.4x3.4mm", "AT6558R-5N32 QFN-40 5x5x0.90mm P0.4mm EP3.4x3.4mm (C500608)", "qfn40 at6558r gnss", ref_y=-3.2, val_y=3.2)
     b += rect_lines(-2.85, -2.85, 2.85, 2.85, "F.CrtYd", 0.05)
     b += rect_lines(-2.50, -2.50, 2.50, 2.50, "F.Fab", 0.1)
@@ -436,18 +538,20 @@ def gen_all_footprints():
         b += pad_smd(str(i + 11),  off,   2.40, 0.22, 0.65)      # Bot: 11..20 (left->right)
         b += pad_smd(str(i + 21),  2.40, -off, 0.65, 0.22)       # Right: 21..30 (bot->top)
         b += pad_smd(str(i + 31), -off,  -2.40, 0.22, 0.65)      # Top: 31..40 (right->left)
-    b += pad_smd("41", 0.0, 0.0, 3.40, 3.40)
+    b += pad_smd_epad_window("41", 0.0, 0.0, 3.40, 3.40, 3, 3, coverage=0.55, gap=0.25, margin=0.15)
     write_fp("QFN-40-1EP_5x5mm_P0.4mm_EP3.4x3.4mm", b)
 
-    # 24. TAI-SAW TA0757A 1575.42 MHz SAW Filter 1.4x1.1x0.70mm 5-pad (C498204, saw_ta0757a_p-4.png)
-    b = fp_header("SAW_5P_1.4x1.1mm", "TAI-SAW TA0757A 1575.42MHz SAW Filter 1.4x1.1x0.70mm (C498204)", "saw 1575mhz ta0757a", ref_y=-1.2, val_y=1.2)
-    b += rect_lines(-1.05, -0.90, 1.05, 0.90, "F.CrtYd", 0.05)
+    # 24. TAI-SAW TA0757A 1575.42 MHz SAW Filter 1.4x1.1x0.70mm 5-pad (C498204 Rev 13 p.3 Top View & p.4 E. PCB Footprint)
+    # Top view (input C at -X): B top-mid (GND), A top-right (Output), D bot-mid (GND), E bot-right (GND); 0.25mm gaps
+    b = fp_header("SAW_5P_1.4x1.1mm", "TAI-SAW TA0757A 1575.42MHz SAW Filter 1.4x1.1x0.70mm Top View (C498204)", "saw 1575mhz ta0757a", ref_y=-1.2, val_y=1.2)
+    b += rect_lines(-0.95, -0.80, 0.95, 0.80, "F.CrtYd", 0.05)
     b += rect_lines(-0.70, -0.55, 0.70, 0.55, "F.Fab", 0.1)
+    b += silk_dot(-0.92, -0.52, 0.10)  # Pin C (Input) orientation marker
     b += pad_smd("C", -0.5875,  0.0000, 0.425, 0.325)  # Input (left center)
-    b += pad_smd("D",  0.0000, -0.3875, 0.250, 0.525)  # GND (top middle)
-    b += pad_smd("E",  0.5875, -0.4875, 0.425, 0.325)  # GND (top right)
-    b += pad_smd("B",  0.0000,  0.3875, 0.250, 0.525)  # GND (bot middle)
-    b += pad_smd("A",  0.5875,  0.4875, 0.425, 0.325)  # Output (bot right)
+    b += pad_smd("B",  0.0000, -0.3875, 0.250, 0.525)  # GND (top middle)
+    b += pad_smd("A",  0.5875, -0.2875, 0.425, 0.325)  # Output (top right — mirrored from p.3 bottom view!)
+    b += pad_smd("D",  0.0000,  0.3875, 0.250, 0.525)  # GND (bottom middle)
+    b += pad_smd("E",  0.5875,  0.2875, 0.425, 0.325)  # GND (bottom right)
     write_fp("SAW_5P_1.4x1.1mm", b)
 
     # 25. Maxim MAX2659ELT+T 6-uDFN 1.0x1.5x0.75mm P0.50mm (C28043, lna_max2659_p-1.png)
@@ -514,6 +618,7 @@ def gen_all_footprints():
         ("Crystal.pretty", "Crystal_SMD_3225-4Pin_3.2x2.5mm.kicad_mod"),
         ("Crystal.pretty", "Crystal_SMD_3215-2Pin_3.2x1.5mm.kicad_mod"),
         ("Diode_SMD.pretty", "D_SOD-323.kicad_mod"),
+        ("Diode_SMD.pretty", "D_SOD-882.kicad_mod"),
         ("LED_SMD.pretty", "LED_0603_1608Metric.kicad_mod"),
     ]
     for lib, fn in copy_fps:
@@ -588,6 +693,31 @@ def gen_all_footprints():
                 r'(fp_rect\n\t\t(start -1.55 -0.83)\n\t\t(end 1.55 0.83)\1(layer "F.CrtYd")',
                 txt, flags=re.S,
             )
+            (PRETTY / fn).write_text(txt)
+        elif fn == "Diodes_DFN1006-3.kicad_mod":
+            # 2N7002KN datasheet: widen Gate/Source pads 1 & 2 by +0.05mm (0.25 -> 0.30mm, keeping 0.15mm gap)
+            txt = (sys_fp / lib / fn).read_text()
+            txt = txt.replace("(size 0.25 0.4)", "(size 0.3 0.4)")
+            (PRETTY / fn).write_text(txt)
+        elif fn == "SW_SPST_EVQP7C.kicad_mod":
+            # Straight-lead Panasonic EVQP7C01P: widen outer pad span 5.00 -> 5.20mm (inner span 2.20mm unchanged)
+            txt = (sys_fp / lib / fn).read_text()
+            txt = txt.replace("(at -1.8 ", "(at -1.85 ").replace("(at 1.8 ", "(at 1.85 ")
+            txt = txt.replace("(size 1.4 1.05)", "(size 1.5 1.05)")
+            (PRETTY / fn).write_text(txt)
+        elif fn == "CP_EIA-3528-21_Kemet-B.kicad_mod":
+            # KEMET T520B107M010ATE070 100uF 10V Case-B polymer tantalum: >=0.15mm polarity silk + explicit '+' anode mark
+            txt = (sys_fp / lib / fn).read_text()
+            txt = re.sub(
+                r'(\(stroke\s+\(width )0\.12(\)\s+\(type solid\)\s+\)\s+\(layer "F\.SilkS"\))',
+                r'\g<1>0.15\2', txt,
+            )
+            plus_silk = (
+                '\n\t(fp_line (start -2.85 0.00) (end -2.45 0.00) (stroke (width 0.16) (type solid)) (layer "F.SilkS"))'
+                '\n\t(fp_line (start -2.65 -0.20) (end -2.65 0.20) (stroke (width 0.16) (type solid)) (layer "F.SilkS"))'
+                '\n\t(fp_line (start -2.35 -1.10) (end -2.35 1.10) (stroke (width 0.18) (type solid)) (layer "F.Fab"))'
+            )
+            txt = txt.replace('\n\t(pad "1"', plus_silk + '\n\t(pad "1"', 1)
             (PRETTY / fn).write_text(txt)
         else:
             shutil.copy2(sys_fp / lib / fn, PRETTY / fn)
@@ -940,6 +1070,14 @@ def gen_symbol_lib():
         width=17.78
     ))
     blocks.append(make_custom_sym(
+        "RT9013-30GB", "U", "RT9013-30GB(Z00)", "Package_TO_SOT_SMD:SOT-23-5",
+        "https://wmsc.lcsc.com/ftps/wm/product/detail?productCode=C130823",
+        "3.0V 500mA LDO Regulator SOT-23-5 (C130823; OV5640 DOVDD+AVDD=3.0V so 3.28V XCLK <= DOVDD+0.3V)",
+        [("VIN", "1", "power_in"), ("EN", "3", "input"), ("GND", "2", "power_in")],
+        [("VOUT", "5", "power_out"), ("NC", "4", "no_connect")],
+        width=17.78
+    ))
+    blocks.append(make_custom_sym(
         "RT9013-15GB", "U", "RT9013-15GB", "Package_TO_SOT_SMD:SOT-23-5",
         "https://www.lcsc.com/datasheet/lcsc_datasheet_1811092014_Richtek-Tech-RT9013-15GB_C22435115.pdf",
         "1.5V 500mA LDO Regulator SOT-23-5 for OV5640 DVDD (C22435115)",
@@ -989,7 +1127,7 @@ def gen_symbol_lib():
         [("VDD", "8", "power_in"), ("VDDIO", "5", "power_in"), ("GND", "7", "power_in"), ("GNDIO", "6", "power_in"),
          ("SDO", "1", "input"), ("CSB", "12", "input"), ("ASDx", "2", "no_connect"), ("ASCx", "3", "no_connect")],
         [("SCx", "13", "input"), ("SDx", "14", "bidirectional"), ("INT1", "4", "output"),
-         ("INT2", "9", "no_connect"), ("OCSB", "10", "no_connect"), ("OSDO", "11", "no_connect")],
+         ("INT2", "9", "no_connect"), ("OCSB", "10", "input"), ("OSDO", "11", "no_connect")],
         width=22.86
     ))
     blocks.append(make_custom_sym(
@@ -1062,16 +1200,16 @@ def gen_symbol_lib():
     blocks.append(make_custom_sym(
         "FPC-24P", "J", "FPC-05F-24PH15", "charm:XUNPU_FPC-05F-24PH15",
         "https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2108171130_XUNPU-FPC-05F-24PH15_C2856821.pdf",
-        "OV5640-FF / OV2640 24P 0.5mm DVP Camera FPC (C2856821)",
+        "OV5640-FF 24P 0.5mm Bottom-Contact DVP Camera FPC (C2856821; reversed k->25-k mating)",
         [(f"P{i}", str(i), "passive") for i in range(1, 13)],
-        [(f"P{i}", str(i), "passive") for i in range(13, 25)],
+        [(f"P{i}", str(i), "passive") for i in range(13, 25)] + [("SHIELD", "MP", "power_in")],
         width=22.86
     ))
     blocks.append(make_custom_sym(
         "FPC-8P", "J", "FPC-05F-8PH15", "charm:XUNPU_FPC-05F-8PH15",
         "", "Top-Edge FP1 8P 0.5mm SPI Fingerprint FPC (C2856815)",
         [(f"P{i}", str(i), "passive") for i in range(1, 5)],
-        [(f"P{i}", str(i), "passive") for i in range(5, 9)],
+        [(f"P{i}", str(i), "passive") for i in range(5, 9)] + [("SHIELD", "MP", "power_in")],
         width=17.78
     ))
     blocks.append(make_custom_sym(
@@ -1098,11 +1236,32 @@ def gen_symbol_lib():
         width=20.32
     ))
     blocks.append(make_custom_sym(
-        "ESDA6V1W5", "D", "ESDA6V1W5", "Package_TO_SOT_SMD:SOT-353_SC-70-5",
-        "", "5-Line SIM ESD Protection SOT-323-5",
+        "ESDALC6V1W5", "D", "ESDALC6V1W5", "charm:SOT-353_SC-70-5",
+        "https://www.st.com/resource/en/datasheet/esdalc6v1w5.pdf",
+        "ST ESDALC6V1W5 Ultra-Low-Cap (7.5pF) 4-Line SIM ESD Array SOT-323-5 (C703691)",
         [("IO1", "1", "passive"), ("GND", "2", "power_in"), ("IO2", "3", "passive")],
         [("IO3", "4", "passive"), ("IO4", "5", "passive")],
         width=15.24
+    ))
+    blocks.append(make_custom_sym(
+        "PESD5V0S1BL", "D", "PESD5V0S1BL,315", "charm:D_SOD-882",
+        "https://assets.nexperia.com/documents/data-sheet/PESD5V0S1BL.pdf",
+        "Nexperia PESD5V0S1BL,315 Bidirectional 5V ESD TVS SOD-882/DFN1006-2 (C84374)",
+        [("A1", "1", "passive")], [("A2", "2", "passive")],
+        width=12.70
+    ))
+    blocks.append(make_custom_sym(
+        "SN74LVC2G34", "U", "SN74LVC2G34DCKR", "charm:SOT-363_SC-70-6",
+        "https://www.ti.com/lit/ds/symlink/sn74lvc2g34.pdf",
+        "TI SN74LVC2G34DCKR Dual Non-Inverting Buffer w/ I_off Partial-Power-Down SC-70-6 (C14461)",
+        [("1A", "1", "input"), ("2A", "3", "input"), ("GND", "2", "power_in")],
+        [("1Y", "6", "output"), ("2Y", "4", "output"), ("VCC", "5", "power_in")],
+        width=17.78
+    ))
+    blocks.append(make_custom_sym(
+        "Fiducial_JLC", "FID", "Fiducial_1mm", "charm:Charm_Fiducial_1mm_Mask2mm",
+        "", "JLCPCB global optical fiducial (1.0mm ENIG Cu, 2.0mm mask opening, excluded from BOM/CPL)",
+        [], [], width=12.70
     ))
     blocks.append(make_custom_sym(
         "U_FL_Coax", "J", "U.FL-R-SMT-1(10)", "Connector_Coaxial:U.FL_Hirose_U.FL-R-SMT-1_Vertical",
@@ -1140,8 +1299,10 @@ def gen_symbol_lib():
     ))
     blocks.append(make_custom_sym(
         "SW_SP3T_Slide", "SW", "K3-1311S-F1", "charm:K3-1311S-F1",
-        "", "3-Position SP3T Privacy Slide Switch",
-        [("LOCK", "1", "passive"), ("COM", "2", "passive")], [("LIVE", "3", "passive"), ("MIC_OFF", "4", "passive"), ("SHIELD", "5", "power_in")], width=17.78
+        "https://wmsc.lcsc.com/ftps/wm/product/detail?productCode=C2911497",
+        "HRO K3-1311S-F1 3-Position SP3T Privacy Slide Switch (Pin 3=COM: 3-1 LOCK, 3-2 LIVE, 3-4 MIC_OFF)",
+        [("T1_LOCK", "1", "passive"), ("T2_LIVE", "2", "passive")],
+        [("COM", "3", "passive"), ("T3_MICOFF", "4", "passive"), ("SHIELD", "5", "power_in")], width=17.78
     ))
     blocks.append(make_custom_sym(
         "Assembly_BOM_Item", "U", "Assembly_Item", "charm:Charm_Assembly_Only",
@@ -1154,8 +1315,9 @@ def gen_symbol_lib():
         [("+", "1", "passive"), ("-", "2", "power_in")], [], width=15.24
     ))
     blocks.append(make_custom_sym(
-        "NFC_Loop_2P", "L", "NFC_PCB_Loop_13MHz", "charm:Charm_NFC_Loop_2P",
-        "", "13.56MHz Rear Perimeter PCB NFC Antenna Loop",
+        "NFC_Loop_2P", "L", "1462360111", "charm:Charm_NFC_Loop_2P",
+        "https://wmsc.lcsc.com/ftps/wm/product/detail?productCode=C17350773",
+        "Molex 1462360111 27.3x23.0x0.27mm Ferrite-Backed 13.56MHz NFC FPC Coil (C17350773)",
         [("AC0", "1", "passive"), ("AC1", "2", "passive")], [], width=15.24
     ))
     blocks.append(make_custom_sym(
@@ -1195,9 +1357,9 @@ def gen_symbol_lib():
         at_left, at_right, width=30.48
     ))
     blocks.append(make_custom_sym(
-        "TCXO_4P", "Y", "1XXD26000MAA", "charm:Crystal_SMD_2016-4Pin_2.0x1.6mm",
-        "https://datasheet.lcsc.com/datasheet/pdf/baa05572e4a6d21d26cda8e6eb2263dc.pdf?productCode=C135223",
-        "KDS 1XXD26000MAA 26.000MHz +-0.5ppm TCXO 2.0x1.6x0.70mm (C135223)",
+        "TCXO_4P", "Y", "1T026000VX", "charm:Crystal_SMD_2016-4Pin_2.0x1.6mm",
+        "https://wmsc.lcsc.com/ftps/wm/product/detail?productCode=C47018482",
+        "HXC 1T026000VX 26.000MHz 1.8-3.3V +-0.5ppm Clipped-Sine TCXO 2.0x1.6mm -40~+85C (C47018482)",
         [("VCC", "4", "power_in"), ("GND1", "1", "power_in")],
         [("OUT", "3", "output"), ("GND2", "2", "power_in")],
         width=17.78
@@ -1289,7 +1451,7 @@ def gen_symbol_lib():
     p3v3_tpl = extract_sys_symbol("power.kicad_sym", "+3V3", "+3V3")
     for rail in [
         "+VBUS", "+VBAT", "+VSYS", "+3V3", "+1V8", "+2V8", "+1V5",
-        "+3V3_DISP", "+3V3_AUDIO", "+3V3_CAM", "+1V8_CAM", "+2V8_CAM", "+1V5_CAM", "+1V2_CAM",
+        "+3V3_DISP", "+3V3_AUDIO", "+3V3_CAM", "+1V8_CAM", "+2V8_CAM", "+3V0_CAM", "+1V5_CAM", "+1V2_CAM",
         "+3V3_FP", "+3V3_SENS", "+3V3_CELL", "+1V8_CELL", "+3V3_GNSS",
     ]:
         r_blk = p3v3_tpl.replace('"+3V3_', f'"{rail}_').replace('"+3V3"', f'"{rail}"')

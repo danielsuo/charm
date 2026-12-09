@@ -44,8 +44,9 @@ esp_err_t charm_power_sample_status(charm_exp_t *exp, const charm_i2c_ops_t *i2c
     if (err != ESP_OK) {
         return err;
     }
-    /* CHG_STAT_N is active-low open-drain on P0.3. */
+    /* CHG_STAT_N is active-low open-drain on U15 P0.3. */
     out->chg_active = ((exp_in & CHARM_EXP_CHG_STAT_N) == 0u);
+    out->chg_done_or_suspended = out->usb_vbus_present && !out->chg_active;
 
     charm_fg_reading_t fg = {0};
     err = charm_fg_read(i2c, &fg);
@@ -57,6 +58,23 @@ esp_err_t charm_power_sample_status(charm_exp_t *exp, const charm_i2c_ops_t *i2c
     out->low_battery = charm_power_is_low_bat(fg.vcell_mv, fg.soc_pct);
     out->critical_battery = charm_power_is_critical_bat(fg.vcell_mv);
     return ESP_OK;
+}
+
+esp_err_t charm_power_sample_status2(charm_exp_t *exp, charm_exp_t *exp2,
+                                     const charm_i2c_ops_t *i2c,
+                                     charm_power_status_t *out)
+{
+    bool vbus = false;
+    if (exp2 && exp2->initialized) {
+        uint16_t exp2_in = 0xFFFFu;
+        esp_err_t err = charm_exp_read_inputs(exp2, &exp2_in);
+        if (err != ESP_OK) {
+            return err;
+        }
+        /* U5 BQ24074 PGOOD# is active-low open-drain on U26 P0.7. */
+        vbus = ((exp2_in & CHARM_EXP2_USB_PGOOD_N) == 0u);
+    }
+    return charm_power_sample_status(exp, i2c, vbus, out);
 }
 
 esp_err_t charm_power_prepare_deep_sleep2(charm_exp_t *exp, charm_exp_t *exp2,

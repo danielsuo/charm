@@ -30,8 +30,9 @@ static esp_err_t build_cat1_bis_cmds(const charm_modem_profile_t *self,
     cmds_out[k++] = "ATE0";
     cmds_out[k++] = "AT+CMEE=2";
 #if !defined(ESP_PLATFORM) || defined(CONFIG_CHARM_CELLULAR_SIM_DET_HOTPLUG)
-    /* S2 J8 (XUNPU SMN-305-ARP7): S/W opens high (+1V8_CELL via R52) when card inserted -> U3 Pin 79 USIM_DET. */
-    cmds_out[k++] = "AT+QSIMDET=1,1";
+    /* S2 J8 (XUNPU SMN-305-ARP7 C720512): SW closes to C5 GND (active-LOW) when Nano-SIM
+     * is inserted, opens to +1V8_CELL (R52 100k PU) when removed -> AT+QSIMDET=1,0. */
+    cmds_out[k++] = "AT+QSIMDET=1,0";
 #endif
     cmds_out[k++] = "AT+CPIN?";
     cmds_out[k++] = apn_cmd_buf;
@@ -77,13 +78,13 @@ static const charm_modem_profile_t s_profile_cat1_bis = {
     .name = "eg800q-na-cat1-bis",
     .timings = {
         .rail_settle_ms = 100u,
-        .pwrkey_on_ms = 600u,
-        .pwrkey_off_ms = 650u,
+        .pwrkey_on_ms = 600u,   /* EG800Q min >= 500 ms */
+        .pwrkey_off_ms = 750u,  /* EG800Q min >= 650 ms (+100 ms margin) */
         .boot_wait_ms = 3000u,
-        .reset_pulse_ms = 250u,
+        .reset_pulse_ms = 350u, /* EG800Q Hardware Design: 300..460 ms low pulse */
         .default_baud = CHARM_MODEM_BAUD_INIT,
     },
-    .shutdown_cmd = "AT+QPOWD",
+    .shutdown_cmd = "AT+QPOWD=1",
     .build_init_cmds = build_cat1_bis_cmds,
 };
 

@@ -20,3 +20,10 @@ This repository integrates unmodified upstream open-source components:
    - espressif/esp_lvgl_adapter (0.6.4, Apache-2.0)
    - lvgl/lvgl (9.5.0, MIT)
    - espressif/esp_codec_dev (~1.5, Apache-2.0)
+
+3. Bosch Sensortec BMI270_SensorAPI Configuration Image (v2.86.1)
+   (https://github.com/boschsensortec/BMI270_SensorAPI,
+   firmware/components/board_charm_v6/bmi270_config_blob.h)
+   Copyright (c) 2023 Bosch Sensortec GmbH. All rights reserved.
+   Licensed under the BSD-3-Clause License
+

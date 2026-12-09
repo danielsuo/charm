@@ -10,7 +10,7 @@ radio, and LTE Cat-1 bis (`EG800Q-NA` + `Nano-SIM`) cellular fallback.
 - Hold `TALK` (`SW1`) to record a voice note for Muse; replies appear on the
   368x448 AMOLED display and play on the speaker when enabled.
 - Press `SNAP` (`SW2`) to capture a 5 MP (`2592x1944`) JPEG (`<= 1 MiB`) photo
-  note via `OV5640-FF` DVP (with `OV2640` fallback), or respond to
+  note via `OV5640-FF` 5 MP DVP, or respond to
   `camera.capture` when explicitly requested.
 - Automatically fails over from Wi-Fi to LTE Cat-1 bis (`EG800Q-NA` PPPoS)
   after 2 min offline, and returns to Wi-Fi-only (modem powered off) after

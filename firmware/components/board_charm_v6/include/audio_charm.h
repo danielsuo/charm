@@ -26,13 +26,21 @@
 extern "C" {
 #endif
 
+/* ICS-43434 (DS-000069) startup wake/settling discard window after BCLK/VDD rise. */
+#define CHARM_MIC_WAKE_DISCARD_MS    50u
+
 typedef struct {
     uint32_t sample_rate_hz;
+    uint32_t mic_discard_frames; /* Remaining stereo frames to zero after mic/clock wake */
     bool initialized;
     bool amp_enabled;
     bool mic_muted;
+    bool tx_clk_enabled;
+    bool rx_clk_enabled;
     charm_exp_t *exp;
 } charm_audio_t;
+
+uint32_t charm_audio_mic_startup_discard_frames(uint32_t sample_rate_hz);
 
 esp_err_t charm_audio_init(charm_audio_t *audio, charm_exp_t *exp, uint32_t sample_rate_hz);
 void charm_audio_deinit(charm_audio_t *audio);

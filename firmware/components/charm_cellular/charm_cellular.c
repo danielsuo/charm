@@ -293,6 +293,13 @@ esp_err_t charm_cellular_power_on(charm_cellular_t *ctx)
         ctx->pre_power_on(ctx->pre_power_on_ctx);
     }
     ctx->state = CHARM_MODEM_STATE_POWERING_ON;
+    ctx->rf_quiesced = false;
+#if defined(ESP_PLATFORM)
+    if (s_uart1_ready) {
+        (void)uart_set_pin(CHARM_MODEM_UART_PORT, CHARM_GPIO_MODEM_TX, CHARM_GPIO_MODEM_RX,
+                           UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
+    }
+#endif
     esp_err_t err = charm_exp_update_outputs(ctx->exp, CHARM_EXP_MODEM_EN, CHARM_EXP_MODEM_RST_CTL);
     if (err != ESP_OK) {
         ctx->state = CHARM_MODEM_STATE_ERROR;
@@ -323,11 +330,71 @@ esp_err_t charm_cellular_power_off(charm_cellular_t *ctx)
                                      ctx->profile->shutdown_cmd,
                                      resp, sizeof(resp), 1500);
         transport_delay(ctx, ctx->profile->timings.pwrkey_off_ms);
+        /* Wait for EG800Q STATUS (U15 P1.7 via U23) to drop (up to 12 s) before cutting MODEM_VBAT. */
+        for (unsigned poll = 0u; poll < 60u; poll++) {
+            uint16_t in = 0u;
+            if (charm_exp_read_inputs(ctx->exp, &in) != ESP_OK ||
+                (in & CHARM_EXP_MODEM_STATUS) == 0u) {
+                break;
+            }
+            transport_delay(ctx, 200u);
+        }
+        transport_delay(ctx, 200u);
     }
+#if defined(ESP_PLATFORM)
+    if (s_uart1_ready) {
+        /* Release UART1 TX/RX to Hi-Z while U17 VCCA (+1V8_CELL) is unpowered. */
+        (void)gpio_set_direction(CHARM_GPIO_MODEM_TX, GPIO_MODE_DISABLE);
+        (void)gpio_set_direction(CHARM_GPIO_MODEM_RX, GPIO_MODE_DISABLE);
+    }
+#endif
     esp_err_t err = charm_exp_update_outputs(ctx->exp, 0u,
                                              CHARM_EXP_MODEM_EN | CHARM_EXP_MODEM_RST_CTL);
+    ctx->rf_quiesced = false;
     ctx->state = (err == ESP_OK) ? CHARM_MODEM_STATE_OFF : CHARM_MODEM_STATE_ERROR;
     return err;
+}
+
+bool charm_cellular_is_rf_tx_active(const charm_cellular_t *ctx)
+{
+    if (!ctx || !ctx->initialized) {
+        return false;
+    }
+    return (ctx->state != CHARM_MODEM_STATE_OFF) && !ctx->rf_quiesced;
+}
+
+esp_err_t charm_cellular_set_rf_quiesced(charm_cellular_t *ctx, bool quiesce)
+{
+    if (!ctx || !ctx->initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (ctx->state == CHARM_MODEM_STATE_OFF) {
+        ctx->rf_quiesced = false;
+        return ESP_OK;
+    }
+    if (ctx->rf_quiesced == quiesce) {
+        return ESP_OK;
+    }
+    if (quiesce && ctx->state == CHARM_MODEM_STATE_PPP_UP) {
+        /* Never drop active PPP data carrier to steal the shared antenna. */
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (!quiesce && ctx->pre_power_on) {
+        /* Ensure U31 RF_SW_GNSS returns to LTE RF1 (CTRL=0) BEFORE re-enabling LTE PA. */
+        ctx->pre_power_on(ctx->pre_power_on_ctx);
+    }
+    char resp[128] = {0};
+    const char *cmd = quiesce ? "AT+CFUN=4" : "AT+CFUN=1";
+    esp_err_t err = ctx->transport.send_at(ctx->transport.ctx, cmd, resp, sizeof(resp), 3000u);
+    if (err != ESP_OK) {
+        return err;
+    }
+    if (quiesce) {
+        /* Allow EG800Q PA + TX front-end to fully ramp down before cold-switching U31. */
+        transport_delay(ctx, 25u);
+    }
+    ctx->rf_quiesced = quiesce;
+    return ESP_OK;
 }
 
 esp_err_t charm_cellular_hard_reset(charm_cellular_t *ctx)
@@ -372,6 +439,32 @@ esp_err_t charm_cellular_connect_at(charm_cellular_t *ctx, bool enter_ppp)
 
     char resp[256] = {0};
     for (size_t i = 0; i < n_cmds; i++) {
+        if (strcmp(cmds[i], "AT+CEREG?") == 0) {
+            /* Poll EPS network registration until home (1) or roaming (5); abort on denied (3). */
+            bool reg_ok = false;
+            for (unsigned attempt = 0u; attempt < 30u; attempt++) {
+                resp[0] = '\0';
+                err = ctx->transport.send_at(ctx->transport.ctx, cmds[i], resp, sizeof(resp), 2000);
+                uint8_t stat = 0u;
+                if (err == ESP_OK && charm_cellular_parse_cereg(resp, &stat)) {
+                    if (stat == 1u || stat == 5u) {
+                        reg_ok = true;
+                        break;
+                    }
+                    if (stat == 3u) {
+                        ctx->state = CHARM_MODEM_STATE_ERROR;
+                        return ESP_FAIL;
+                    }
+                }
+                transport_delay(ctx, 1000u);
+            }
+            if (!reg_ok) {
+                ctx->state = CHARM_MODEM_STATE_ERROR;
+                return ESP_ERR_TIMEOUT;
+            }
+            continue;
+        }
+        resp[0] = '\0';
         err = ctx->transport.send_at(ctx->transport.ctx, cmds[i], resp, sizeof(resp), 2000);
         if (err != ESP_OK) {
             if (strncmp(cmds[i], "AT+QSIMDET=", 11) == 0) {
@@ -447,7 +540,11 @@ bool charm_cellular_parse_cereg(const char *resp, uint8_t *out_stat)
     } else {
         p += 7;
     }
+    const char *eol = strpbrk(p, "\r\n");
     const char *comma = strchr(p, ',');
+    if (comma && eol && comma > eol) {
+        comma = NULL;
+    }
     const char *num_start = comma ? (comma + 1) : p;
     while (*num_start == ' ' || *num_start == '\t') {
         num_start++;

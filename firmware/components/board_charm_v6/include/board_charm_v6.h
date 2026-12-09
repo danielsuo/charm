@@ -84,7 +84,7 @@ extern "C" {
 #define CHARM_GPIO_OLED_CS_N         GPIO_NUM_8   /* ext 10k PU */
 #define CHARM_GPIO_OLED_SCLK         GPIO_NUM_9
 
-/* Direct 8-bit DVP Camera (J6 OV5640-FF 5MP / OV2640 fallback via LCD_CAM; SCCB on +2V8_CAM behind U25 Ch1) */
+/* Direct 8-bit DVP Camera (J6 OV5640-FF 5MP / OV2640 fallback via LCD_CAM; SCCB on +3V0_CAM behind U25 Ch1) */
 #define CHARM_GPIO_CAM_D0            GPIO_NUM_3   /* Y2 (JTAG strap safe: OV2640 off at boot) */
 #define CHARM_GPIO_CAM_D1            GPIO_NUM_10  /* Y3 */
 #define CHARM_GPIO_CAM_D2            GPIO_NUM_12  /* Y4 */
@@ -134,7 +134,7 @@ extern "C" {
  * -------------------------------------------------------------------------- */
 #define CHARM_EXP_LCD_RST_N          (1u << 0)   /* P0.0 Out: DISP1 DO0180FMST08 RESET# (J4 Pin 1) */
 #define CHARM_EXP_TP_RST_N           (1u << 1)   /* P0.1 Out: TP1 FT3168/CST820 RESET# (J4 Pin 14) */
-#define CHARM_EXP_CAM_PWR_EN         (1u << 2)   /* P0.2 Out: U18/U21/U27 (+3V3_CAM / 2.8V DOVDD / 1.5V DVDD) */
+#define CHARM_EXP_CAM_PWR_EN         (1u << 2)   /* P0.2 Out: U18/U21/U27 (+3V3_CAM / +3V0_CAM DOVDD+AVDD / +1V5_CAM DVDD) */
 #define CHARM_EXP_CHG_STAT_N         (1u << 3)   /* P0.3 In : U5 BQ24074 CHG#, 100k PU */
 #define CHARM_EXP_MODEM_EN           (1u << 4)   /* P0.4 Out: U8 EN + U13 ON, 100k PD (S2 J8 Nano-SIM) */
 #define CHARM_EXP_DISP_PWR_EN        (1u << 5)   /* P0.5 Out: U24 TPS22916 +3V3_DISP gate (J4 VCI/VDDIO/DSI_PWR_EN/IM1:0) */
@@ -155,25 +155,35 @@ extern "C" {
     CHARM_EXP_GNSS_PWR_EN | CHARM_EXP_AMP_SD_N)
 
 #define CHARM_EXP_INPUT_MASK ((uint16_t)(~CHARM_EXP_OUTPUT_MASK))
+/* Periodic status inputs excluded from button/wake edge dispatch (TE kept OFF via 0x34). */
+#define CHARM_EXP_NOISY_INPUT_MASK   (CHARM_EXP_GNSS_1PPS | CHARM_EXP_LCD_TE)
 #define CHARM_EXP_BOOT_OUTPUT_STATE  0x0000u
 
 /* --------------------------------------------------------------------------
  * U26 PCA9535AHF,128 (0x21) Secondary 16-bit I2C Expander Bit Masks
  * -------------------------------------------------------------------------- */
-#define CHARM_EXP2_SW1_TALK_N        (1u << 0)   /* P0.0 In : SW1 TALK button, 10k PU -> U26 INT# */
-#define CHARM_EXP2_SW2_SNAP_N        (1u << 1)   /* P0.1 In : SW2 SNAP button, 10k PU -> U26 INT# */
+#define CHARM_EXP2_SW1_TALK_N        (1u << 0)   /* P0.0 In : SW1 TALK button, 100k PU -> U26 INT# */
+#define CHARM_EXP2_SW2_SNAP_N        (1u << 1)   /* P0.1 In : SW2 SNAP button, 100k PU -> U26 INT# */
 #define CHARM_EXP2_MODEM_PWRKEY_CTL  (1u << 2)   /* P0.2 Out: Q3 -> U3 PWRKEY, 100k PD */
 #define CHARM_EXP2_GNSS_RST_N        (1u << 3)   /* P0.3 Out: U29 AT6558R-5N32 RST_N (active-LOW) */
-#define CHARM_EXP2_CAM_PWDN          (1u << 4)   /* P0.4 Out: J6 OV5640/OV2640 PWDN (0=Norm, 1=Sleep, 10k PD) */
-#define CHARM_EXP2_CAM_RST_N         (1u << 5)   /* P0.5 Out: J6 OV5640/OV2640 RESET# (0=Reset, 1=Norm, 10k PD) */
+#define CHARM_EXP2_CAM_PWDN          (1u << 4)   /* P0.4 Out: J6 OV5640-FF PWDN (0=Norm, 1=Sleep, 10k PD) */
+#define CHARM_EXP2_CAM_RST_N         (1u << 5)   /* P0.5 Out: J6 OV5640-FF RESET# (0=Reset, 1=Norm, 10k PD) */
 #define CHARM_EXP2_RF_SW_GNSS        (1u << 6)   /* P0.6 Out: U31 BGS12P2L6E6327 CTRL (0=LTE RF1, 1=GNSS RF2, 10k PD) */
+#define CHARM_EXP2_USB_PGOOD_N       (1u << 7)   /* P0.7 In : U5 BQ24074 PGOOD# (active-LOW VBUS good, R9 100k PU) */
+#define CHARM_EXP2_I2C_MUX_RST_N     (1u << 8)   /* P1.0 Out: U25 TCA9548A RESET# (active-LOW, R75 100k PU; boot=1) */
 
 #define CHARM_EXP2_OUTPUT_MASK ( \
     CHARM_EXP2_MODEM_PWRKEY_CTL | CHARM_EXP2_GNSS_RST_N | \
-    CHARM_EXP2_CAM_PWDN | CHARM_EXP2_CAM_RST_N | CHARM_EXP2_RF_SW_GNSS)
+    CHARM_EXP2_CAM_PWDN | CHARM_EXP2_CAM_RST_N | \
+    CHARM_EXP2_RF_SW_GNSS | CHARM_EXP2_I2C_MUX_RST_N)
 
 #define CHARM_EXP2_INPUT_MASK ((uint16_t)(~CHARM_EXP2_OUTPUT_MASK))
-#define CHARM_EXP2_BOOT_OUTPUT_STATE 0x0000u
+/* Keep U25 TCA9548A RESET# deasserted HIGH (0 uA across R75 100k PU); P1.1..P1.7 inputs held LOW by R76 100k PD. */
+#define CHARM_EXP2_BOOT_OUTPUT_STATE CHARM_EXP2_I2C_MUX_RST_N
+
+/* BQ24074 (U5) Rev A Krypton charger programming (R4=3.9k -> 228 mA ~0.60C; R3=3.4k -> 456 mA USB2 SDP). */
+#define CHARM_BQ24074_ICHG_MA        228u
+#define CHARM_BQ24074_ILIM_MA        456u
 
 /* --------------------------------------------------------------------------
  * Shared I2C0 Addresses (400 kHz on GPIO14 SCL / GPIO15 SDA)

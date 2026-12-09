@@ -111,7 +111,15 @@ void board_charm_deinit(void)
 
 bool board_charm_usb_vbus_present(void)
 {
-    return false;
+    /* U5 BQ24074 PGOOD# is active-LOW open-drain routed to U26 P0.7 (R9 100k PU to +3V3). */
+    if (!s_board.initialized || !s_board.exp2.initialized) {
+        return false;
+    }
+    uint16_t exp2_in = 0xFFFFu;
+    if (charm_exp_read_inputs(&s_board.exp2, &exp2_in) != ESP_OK) {
+        return false;
+    }
+    return ((exp2_in & CHARM_EXP2_USB_PGOOD_N) == 0u);
 }
 
 bool board_charm_pwr_btn_pressed(void)

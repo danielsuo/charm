@@ -20,9 +20,12 @@ typedef struct {
     bool pca_config_written_after_output;
     bool pca_output_zero_at_config;
     bool pca2_config_written_after_output;
-    bool pca2_output_zero_at_config;
+    bool pca2_output_expected_at_config;
     uint8_t fg_regs[32];
     uint8_t bmi_regs[128];
+    uint8_t bmi_cfg_rx[8192];
+    size_t bmi_cfg_bytes;
+    bool bmi_force_init_fail;
     uint8_t cam_regs[16];
     uint8_t ov5640_pid[2];
     uint8_t mux_mask;
@@ -59,9 +62,9 @@ static esp_err_t fake_i2c_write(void *ctx, uint8_t addr7, const uint8_t *tx, siz
         }
         if (reg == PCA9535_REG_CONFIG0) {
             bus->pca2_config_written_after_output = true;
-            bus->pca2_output_zero_at_config =
-                (bus->pca2_regs[PCA9535_REG_OUTPUT0] == 0x00u &&
-                 bus->pca2_regs[PCA9535_REG_OUTPUT1] == 0x00u);
+            uint16_t out2 = (uint16_t)bus->pca2_regs[PCA9535_REG_OUTPUT0] |
+                            ((uint16_t)bus->pca2_regs[PCA9535_REG_OUTPUT1] << 8);
+            bus->pca2_output_expected_at_config = (out2 == CHARM_EXP2_BOOT_OUTPUT_STATE);
         }
         return ESP_OK;
     }
@@ -91,8 +94,29 @@ static esp_err_t fake_i2c_write(void *ctx, uint8_t addr7, const uint8_t *tx, siz
     }
     if (addr7 == CHARM_I2C_ADDR_BMI270 && tx_len >= 2) {
         uint8_t reg = tx[0];
+        if (reg == 0x5Eu) { /* BMI270_REG_INIT_DATA burst window */
+            size_t word_idx = ((size_t)(bus->bmi_regs[0x5Bu] & 0x0Fu)) |
+                              (((size_t)bus->bmi_regs[0x5Cu]) << 4);
+            size_t byte_off = word_idx * 2u;
+            size_t payload = tx_len - 1u;
+            if (byte_off + payload > sizeof(bus->bmi_cfg_rx)) {
+                return ESP_ERR_INVALID_ARG;
+            }
+            /* adv_power_save must be 0 and INIT_CTRL must be 0 during burst load */
+            if ((bus->bmi_regs[0x7Cu] & 0x01u) != 0u || bus->bmi_regs[0x59u] != 0x00u) {
+                return ESP_ERR_INVALID_STATE;
+            }
+            memcpy(&bus->bmi_cfg_rx[byte_off], &tx[1], payload);
+            bus->bmi_cfg_bytes += payload;
+            return ESP_OK;
+        }
         for (size_t i = 1; i < tx_len && (reg + i - 1) < 128; i++) {
             bus->bmi_regs[reg + i - 1] = tx[i];
+        }
+        if (reg == 0x59u && tx[1] == 0x01u) { /* INIT_CTRL=1 finalizes 8 KB ASIC load */
+            bus->bmi_regs[0x21u] = (!bus->bmi_force_init_fail && bus->bmi_cfg_bytes == 8192u)
+                                       ? 0x01u
+                                       : 0x02u;
         }
         return ESP_OK;
     }
@@ -319,22 +343,26 @@ static void test_pca9535_boot_and_masks(void)
     assert(charm_exp_get_output_shadow(&exp) == 0x0000u);
     charm_exp_deinit(&exp);
 
-    /* Secondary U26 PCA9535 (0x21): boots all outputs LOW (0x0000), inputs disjoint from outputs. */
+    /* Secondary U26 PCA9535 (0x21): boots I2C_MUX_RST_N (P1.0) HIGH (0x0100, 0 uA across R75),
+     * all other outputs LOW; P0.7 is USB_PGOOD_N input. */
     charm_exp_t exp2;
     assert(charm_exp_init_cfg(&exp2, &ops, CHARM_I2C_ADDR_PCA9535_2,
                               CHARM_EXP2_OUTPUT_MASK, CHARM_EXP2_BOOT_OUTPUT_STATE) == ESP_OK);
     assert(bus.pca2_config_written_after_output);
-    assert(bus.pca2_output_zero_at_config);
-    assert(charm_exp_get_output_shadow(&exp2) == 0x0000u);
+    assert(bus.pca2_output_expected_at_config);
+    assert(charm_exp_get_output_shadow(&exp2) == CHARM_EXP2_I2C_MUX_RST_N);
     uint16_t cfg2 = (uint16_t)bus.pca2_regs[PCA9535_REG_CONFIG0] |
                     ((uint16_t)bus.pca2_regs[PCA9535_REG_CONFIG1] << 8);
     assert(cfg2 == CHARM_EXP2_INPUT_MASK);
+    assert((CHARM_EXP2_INPUT_MASK & CHARM_EXP2_USB_PGOOD_N) != 0u);
+    assert((CHARM_EXP2_OUTPUT_MASK & CHARM_EXP2_I2C_MUX_RST_N) != 0u);
     assert((CHARM_EXP2_INPUT_MASK & CHARM_EXP2_OUTPUT_MASK) == 0u);
     assert((CHARM_EXP2_INPUT_MASK | CHARM_EXP2_OUTPUT_MASK) == 0xFFFFu);
     assert(charm_exp_set_pin(&exp2, CHARM_EXP2_CAM_RST_N, true) == ESP_OK);
     assert((charm_exp_get_output_shadow(&exp2) & CHARM_EXP2_CAM_RST_N) != 0u);
     assert(charm_exp_prepare_sleep2(&exp2) == ESP_OK);
-    assert(charm_exp_get_output_shadow(&exp2) == 0x0000u);
+    assert(charm_exp_get_output_shadow(&exp2) == CHARM_EXP2_I2C_MUX_RST_N);
+    assert(CHARM_BQ24074_ICHG_MA == 228u && CHARM_BQ24074_ILIM_MA == 456u);
 
     /* P1 regression: U26 INT# clears on Tick 1 read before 2-tick debounce completes;
      * wait timeout MUST cap to <= CHARM_EXP_BTN_DEBOUNCE_WAIT_MS (10ms) while pending. */
@@ -512,19 +540,53 @@ static void test_i2c0_sensors_and_power(void)
     assert(charm_nfc_read_uid(&ops, uid) == ESP_OK);
     assert(uid[0] == 0xE0u && uid[7] == 0xDDu);
 
-    /* Audio AMP_SD_N gating */
+    /* Audio AMP_SD_N gating + Krypton MK1 ICS-43434 startup discard & privacy mute */
+    assert(charm_audio_mic_startup_discard_frames(16000u) >= 800u); /* >= 50 ms wake settling */
     charm_audio_t audio;
     assert(charm_audio_init(&audio, &exp, CHARM_AUDIO_SAMPLE_RATE_HZ) == ESP_OK);
     assert(!audio.amp_enabled);
+    charm_audio_set_mic_muted(&audio, true);
+    int32_t mic_buf[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+    size_t mic_got = 0;
+    assert(charm_audio_read(&audio, mic_buf, 8, &mic_got, 10) == ESP_OK);
+    assert(mic_got == 8u * sizeof(int32_t) && mic_buf[0] == 0 && mic_buf[7] == 0);
     assert(charm_audio_set_amp_enabled(&audio, true) == ESP_OK);
     assert((charm_exp_get_output_shadow(&exp) & CHARM_EXP_AMP_SD_N) != 0u);
     charm_audio_deinit(&audio);
     assert((charm_exp_get_output_shadow(&exp) & CHARM_EXP_AMP_SD_N) == 0u);
 
+    /* Krypton P1: BMI270 8,192 B ASIC config upload + INTERNAL_STATUS==0x01 verification */
+    assert(bus.bmi_cfg_bytes == 8192u && (bus.bmi_regs[0x21u] & 0x0Fu) == 0x01u);
+    assert(bus.bmi_cfg_rx[0] == 0xC8u && bus.bmi_cfg_rx[1] == 0x2Eu); /* Bosch BMI270 magic */
+    bus.bmi_regs[0x21u] = 0x00u;
+    bus.bmi_cfg_bytes = 0u;
+    bus.bmi_force_init_fail = true;
+    assert(charm_imu_init(&ops) != ESP_OK);
+    bus.bmi_force_init_fail = false;
+    bus.bmi_cfg_bytes = 0u;
+    bus.bmi_regs[0x21u] = 0x00u;
+    assert(charm_imu_init(&ops) == ESP_OK && bus.bmi_cfg_bytes == 8192u);
+
+    /* Krypton P1: U5 BQ24074 PGOOD# (active-LOW on U26 P0.7) sampled in charm_power_sample_status2 */
+    charm_power_status_t pst = {0};
+    bus.pca_regs[PCA9535_REG_INPUT0] = (uint8_t)CHARM_EXP_CHG_STAT_N; /* not charging */
+    bus.pca2_regs[PCA9535_REG_INPUT0] = (uint8_t)CHARM_EXP2_USB_PGOOD_N; /* HIGH = no VBUS */
+    assert(charm_power_sample_status2(&exp, &exp2, &ops, &pst) == ESP_OK);
+    assert(!pst.usb_vbus_present && !pst.chg_active && !pst.chg_done_or_suspended);
+    bus.pca2_regs[PCA9535_REG_INPUT0] = 0x00u; /* PGOOD# LOW = valid VBUS */
+    bus.pca_regs[PCA9535_REG_INPUT0] = 0x00u;  /* CHG# LOW = active charging */
+    assert(charm_power_sample_status2(&exp, &exp2, &ops, &pst) == ESP_OK);
+    assert(pst.usb_vbus_present && pst.chg_active && !pst.chg_done_or_suspended);
+    bus.pca_regs[PCA9535_REG_INPUT0] = (uint8_t)CHARM_EXP_CHG_STAT_N; /* PGOOD#=0, CHG#=1 -> done/TS pause */
+    assert(charm_power_sample_status2(&exp, &exp2, &ops, &pst) == ESP_OK);
+    assert(pst.usb_vbus_present && !pst.chg_active && pst.chg_done_or_suspended);
+
     /* P0 #2: BMI270 INT1 must be active-LOW ((val & 0x02) == 0) to match EXT1 ANY_LOW. */
     assert(charm_power_prepare_deep_sleep(&exp, &ops, true, false) == ESP_OK);
     assert(bus.drv_regs[0x01u] == 0x40u); /* DRV2605L standby */
     assert(bus.bmi_regs[0x7Cu] == 0x03u); /* BMI270 low-power sleep */
+    assert(bus.bmi_regs[0x7Du] == 0x04u); /* Accel-only any-motion (gyro+aux off) */
+    assert(bus.bmi_regs[0x56u] == 0x40u); /* any_motion_out mapped via INT1_MAP_FEAT (0x56), not 0x58 */
     assert((bus.bmi_regs[0x53u] & 0x02u) == 0u); /* Active-LOW polarity */
     assert((bus.bmi_regs[0x53u] & 0x08u) != 0u); /* Output driver enabled */
     assert(bus.mux_mask == CHARM_I2C_MUX_CH_NONE);
@@ -538,7 +600,8 @@ static void test_i2c0_sensors_and_power(void)
     assert((charm_exp_get_output_shadow(&exp) &
             (CHARM_EXP_DISP_PWR_EN | CHARM_EXP_LCD_RST_N | CHARM_EXP_TP_RST_N)) ==
            (CHARM_EXP_DISP_PWR_EN | CHARM_EXP_LCD_RST_N | CHARM_EXP_TP_RST_N));
-    /* P1 regression: charm_power_prepare_deep_sleep2 drops U15 GNSS_PWR_EN & U26 modem/GNSS/camera pins cleanly to 0x0000. */
+    /* Krypton: charm_power_prepare_deep_sleep2 drops U15 GNSS_PWR_EN & U26 modem/GNSS/camera/RF pins LOW
+     * while preserving I2C_MUX_RST_N HIGH (0 uA across R75 100k PU). */
     assert(charm_exp_update_outputs(&exp, CHARM_EXP_GNSS_PWR_EN, 0u) == ESP_OK);
     assert(charm_exp_update_outputs(&exp2,
                                     CHARM_EXP2_MODEM_PWRKEY_CTL | CHARM_EXP2_GNSS_RST_N |
@@ -547,7 +610,7 @@ static void test_i2c0_sensors_and_power(void)
                                     0u) == ESP_OK);
     assert(charm_power_prepare_deep_sleep2(&exp, &exp2, &ops, true, false) == ESP_OK);
     assert((charm_exp_get_output_shadow(&exp) & CHARM_EXP_GNSS_PWR_EN) == 0u);
-    assert(charm_exp_get_output_shadow(&exp2) == 0x0000u);
+    assert(charm_exp_get_output_shadow(&exp2) == CHARM_EXP2_I2C_MUX_RST_N);
     charm_i2c0_set_default_mux_mask(CHARM_I2C_MUX_CH_NONE);
     charm_exp_deinit(&exp2);
     charm_exp_deinit(&exp);

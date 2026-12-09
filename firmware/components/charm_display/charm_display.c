@@ -93,14 +93,14 @@ static esp_err_t touch_noop_cb(void *ctx)
  * matching Waveshare 1.8" 368x448 AMOLED QSPI sequence (x_gap = 0).
  */
 static const sh8601_lcd_init_cmd_t s_sh8601_init[] = {
-    {0x11, (uint8_t[]){0x00}, 0, 120},
-    {0x44, (uint8_t[]){0x01, 0xD1}, 2, 0},
-    {0x35, (uint8_t[]){0x00}, 1, 0},                   /* TEON V-blank (J4 Pin 2 LCD_TE) */
+    {0x11, (uint8_t[]){0x00}, 0, 120},                 /* SLPOUT (>=120 ms datasheet wait) */
+    {0x3A, (uint8_t[]){0x55}, 1, 0},                   /* COLMOD 16-bit RGB565 (explicit match w/ CO5300) */
+    {0x34, (uint8_t[]){0x00}, 0, 0},                   /* TEOFF: keep U15 P1.2 quiet (avoid 60 Hz EXP_INT_N storm) */
     {0x53, (uint8_t[]){0x20}, 1, 10},                  /* WRCTRLD brightness control */
     {0x2A, (uint8_t[]){0x00, 0x00, 0x01, 0x6F}, 4, 0}, /* CASET 0..367 */
     {0x2B, (uint8_t[]){0x00, 0x00, 0x01, 0xBF}, 4, 0}, /* RASET 0..447 */
     {0x51, (uint8_t[]){0x00}, 1, 10},
-    {0x29, (uint8_t[]){0x00}, 0, 10},
+    {0x29, (uint8_t[]){0x00}, 0, 20},                  /* DISPON (>=20 ms settle) */
     {0x51, (uint8_t[]){0xFF}, 1, 0},
 };
 
@@ -112,14 +112,14 @@ static const co5300_lcd_init_cmd_t s_co5300_init[] = {
     {0xFE, (uint8_t[]){0x00}, 1, 0},
     {0xC4, (uint8_t[]){0x80}, 1, 0},
     {0x3A, (uint8_t[]){0x55}, 1, 0},                   /* COLMOD 16-bit RGB565 */
-    {0x35, (uint8_t[]){0x00}, 1, 0},                   /* TEON V-blank (J4 Pin 2 LCD_TE) */
+    {0x34, (uint8_t[]){0x00}, 0, 0},                   /* TEOFF: keep U15 P1.2 quiet (avoid 60 Hz EXP_INT_N storm) */
     {0x53, (uint8_t[]){0x20}, 1, 0},
     {0x51, (uint8_t[]){0xFF}, 1, 0},
     {0x63, (uint8_t[]){0xFF}, 1, 0},
     {0x2A, (uint8_t[]){0x00, 0x00, 0x01, 0x6F}, 4, 0}, /* CASET 0..367 */
     {0x2B, (uint8_t[]){0x00, 0x00, 0x01, 0xBF}, 4, 0}, /* RASET 0..447 */
-    {0x11, (uint8_t[]){0x00}, 0, 100},
-    {0x29, (uint8_t[]){0x00}, 0, 0},
+    {0x11, (uint8_t[]){0x00}, 0, 120},                 /* SLPOUT (>=120 ms datasheet wait) */
+    {0x29, (uint8_t[]){0x00}, 0, 20},                  /* DISPON (>=20 ms settle) */
 };
 #endif
 
@@ -417,15 +417,25 @@ void charm_display_set_brightness(int pct)
 static void send_sleep_cb(void *sleep_ptr)
 {
     bool sleep = *(const bool *)sleep_ptr;
-    if (s_io) {
-        esp_lcd_panel_io_tx_param(s_io, (0x02 << 24) | ((sleep ? 0x10 : 0x11) << 8), NULL, 0);
+    if (!s_io) {
+        return;
+    }
+    if (sleep) {
+        esp_lcd_panel_io_tx_param(s_io, (0x02 << 24) | (0x34 << 8), NULL, 0); /* TEOFF */
+        esp_lcd_panel_io_tx_param(s_io, (0x02 << 24) | (0x28 << 8), NULL, 0); /* DISPOFF */
+        vTaskDelay(pdMS_TO_TICKS(20));
+        esp_lcd_panel_io_tx_param(s_io, (0x02 << 24) | (0x10 << 8), NULL, 0); /* SLPIN */
+    } else {
+        esp_lcd_panel_io_tx_param(s_io, (0x02 << 24) | (0x11 << 8), NULL, 0); /* SLPOUT */
+        vTaskDelay(pdMS_TO_TICKS(120));
+        esp_lcd_panel_io_tx_param(s_io, (0x02 << 24) | (0x29 << 8), NULL, 0); /* DISPON */
     }
 }
 
 void charm_display_panel_sleep(bool sleep)
 {
     muse_lcd_bands_run(send_sleep_cb, &sleep);
-    vTaskDelay(pdMS_TO_TICKS(120));
+    vTaskDelay(pdMS_TO_TICKS(sleep ? 120 : 20));
 }
 
 void charm_display_pause(bool pause)
@@ -455,6 +465,14 @@ void charm_display_pause(bool pause)
 void charm_display_safe_off(void)
 {
     charm_i2c0_set_default_mux_mask(CHARM_I2C_MUX_CH_NONE);
+    /* Release QSPI pins to Hi-Z before cutting U24 +3V3_DISP to prevent ESD-clamp back-power. */
+    static const gpio_num_t qspi_pins[] = {
+        CHARM_GPIO_OLED_CS_N, CHARM_GPIO_OLED_SCLK,
+        CHARM_GPIO_OLED_D0, CHARM_GPIO_OLED_D1, CHARM_GPIO_OLED_D2, CHARM_GPIO_OLED_D3,
+    };
+    for (size_t i = 0; i < sizeof(qspi_pins) / sizeof(qspi_pins[0]); i++) {
+        (void)gpio_set_direction(qspi_pins[i], GPIO_MODE_DISABLE);
+    }
     charm_exp_t *exp = (charm_exp_t *)board_charm_expander();
     if (exp && exp->initialized) {
         (void)charm_display_set_power_rails(exp, false);

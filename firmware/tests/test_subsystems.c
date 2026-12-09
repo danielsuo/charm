@@ -218,11 +218,31 @@ static void test_cellular_profiles(charm_exp_t *exp)
     assert(cell1.state == CHARM_MODEM_STATE_PPP_UP);
     assert(mm1.pwrkey_pulsed);
     assert((charm_exp_get_output_shadow(exp) & CHARM_EXP_MODEM_EN) != 0u);
-    assert(has_cmd(&mm1, "AT+QSIMDET=1,1"));
+    assert(has_cmd(&mm1, "AT+QSIMDET=1,0"));
+    assert(!has_cmd(&mm1, "AT+QSIMDET=1,1"));
     assert(has_cmd(&mm1, "AT+CGDCONT=1,\"IP\",\"super\""));
     assert(has_cmd(&mm1, "ATD*99#"));
     assert(!has_cmd(&mm1, "AT+CNMP="));
     assert(!has_cmd(&mm1, "AT+CMNB="));
+
+    /* Krypton P1: AT+CEREG? parsing (stat 1/5 registered; 0/2/3/4 not registered) */
+    uint8_t cereg_stat = 99u;
+    assert(charm_cellular_parse_cereg("+CEREG: 0,1\r\nOK", &cereg_stat) && cereg_stat == 1u);
+    assert(charm_cellular_parse_cereg("+CEREG: 2,5,\"1A2B\",\"010203\",7\r\nOK", &cereg_stat) && cereg_stat == 5u);
+    assert(charm_cellular_parse_cereg("+CEREG: 0,2\r\nOK", &cereg_stat) && cereg_stat == 2u);
+    assert(charm_cellular_parse_cereg("+CEREG: 0,3\r\nOK", &cereg_stat) && cereg_stat == 3u);
+    assert(!charm_cellular_parse_cereg("ERROR", &cereg_stat));
+
+    /* Krypton P1: U31 RF SPDT refuses to break active PPP_UP, allows AT+CFUN=4 in AT_READY, & 300ms+ reset */
+    assert(charm_cellular_is_rf_tx_active(&cell1));
+    assert(charm_cellular_set_rf_quiesced(&cell1, true) == ESP_ERR_INVALID_STATE);
+    assert(charm_cellular_is_rf_tx_active(&cell1));
+    assert(charm_cellular_hard_reset(&cell1) == ESP_OK);
+    assert((charm_exp_get_output_shadow(exp) & CHARM_EXP_MODEM_RST_CTL) == 0u);
+    assert(charm_cellular_set_rf_quiesced(&cell1, true) == ESP_OK);
+    assert(has_cmd(&mm1, "AT+CFUN=4") && !charm_cellular_is_rf_tx_active(&cell1));
+    assert(charm_cellular_set_rf_quiesced(&cell1, false) == ESP_OK);
+    assert(has_cmd(&mm1, "AT+CFUN=1") && charm_cellular_is_rf_tx_active(&cell1));
 
     /* Default Nano-SIM APN fallback when NULL/empty is iot.1nce.net */
     const char *def_cmds[16] = {0};
@@ -236,7 +256,7 @@ static void test_cellular_profiles(charm_exp_t *exp)
     assert(st.sim_ready && st.network_registered && st.csq_rssi == 20u && st.rssi_dbm == -73);
 
     assert(charm_cellular_power_off(&cell1) == ESP_OK);
-    assert(has_cmd(&mm1, "AT+QPOWD"));
+    assert(has_cmd(&mm1, "AT+QPOWD=1"));
     assert((charm_exp_get_output_shadow(exp) & CHARM_EXP_MODEM_EN) == 0u);
 
     /* 2. SIM7080G profile: emits AT+CNMP=38, AT+CMNB=1, shuts down with AT+CPOWD=1 */
@@ -586,7 +606,8 @@ static void test_gnss(sub_pca_t *pca, charm_exp_t *exp, charm_exp_t *exp2)
     assert(strstr(mg.tx_buf, "$PCAS04,7*1E\r\n") != NULL);
     assert(strstr(mg.tx_buf, "$PCAS01,5*19\r\n") != NULL);
 
-    /* P1 #2: Pre-LTE power-on clears RF_SW_GNSS before MODEM_EN, and LTE off restores GNSS RF2 */
+    /* P1 #2 + Krypton cold-switch interlock: pre-LTE clears RF_SW_GNSS, blocks direct RF_SW_GNSS=1
+     * while LTE PA is active, allows RF2 once AT+CFUN=4 quiesces LTE PA, and restores after LTE off. */
     mock_modem_t mm_rf = {0};
     charm_modem_transport_t tr_rf = {
         .send_at = mock_modem_send_at,
@@ -600,10 +621,20 @@ static void test_gnss(sub_pca_t *pca, charm_exp_t *exp, charm_exp_t *exp2)
     assert(charm_cellular_power_on(&cell_rf) == ESP_OK);
     assert(gnss.powered && !gnss.rf_gnss_active);
     assert((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_RF_SW_GNSS) == 0u);
+    assert(charm_gnss_sync_rf_switch(&gnss, charm_cellular_is_rf_tx_active(&cell_rf)) == ESP_OK && !gnss.rf_gnss_active);
+    assert(charm_gnss_set_rf_switch(&gnss, true) == ESP_ERR_INVALID_STATE && !gnss.rf_gnss_active);
+    assert(charm_cellular_set_rf_quiesced(&cell_rf, true) == ESP_OK);
+    assert(charm_gnss_sync_rf_switch(&gnss, charm_cellular_is_rf_tx_active(&cell_rf)) == ESP_OK && gnss.rf_gnss_active);
     assert(charm_gnss_sync_rf_switch(&gnss, true) == ESP_OK && !gnss.rf_gnss_active);
     assert(charm_cellular_power_off(&cell_rf) == ESP_OK);
     assert(charm_gnss_sync_rf_switch(&gnss, false) == ESP_OK && gnss.rf_gnss_active);
     assert((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_RF_SW_GNSS) != 0u);
+
+    /* Krypton P1: $PCAS01 115200->9600 auto-fallback after 10 empty polls before first valid frame */
+    for (int i = 0; i < 10; i++) {
+        assert(charm_gnss_poll(&gnss, 0u, 500 + i * 10) == ESP_OK);
+    }
+    assert(gnss.baud == 9600u && mg.baud == 9600u);
 
     /* 3. Bad checksum + overlong garbage line + malformed P2 tokens must NOT corrupt fix state */
     const char *bad_line = "$GNRMC,123519,A,3725.3188,N,12205.0436,W,0.5,90.0,081226,,,A*00\r\n";

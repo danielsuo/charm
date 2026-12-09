@@ -324,7 +324,7 @@ def main():
                "RF_GNSS_LNA_OUT", "RF_GNSS_AT_M", "RF_GNSS_RX_IN"}
     high_curr_pwr = {"+VBUS", "+VBAT", "+VSYS", "MODEM_3V8_PRE", "MODEM_VBAT", "SW1_3V3", "SW2_3V3", "SW1_3V8", "SW2_3V8"}
     pwr_nets = high_curr_pwr | {
-        "+3V3", "+3V3_DISP", "+3V3_CAM", "+1V8_CELL", "+1V8_CAM", "+2V8_CAM",
+        "+3V3", "+3V3_DISP", "+3V3_CAM", "+1V8_CELL", "+1V8_CAM", "+3V0_CAM", "CAM_AVDD_FLT",
         "+1V5_CAM", "+3V3_FP", "+3V3_AUDIO", "+3V3_GNSS", "EMMC_VDDI", "U1_VDD_SPI",
         "GNSS_VCORE", "GNSS_VDD12BB", "GNSS_VDD12BK", "GNSS_VDD_ANA", "GNSS_VDD_RF",
         "GNSS_VDD_PLL", "GNSS_VX_OUT", "GNSS_DX_OUT",
@@ -450,7 +450,7 @@ def main():
             dx, dy = dy, -dx
         return dx, dy
 
-    emmc_fp = board.FindFootprintByReference("U_EMMC")
+    emmc_fp = board.FindFootprintByReference("U_EMMC1")
     emmc_steps = int(round(((emmc_fp.GetOrientationDegrees() if emmc_fp else 90.0) - 90.0) / 90.0)) % 4
 
     pending_fanout_vias = []  # deferred until ALL stubs_to_draw are locked so stubs never cross earlier fanout vias
@@ -495,11 +495,11 @@ def main():
             ports.append((nid, gx, gy, esc_layer, vx, vy, pad_layer, 1, vdia, vdrl))
             continue
 
-        if (r["ref"] == "U16" and r["num"] in u16_diag_fanout) or (r["ref"] == "U_EMMC" and r["num"] in emmc_diag_fanout):
+        if (r["ref"] == "U16" and r["num"] in u16_diag_fanout) or (r["ref"] == "U_EMMC1" and r["num"] in emmc_diag_fanout):
             pts = (u16_diag_fanout if r["ref"] == "U16" else emmc_diag_fanout)[r["num"]]
             cur_x, cur_y = px, py
             for dx_u, dy_u in pts:
-                if r["ref"] == "U_EMMC" and emmc_steps:
+                if r["ref"] == "U_EMMC1" and emmc_steps:
                     dx_u, dy_u = rot_emmc_steps(dx_u, dy_u, emmc_steps)
                 nx_u, ny_u = px + dx_u, py + dy_u
                 stubs_to_draw.append((pcbnew.F_Cu, nn, cur_x, cur_y, nx_u, ny_u, 0.092))
@@ -557,11 +557,11 @@ def main():
         chosen = None
 
         # Staggered planar fanout (let Rust router place vias on-demand so we never form a via picket fence!)
-        tight = r["ref"] in {"U1", "U3", "U10", "U11", "U12", "U13", "U15", "U23", "U25", "U26", "U27", "U28", "U29", "U30", "U31", "F1", "Y2", "Y3", "U5", "U7", "U8", "U9", "U21", "J1", "J4", "J6", "J8", "MK1", "ESD_USB", "ESD_SIM", "Q1", "Q3", "Q4", "Y1"}
+        tight = r["ref"] in {"U1", "U3", "U10", "U11", "U12", "U13", "U15", "U23", "U25", "U26", "U27", "U28", "U29", "U30", "U31", "F1", "Y2", "Y3", "U5", "U7", "U8", "U9", "U21", "J1", "J4", "J6", "J8", "MK1", "ESD_USB1", "ESD_SIM1", "Q1", "Q3", "Q4", "Y1"}
         p_idx = sum(ord(c) for c in r["num"]) % 3
         p_num_i = int("".join(c for c in r["num"] if c.isdigit()) or "0")
         row3 = p_num_i % 3 if p_num_i > 0 else p_idx
-        if r["ref"] == "U_EMMC":
+        if r["ref"] == "U_EMMC1":
             # U_EMMC BGA balls snap to nearest 0.10mm corridor midpoint (+0.25mm) on F.Cu
             dists = [0.0, 0.25, -0.25, 0.45, -0.45]
         elif r["ref"] == "J1":
@@ -615,7 +615,7 @@ def main():
             dists = [0.0, 0.45]
         elif r["ref"] == "U12":
             dists = [0.45, 0.75, 0.0]
-        elif r["ref"] == "U_PSRAM":
+        elif r["ref"] == "U_PSRAM1":
             dists = [0.65, 0.90, 0.45]
         elif r["ref"] == "U1":
             p_i4 = p_num_i % 4
@@ -749,7 +749,7 @@ def main():
         port_idx = len(ports)
         ports.append([nid, gx, gy, pad_layer, ex, ey, pad_layer, 0, 0.30, 0.15])
         if (nn not in rf_nets or (r["ref"] in {"U29", "L8"} and nn == "RF_GNSS_RX_IN")) and (
-            r["ref"] in {"U1", "U_PSRAM", "U5", "U7", "U8", "U9", "U10", "U12", "U13", "U15", "U21", "U23", "U25", "U26", "U28", "U29", "U17", "J1", "J4", "J6", "J8", "MK1", "ESD_SIM", "SW1", "SW2", "SW3", "SW4"}
+            r["ref"] in {"U1", "U_PSRAM1", "U5", "U7", "U8", "U9", "U10", "U12", "U13", "U15", "U21", "U23", "U25", "U26", "U28", "U29", "U17", "J1", "J4", "J6", "J8", "MK1", "ESD_SIM1", "SW1", "SW2", "SW3", "SW4"}
             or (r["ref"] == "U31" and nn == "RF_SW_GNSS")
             or (r["ref"] in {"U30", "C80"} and nn == "+3V3_GNSS")
             or r["ref"] == "R52"

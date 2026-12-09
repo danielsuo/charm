@@ -4,8 +4,8 @@
  *
  * Modular cellular modem driver for Charm v6 (L1a-S1).
  * Supports interchangeable modem profiles via charm_modem_profile_t:
- *   - Cat-1 bis (preferred default, Quectel EG800Q-NA + J8 Nano-SIM hotplug:
- *     AT+QSIMDET=0,0 / AT+CGDCONT / ATD*99# / AT+QPOWD; default APN iot.1nce.net)
+ *   - Cat-1 bis (preferred default, Quectel EG800Q-NA + J8 SMN-305-ARP7 Nano-SIM hotplug:
+ *     AT+QSIMDET=1,0 active-LOW / AT+CGDCONT / ATD*99# / AT+QPOWD=1; default APN iot.1nce.net)
  *   - SIM7080G  (LTE-M / NB-IoT, AT+CNMP / AT+CMNB / AT+CPOWD=1)
  */
 #pragma once
@@ -103,6 +103,7 @@ typedef struct {
     charm_modem_state_t state;
     void (*pre_power_on)(void *ctx);
     void *pre_power_on_ctx;
+    bool rf_quiesced;     /* true when AT+CFUN=4 flight-mode quiesced PA for cold U31 GNSS switch */
     bool initialized;
 } charm_cellular_t;
 
@@ -126,6 +127,9 @@ void charm_cellular_set_pre_power_on_hook(charm_cellular_t *ctx,
 esp_err_t charm_cellular_power_on(charm_cellular_t *ctx);
 esp_err_t charm_cellular_power_off(charm_cellular_t *ctx);
 esp_err_t charm_cellular_hard_reset(charm_cellular_t *ctx);
+/* Quiesce (AT+CFUN=4 + 25 ms PA settle) or resume (AT+CFUN=1) LTE RF TX for cold-switched U31 SPDT. */
+esp_err_t charm_cellular_set_rf_quiesced(charm_cellular_t *ctx, bool quiesce);
+bool charm_cellular_is_rf_tx_active(const charm_cellular_t *ctx);
 
 /* Run the profile's AT initialization sequence up to PDP / registration check. */
 esp_err_t charm_cellular_connect_at(charm_cellular_t *ctx, bool enter_ppp);
