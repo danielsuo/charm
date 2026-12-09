@@ -24,6 +24,7 @@
 #include "boards/muse_lcd_bands.h"
 #include "muse_board.h"
 #include "muse_lvgl_hold.h"
+#include "muse_mem.h"
 
 static const char *TAG = "charm.display";
 

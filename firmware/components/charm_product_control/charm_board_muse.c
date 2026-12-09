@@ -36,11 +36,11 @@ const charm_product_runtime_t *charm_product_runtime_get(void)
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "i2c0_devices.h"
-#include "mbedtls/sha256.h"
 #include "muse_ble.h"
 #include "muse_board.h"
 #include "muse_ui.h"
 #include "power_policy.h"
+#include "psa/crypto.h"
 #if CONFIG_BT_NIMBLE_ENABLED
 #include "host/ble_gap.h"
 #include "host/ble_hs.h"
@@ -196,9 +196,12 @@ static int64_t charm_esp_now_ms(void)
     return esp_timer_get_time() / 1000;
 }
 
-static bool charm_mbedtls_sha256(const uint8_t *data, size_t len, uint8_t out[32])
+static bool charm_psa_sha256(const uint8_t *data, size_t len, uint8_t out[32])
 {
-    return mbedtls_sha256(data, len, out, 0) == 0;
+    size_t got = 0;
+    return psa_crypto_init() == PSA_SUCCESS &&
+           psa_hash_compute(PSA_ALG_SHA_256, data, len, out, 32, &got) == PSA_SUCCESS &&
+           got == 32;
 }
 
 static charm_pattern_ui_t s_pattern_ui = {0};
@@ -353,7 +356,7 @@ static esp_err_t charm_muse_init(void)
                           (pin_load == CHARM_PATTERN_LOAD_OK) ? &pin_rec : NULL,
                           pin_load == CHARM_PATTERN_LOAD_UNREADABLE,
                           charm_esp_now_ms(),
-                          charm_mbedtls_sha256);
+                          charm_psa_sha256);
     memset(&pat_rec, 0, sizeof(pat_rec));
     memset(&pin_rec, 0, sizeof(pin_rec));
 
