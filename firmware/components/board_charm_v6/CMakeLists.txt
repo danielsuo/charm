@@ -16,5 +16,4 @@ idf_component_register(
         fatfs
         sdmmc
         esp_timer
-        esp_codec_dev
 )

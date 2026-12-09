@@ -14,7 +14,7 @@ idf_component_register(
         esp_timer
         mbedtls
         muse
-        json
+        cjson
 )
 
 target_link_options(${COMPONENT_LIB} INTERFACE
