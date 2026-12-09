@@ -6,4 +6,6 @@ idf_component_register(
     REQUIRES
         board_charm_v6
         driver
+        esp_driver_gpio
+        esp_driver_uart
 )
