@@ -377,4 +377,296 @@ if (sdk_dir / ".git").exists():
 assert "ctest" in CI_YML and "espressif/idf:v6.0.3" in CI_YML and "esp32s3" in CI_YML
 assert "step3-v6-firmware" in CI_YML
 
-print("test_board_spec_sync: ALL PASS")
+# 8. Wave-2 6L PCB (JLC06081H-3313 0.80mm ENIG), RF/ANT2, 0/0/0 DRC & JLCPCB Fab-Pack parity gates
+import json, zipfile
+FAB_DIR = ROOT / "hardware/kicad/fab"
+GBR_DIR = FAB_DIR / "gerbers"
+PRO_JSON = json.loads((ROOT / "hardware/kicad/charm.kicad_pro").read_text())
+PCB_TEXT = (ROOT / "hardware/kicad/charm.kicad_pcb").read_text()
+
+# 8a. Strict, unwaivered JLCPCB 6L free-tier DRC rules (0 exclusions) + 0/0 ERC & 0/0/0 DRC receipts
+pro_ds = PRO_JSON["board"]["design_settings"]
+pro_rules = pro_ds["rules"]
+assert pro_ds.get("drc_exclusions", []) == [], f"Unexpected DRC exclusions: {pro_ds.get('drc_exclusions')}"
+assert pro_rules["min_clearance"] >= 0.09 and pro_rules["min_track_width"] >= 0.09
+assert pro_rules["min_via_diameter"] >= 0.35 and pro_rules["min_through_hole_diameter"] >= 0.20
+assert pro_rules["min_via_annular_width"] >= 0.075
+assert pro_rules["min_hole_clearance"] >= 0.25 and pro_rules["min_hole_to_hole"] >= 0.25
+assert pro_rules["min_copper_edge_clearance"] >= 0.25
+erc_j = json.loads((FAB_DIR / "erc_report.json").read_text())
+drc_j = json.loads((FAB_DIR / "drc_report.json").read_text())
+assert sum(len(s.get("violations", [])) for s in erc_j.get("sheets", [])) == 0
+assert drc_j.get("violations") == [] and drc_j.get("unconnected_items") == [] and drc_j.get("schematic_parity", []) == []
+
+# 8b. JLC06081H-3313 6L 0.80mm stackup (99.4um 3313 outer prepregs) + 100% 0.35/0.20mm vias + 15/15 0.150mm 50-ohm RF CPWG + 0-copper ANT2 6L keepout
+assert "(thickness 0.0994)" in PCB_TEXT and PCB_TEXT.count("(thickness 0.0994)") == 2
+via_dims = [(float(m.group(1)), float(m.group(2))) for m in re.finditer(r"\(via\s+\(at [0-9.-]+ [0-9.-]+\)\s+\(size ([0-9.]+)\)\s+\(drill ([0-9.]+)\)", PCB_TEXT)]
+assert len(via_dims) >= 500 and all(sz == 0.35 and dr == 0.2 for sz, dr in via_dims), f"Non-free-tier via found in {set(via_dims)}"
+pcb_net_map = {int(m.group(1)): m.group(2) for m in re.finditer(r'^\s*\(net (\d+) "([^"]*)"\)', PCB_TEXT, re.M)}
+rf_cpwg_nets = {
+    "RF_2G4_ANT", "RF_2G4_MCU", "RF_GNSS_ANT", "RF_GNSS_AT_M", "RF_GNSS_LNA_IN",
+    "RF_GNSS_LNA_M", "RF_GNSS_LNA_OUT", "RF_GNSS_RX_IN", "RF_GNSS_SAW", "RF_GNSS_SW_OUT",
+    "RF_LTE_J3", "RF_LTE_MODEM", "RF_LTE_OUT", "RF_LTE_PI1", "RF_SW_COM",
+}
+rf_seen = set()
+seg_cnt = 0
+for m in re.finditer(
+    r'\(segment\s+\(start ([0-9.-]+) ([0-9.-]+)\)\s+\(end ([0-9.-]+) ([0-9.-]+)\)\s+\(width ([0-9.]+)\)\s+\(layer "([^"]+)"\)\s+\(net "([^"]*)"\)',
+    PCB_TEXT,
+):
+    seg_cnt += 1
+    x1, y1, x2, y2, w, _ly, nn = float(m.group(1)), float(m.group(2)), float(m.group(3)), float(m.group(4)), float(m.group(5)), m.group(6), m.group(7)
+    assert w >= 0.09, f"Sub-0.09mm segment on {nn}: {w}"
+    if nn in rf_cpwg_nets:
+        assert abs(w - 0.15) < 0.002, f"RF net {nn} width {w} != 0.150mm (50-ohm CPWG)"
+        rf_seen.add(nn)
+    if nn != "RF_2G4_ANT":
+        assert not ((x1 > 28.35 and y1 < 6.40) or (x2 > 28.35 and y2 < 6.40)), f"Track {nn} intrudes ANT2 6L keepout at ({x1},{y1})->({x2},{y2})"
+assert seg_cnt >= 3000 and rf_seen == rf_cpwg_nets, f"Missing RF CPWG nets: {rf_cpwg_nets - rf_seen}"
+for m in re.finditer(r"\(via\s+\(at ([0-9.-]+) ([0-9.-]+)\)", PCB_TEXT):
+    vx, vy = float(m.group(1)), float(m.group(2))
+    assert not (vx > 28.35 and vy < 6.40), f"Via intrudes ANT2 6L keepout at ({vx},{vy})"
+
+# 8c. JLCPCB Fab-Pack: 230 CPL == 230 Fab BOM == 230 Master BOM, 78 LCSCs, separated PTH/NPTH (>=0.20mm + 4 J1 oval slots), 35.10x44.80mm Edge.Cuts, segmented paste, STEP
+cpl_rows = list(csv.DictReader((FAB_DIR / "charm_jlcpcb_cpl.csv").open()))
+fbom_rows = list(csv.DictReader((FAB_DIR / "charm_jlcpcb_bom.csv").open()))
+cpl_set = {r["Designator"] for r in cpl_rows}
+fbom_set = {r for row in fbom_rows for r in row["Designator"].split(",")}
+assert len(cpl_rows) == 230 and cpl_set == fbom_set == bom_smt_refs, f"CPL/BOM drift: {cpl_set ^ bom_smt_refs}"
+assert len({r["LCSC Part #"] for r in fbom_rows}) == 78
+pth_txt = (GBR_DIR / "charm-PTH.drl").read_text()
+npth_txt = (GBR_DIR / "charm-NPTH.drl").read_text()
+pth_tools = [float(m.group(1)) for m in re.finditer(r"^T\d+C([0-9.]+)", pth_txt, re.M)]
+assert min(pth_tools) >= 0.200 and pth_txt.count("M15") == 4
+assert sum(1 for ln in npth_txt.splitlines() if ln.startswith("X")) == 9
+with zipfile.ZipFile(FAB_DIR / "charm_rev_a_gerbers.zip") as zf:
+    znames = set(zf.namelist())
+    for req in ("charm-F_Cu.gtl", "charm-In1_Cu.g1", "charm-In2_Cu.g2", "charm-In3_Cu.g3",
+                "charm-In4_Cu.g4", "charm-B_Cu.gbl", "charm-F_Mask.gts", "charm-B_Mask.gbs",
+                "charm-F_Paste.gtp", "charm-B_Paste.gbp", "charm-F_Silkscreen.gto",
+                "charm-B_Silkscreen.gbo", "charm-Edge_Cuts.gm1", "charm-PTH.drl", "charm-NPTH.drl"):
+        assert req in znames, f"Missing {req} in gerbers.zip"
+for pfn in ("charm-F_Paste.gtp", "charm-B_Paste.gbp"):
+    for m in re.finditer(r"%ADD\d+R,([0-9.]+)X([0-9.]+)\*%", (GBR_DIR / pfn).read_text()):
+        assert not (float(m.group(1)) > 2.2 and float(m.group(2)) > 2.2), f"Unsegmented EPAD paste in {pfn}: {m.groups()}"
+assert (FAB_DIR / "charm_rev_a.step").read_text(errors="ignore").startswith("ISO-10303-21;")
+
+# 8d. High-current PDN integrity (P0-08), coupled 90-ohm USB diff-pair SI, and inner GND plane hygiene gates
+pdn_hi_nets = {"+VBAT", "+VSYS", "MODEM_3V8_PRE", "MODEM_VBAT", "+VBUS"}
+in1_non_gnd = 0
+in4_forbidden = []
+usb_lens = {"USB_D_P": 0.0, "USB_D_N": 0.0}
+usb_layers = {"USB_D_P": set(), "USB_D_N": set()}
+usb_segs = {"USB_D_P": [], "USB_D_N": []}
+usb_vias = {"USB_D_P": 0, "USB_D_N": 0}
+pdn_vias = {n: [] for n in pdn_hi_nets}
+pdn_segs = {n: [] for n in pdn_hi_nets}
+for m in re.finditer(
+    r'\(segment\s+\(start ([0-9.-]+) ([0-9.-]+)\)\s+\(end ([0-9.-]+) ([0-9.-]+)\)\s+\(width ([0-9.]+)\)\s+\(layer "([^"]+)"\)\s+\(net "([^"]*)"\)',
+    PCB_TEXT,
+):
+    x1, y1, x2, y2, w, ly, nn = float(m.group(1)), float(m.group(2)), float(m.group(3)), float(m.group(4)), float(m.group(5)), m.group(6), m.group(7)
+    if ly == "In1.Cu" and nn != "GND":
+        in1_non_gnd += 1
+    if ly == "In4.Cu" and (nn in pdn_hi_nets or nn in ("USB_D_P", "USB_D_N") or nn in rf_cpwg_nets):
+        in4_forbidden.append((nn, w))
+    if nn in usb_lens:
+        usb_lens[nn] += ((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5
+        usb_layers[nn].add(ly)
+        usb_segs[nn].append((ly, x1, y1, x2, y2))
+    if nn in pdn_segs:
+        pdn_segs[nn].append((ly, x1, y1, x2, y2, w))
+for m in re.finditer(r'\(via\s+\(at ([0-9.-]+) ([0-9.-]+)\)\s+\(size [0-9.]+\)\s+\(drill [0-9.]+\).*?\(net "([^"]*)"\)', PCB_TEXT, re.S):
+    vx, vy, nn = float(m.group(1)), float(m.group(2)), m.group(3)
+    if nn in pdn_vias:
+        pdn_vias[nn].append((vx, vy))
+    if nn in usb_vias:
+        usb_vias[nn] += 1
+
+# Verify In1.Cu is 100% solid GND (0 non-GND segments) and In4.Cu carries zero high-current PDN, USB, or 50-ohm RF segments
+assert in1_non_gnd == 0, f"In1.Cu solid GND plane violated by {in1_non_gnd} non-GND segments"
+assert not in4_forbidden, f"In4.Cu carries forbidden PDN/USB/RF segments: {in4_forbidden[:8]}"
+
+# Verify every high-current 1.5-2.8 A PDN rail has filled copper pour(s), >=6 parallel vias, and low-impedance DC path
+def _pt_in_poly(px, py, pts):
+    inside = False
+    n = len(pts)
+    j = n - 1
+    for i in range(n):
+        xi, yi = pts[i]
+        xj, yj = pts[j]
+        if ((yi > py) != (yj > py)) and (px < (xj - xi) * (py - yi) / (yj - yi + 1e-12) + xi):
+            inside = not inside
+        j = i
+    return inside
+
+pdn_zones = {n: [] for n in pdn_hi_nets}
+for m in re.finditer(r'\(zone\s+\(net "([^"]+)"\)\s+\(layer "([^"]+)"\)', PCB_TEXT):
+    zn, zly = m.group(1), m.group(2)
+    if zn not in pdn_zones:
+        continue
+    # Extract filled_polygon outlines for this zone
+    start = m.start()
+    depth, pos, in_q = 0, start, False
+    while pos < len(PCB_TEXT):
+        c = PCB_TEXT[pos]
+        if c == '"':
+            in_q = not in_q
+        elif not in_q:
+            if c == "(":
+                depth += 1
+            elif c == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+        pos += 1
+    zblk = PCB_TEXT[start:pos + 1]
+    for pm in re.finditer(r'\(filled_polygon\s+\(layer "([^"]+)"\)\s+\(pts\s+([^)]*(?:\)\s*\(xy\s+[^)]*)*)\)', zblk):
+        ply = pm.group(1)
+        pts = [(float(a), float(b)) for a, b in re.findall(r'\(xy ([0-9.-]+) ([0-9.-]+)\)', pm.group(2))]
+        if len(pts) >= 3:
+            xs = [p[0] for p in pts]
+            ys = [p[1] for p in pts]
+            pdn_zones[zn].append((ply, (min(xs), min(ys), max(xs), max(ys)), pts))
+
+for pnn in pdn_hi_nets:
+    assert pdn_zones[pnn], f"Missing filled copper pour zone for high-current PDN rail {pnn}"
+    assert len(pdn_vias[pnn]) >= 6, f"Insufficient parallel stitching vias on {pnn}: {len(pdn_vias[pnn])} < 6"
+
+# Exact Kirchhoff nodal DC resistance check (1oz=0.49 mOhm/sq, 0.5oz=0.98 mOhm/sq, via=2 mOhm, filled pour=1 mOhm)
+import math as _math
+_R_SQ = {"F.Cu": 0.49, "B.Cu": 0.49, "In1.Cu": 0.98, "In2.Cu": 0.98, "In3.Cu": 0.98, "In4.Cu": 0.98}
+def _pdn_r_eff(netname, src_xy, dst_xy):
+    adj = []
+    def _gn():
+        adj.append([])
+        return len(adj) - 1
+    def _ar(u, v, r):
+        if u == v:
+            return
+        r = max(r, 1e-4)
+        adj[u].append((v, r))
+        adj[v].append((u, r))
+    z_nodes = [(ly, bb, pts, _gn()) for ly, bb, pts in pdn_zones[netname]]
+    def _conn_z(ly, x, y, nid, is_pv=False):
+        offs = [(0.0, 0.0)]
+        if is_pv:
+            for rad in (0.18, 0.28, 0.38):
+                for a in range(8):
+                    th = a * _math.pi / 4.0
+                    offs.append((rad * _math.cos(th), rad * _math.sin(th)))
+        for zly, (x0, y0, x1, y1), pts, znid in z_nodes:
+            if zly != ly:
+                continue
+            for dx, dy in offs:
+                px, py = x + dx, y + dy
+                if x0 <= px <= x1 and y0 <= py <= y1 and _pt_in_poly(px, py, pts):
+                    _ar(nid, znid, 0.5)
+                    break
+    pts_by_l = {}
+    def _add_pt(ly, x, y, is_pv=False):
+        lst = pts_by_l.setdefault(ly, [])
+        for ox, oy, onid in lst:
+            if _math.hypot(x - ox, y - oy) < 0.04:
+                if is_pv:
+                    _conn_z(ly, x, y, onid, True)
+                return onid
+        nid = _gn()
+        lst.append((x, y, nid))
+        _conn_z(ly, x, y, nid, is_pv)
+        return nid
+    for ly, x1, y1, x2, y2, w in pdn_segs[netname]:
+        L = _math.hypot(x2 - x1, y2 - y1)
+        r = _R_SQ[ly] * (L / max(w, 0.05))
+        u, v = _add_pt(ly, x1, y1), _add_pt(ly, x2, y2)
+        _ar(u, v, r)
+        for k in (0.25, 0.5, 0.75):
+            mx, my = x1 + k * (x2 - x1), y1 + k * (y2 - y1)
+            for zly, (bx0, by0, bx1, by1), pts, znid in z_nodes:
+                if zly == ly and bx0 <= mx <= bx1 and by0 <= my <= by1 and _pt_in_poly(mx, my, pts):
+                    _ar(u, znid, r * k + 0.5)
+                    _ar(v, znid, r * (1 - k) + 0.5)
+    for ly, x1, y1, x2, y2, w in pdn_segs[netname]:
+        L = _math.hypot(x2 - x1, y2 - y1)
+        if L < 1e-4:
+            continue
+        u, v = _add_pt(ly, x1, y1), _add_pt(ly, x2, y2)
+        dx, dy = x2 - x1, y2 - y1
+        for px, py, pnid in pts_by_l.get(ly, []):
+            if pnid in (u, v):
+                continue
+            t = ((px - x1) * dx + (py - y1) * dy) / (L * L)
+            if 0.01 < t < 0.99 and _math.hypot(px - (x1 + t * dx), py - (y1 + t * dy)) < 0.04:
+                r = _R_SQ[ly] * (L / max(w, 0.05))
+                _ar(u, pnid, r * t)
+                _ar(v, pnid, r * (1 - t))
+    for vx, vy in pdn_vias[netname]:
+        hub = _gn()
+        for ly in ("F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"):
+            _ar(hub, _add_pt(ly, vx, vy, True), 1.0)
+    def _attach(xy_list):
+        out = []
+        for ly, px, py in xy_list:
+            pn = _gn()
+            _ar(pn, _add_pt(ly, px, py, True), 0.05)
+            _conn_z(ly, px, py, pn, True)
+            for ox, oy, onid in pts_by_l.get(ly, []):
+                if _math.hypot(px - ox, py - oy) <= 0.35:
+                    _ar(pn, onid, 0.05)
+            out.append(pn)
+        return set(out)
+    s_set, d_set = _attach(src_xy), _attach(dst_xy)
+    G = [{} for _ in range(len(adj))]
+    for u, nbrs in enumerate(adj):
+        for v, r in nbrs:
+            G[u][v] = G[u].get(v, 0.0) + 1.0 / r
+    V = [0.5] * len(adj)
+    for s in s_set:
+        V[s] = 1.0
+    for d in d_set:
+        V[d] = 0.0
+    free = [u for u in range(len(adj)) if u not in s_set and u not in d_set and G[u]]
+    for _ in range(2500):
+        mx = 0.0
+        for u in free:
+            den = sum(G[u].values())
+            nv = sum(g * V[v] for v, g in G[u].items()) / den
+            if abs(nv - V[u]) > mx:
+                mx = abs(nv - V[u])
+            V[u] = nv
+        if mx < 1e-7:
+            break
+    I_tot = sum(g * (1.0 - V[v]) for s in s_set for v, g in G[s].items() if v not in s_set)
+    return (1.0 / I_tot) if I_tot > 1e-9 else 999.0
+
+r_vbat = _pdn_r_eff("+VBAT", [("F.Cu", 18.5, 41.8)], [("F.Cu", 14.76, 35.15), ("F.Cu", 14.76, 35.65)])
+r_vsys7 = _pdn_r_eff("+VSYS", [("F.Cu", 17.64, 35.15), ("F.Cu", 17.64, 35.65)], [("B.Cu", 15.90, 32.25), ("B.Cu", 15.90, 32.75), ("B.Cu", 15.90, 33.25)])
+r_vsys8 = _pdn_r_eff("+VSYS", [("F.Cu", 17.64, 35.15), ("F.Cu", 17.64, 35.65)], [("B.Cu", 23.45, 32.35), ("B.Cu", 23.45, 32.85)])
+r_m38 = _pdn_r_eff("MODEM_3V8_PRE", [("B.Cu", 26.35, 32.35), ("B.Cu", 26.35, 32.85)], [("F.Cu", 21.15, 33.25), ("F.Cu", 21.15, 33.75)])
+r_mvbat = _pdn_r_eff("MODEM_VBAT", [("F.Cu", 23.05, 33.25), ("F.Cu", 23.05, 33.75)], [("B.Cu", 16.00, 29.05), ("B.Cu", 14.90, 29.05)])
+r_vbus = _pdn_r_eff("+VBUS", [("B.Cu", 31.9, 39.08), ("B.Cu", 27.1, 39.08)], [("F.Cu", 16.95, 33.96)])
+assert r_vbat <= 30.0, f"+VBAT R_eff too high: {r_vbat:.2f} mOhm"
+assert r_vsys7 <= 25.0, f"+VSYS(U5->U7) R_eff too high: {r_vsys7:.2f} mOhm"
+assert r_vsys8 <= 30.0, f"+VSYS(U5->U8) R_eff too high: {r_vsys8:.2f} mOhm"
+assert r_m38 <= 15.0, f"MODEM_3V8_PRE R_eff too high: {r_m38:.2f} mOhm"
+assert r_mvbat <= 30.0, f"MODEM_VBAT R_eff too high: {r_mvbat:.2f} mOhm"
+assert (r_m38 + r_mvbat) <= 35.0 and (r_m38 + r_mvbat) * 2.8 <= 100.0, f"Combined U8->U13->U3 PDN exceeds 35 mOhm / 100 mV: {r_m38+r_mvbat:.2f} mOhm ({(r_m38+r_mvbat)*2.8:.1f} mV)"
+assert r_vbus <= 25.0, f"+VBUS R_eff too high: {r_vbus:.2f} mOhm"
+
+# Verify USB_D_P / USB_D_N stay on matched layers with symmetric vias, <=0.50mm skew, and <=0.35mm median coupling
+def _seg_pt_d(px, py, x1, y1, x2, y2):
+    dx, dy = x2 - x1, y2 - y1
+    u = max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / (dx * dx + dy * dy + 1e-12)))
+    return _math.hypot(px - (x1 + u * dx), py - (y1 + u * dy))
+usb_seps = sorted(
+    min(_seg_pt_d((x1 + x2) / 2, (y1 + y2) / 2, ox1, oy1, ox2, oy2) for oly, ox1, oy1, ox2, oy2 in usb_segs["USB_D_N"] if oly == ly)
+    for ly, x1, y1, x2, y2 in usb_segs["USB_D_P"]
+)
+usb_med_sep = usb_seps[len(usb_seps) // 2]
+assert usb_layers["USB_D_P"] == usb_layers["USB_D_N"], f"USB layer mismatch: {usb_layers}"
+assert usb_vias["USB_D_P"] == usb_vias["USB_D_N"] and usb_vias["USB_D_P"] >= 4, f"USB via asymmetry: {usb_vias}"
+assert "In1.Cu" not in usb_layers["USB_D_P"] and "In4.Cu" not in usb_layers["USB_D_P"], f"USB on GND plane: {usb_layers}"
+assert abs(usb_lens["USB_D_P"] - usb_lens["USB_D_N"]) <= 0.50, f"USB skew > 0.50mm: {usb_lens}"
+assert usb_med_sep <= 0.35, f"USB median same-layer coupling > 0.35mm: {usb_med_sep:.3f}mm"
+
+print(f"test_board_spec_sync: ALL PASS (PDN5: +VBAT={r_vbat:.1f}, +VSYS7={r_vsys7:.1f}, +VSYS8={r_vsys8:.1f}, M3V8={r_m38:.1f}, MVBAT={r_mvbat:.1f}, U8->U3={r_m38+r_mvbat:.1f}mOhm/{(r_m38+r_mvbat)*2.8:.1f}mV, +VBUS={r_vbus:.1f}mOhm | USB med_sep={usb_med_sep:.3f}mm skew={abs(usb_lens['USB_D_P']-usb_lens['USB_D_N']):.2f}mm)")

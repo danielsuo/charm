@@ -14,7 +14,7 @@ SCH_PATH = KICAD_DIR / "charm.kicad_sch"
 FAB_DIR = KICAD_DIR / "fab"
 GERBER_DIR = FAB_DIR / "gerbers"
 
-# Non-SMT / DNP / PCB-feature RefDes excluded from JLCPCB SMT BOM & CPL (207 SMT placements)
+# Non-SMT / DNP / PCB-feature RefDes excluded from JLCPCB SMT BOM & CPL (230 SMT placements / 78 LCSC feeders)
 EXCLUDED_REFS = {"C53", "C54", "J_BT1", "TP_BOOT1", "TP_NTC1", "L_NFC1", "SPK1", "M1", "FID1", "FID2", "FID3", "FID4", "FID5", "FID6"}
 
 
@@ -29,9 +29,9 @@ def main():
         shutil.rmtree(GERBER_DIR)
     GERBER_DIR.mkdir(parents=True, exist_ok=True)
 
-    # 1. Fresh ERC & DRC receipts into fab/
-    run(["kicad-cli", "sch", "erc", "--severity-all", "--format", "json", "-o", str(FAB_DIR / "erc_report.json"), str(SCH_PATH)])
-    run(["kicad-cli", "pcb", "drc", "--severity-all", "--format", "json", "-o", str(FAB_DIR / "drc_report.json"), str(PCB_PATH)])
+    # 1. Fresh ERC & DRC (--refill-zones --severity-all --schematic-parity --exit-code-violations) receipts into fab/
+    run(["kicad-cli", "sch", "erc", "--severity-all", "--exit-code-violations", "--format", "json", "-o", str(FAB_DIR / "erc_report.json"), str(SCH_PATH)])
+    run(["kicad-cli", "pcb", "drc", "--refill-zones", "--severity-all", "--schematic-parity", "--exit-code-violations", "--format", "json", "-o", str(FAB_DIR / "drc_report.json"), str(PCB_PATH)])
 
     erc = json.loads((FAB_DIR / "erc_report.json").read_text())
     erc_err = sum(1 for sh in erc.get("sheets", []) for v in sh.get("violations", []) if v.get("severity") == "error")
@@ -39,9 +39,10 @@ def main():
     drc = json.loads((FAB_DIR / "drc_report.json").read_text())
     drc_err = len(drc.get("violations", []))
     drc_unc = len(drc.get("unconnected_items", []))
-    print(f"Receipts -> ERC: {erc_err} errors / {erc_wrn} warnings | DRC: {drc_err} violations / {drc_unc} unconnected")
+    drc_par = len(drc.get("schematic_parity", []))
+    print(f"Receipts -> ERC: {erc_err} errors / {erc_wrn} warnings | DRC: {drc_err} violations / {drc_unc} unconnected / {drc_par} schematic-parity")
     assert erc_err == 0 and erc_wrn == 0, f"ERC failed: {erc_err}e/{erc_wrn}w"
-    assert drc_err == 0 and drc_unc == 0, f"DRC failed: {drc_err}v/{drc_unc}u"
+    assert drc_err == 0 and drc_unc == 0 and drc_par == 0, f"DRC failed: {drc_err}v/{drc_unc}u/{drc_par}p"
 
     # 2. Export 6-layer Gerbers + Excellon drills + zip
     run([
@@ -56,6 +57,7 @@ def main():
         "--format", "excellon",
         "--excellon-units", "mm",
         "--excellon-oval-format", "route",
+        "--excellon-separate-th",
         "--drill-origin", "absolute",
         "--generate-map",
         "--map-format", "gerberx2",
@@ -153,8 +155,8 @@ def main():
     print(f"Wrote {bom_path} ({len(bom_groups)} unique LCSC BOM lines)")
     print(f"Wrote {cpl_path} ({len(cpl_rows)} SMT placements)")
     print(f"Wrote {dnp_path} ({len(dnp_assy_rows)} DNP/Assembly/PCB entries)")
-    assert len(cpl_rows) == 207, f"Expected 207 SMT placements, got {len(cpl_rows)}"
-    assert len({k[2] for k in bom_groups}) == 73, f"Expected 73 unique LCSCs, got {len({k[2] for k in bom_groups})}"
+    assert len(cpl_rows) == 230, f"Expected 230 SMT placements, got {len(cpl_rows)}"
+    assert len({k[2] for k in bom_groups}) == 78, f"Expected 78 unique LCSCs, got {len({k[2] for k in bom_groups})}"
 
 
 if __name__ == "__main__":

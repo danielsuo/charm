@@ -161,8 +161,8 @@ def render_stacked_3d_views():
     proj = make_iso_proj(W * 0.37, H * 0.56, scale=17.5, yaw_deg=-35.0, pitch_deg=26.0)
     # Layer 0: Rear Flush Shell (exact 0.0..37.6 x 0.0..47.3 mm)
     add_box(faces, proj, 0.0, 0.0, -24.0, 37.6, 47.3, -18.5, (51, 65, 85), (15, 23, 42), None, (226, 232, 240), layer_order=0)
-    # Layer 1: B2 FXUB16 LTE+GPS antenna adhesive on rear wall
-    add_box(faces, proj, 10.5, 2.5, -17.5, 28.5, 44.5, -17.1, (217, 119, 6), (120, 53, 15), "B2 FXUB16 LTE+GPS Ant", (255, 255, 255), layer_order=1)
+    # Layer 1: B2 Bat Wireless BW4GFNX39-15B1 (C496569) LTE+GNSS FPC antenna on rear wall
+    add_box(faces, proj, 10.5, 3.5, -17.5, 25.5, 42.5, -17.1, (217, 119, 6), (120, 53, 15), "B2 BW4GFNX39 LTE+GPS", (255, 255, 255), layer_order=1)
     # Layer 2: Tier-3 502530 400mAh LiPo (25x30x5mm) + M1 ERM + B.Cu U3/J8/SPK1 + OV5640-FF
     add_box(faces, proj, 1.65, 12.05, -14.2, 33.65, 37.55, -9.2, (148, 163, 184), (30, 41, 59), "BT1 502530 400mAh LiPo (5.0mm)", (15, 23, 42), layer_order=2)
     add_box(faces, proj, 2.48, 29.02, -13.2, 6.12, 31.18, -11.2, (100, 116, 139), (15, 23, 42), "M1", (255, 255, 255), layer_order=2)
@@ -175,8 +175,9 @@ def render_stacked_3d_views():
     add_box(faces, proj, 10.80, 1.25, 0.0, 36.35, 46.05, 0.8, (21, 128, 61), (6, 78, 59), "6L 0.80mm ENIG PCB (35.1x44.8mm)", (255, 255, 255), layer_order=4)
     add_box(faces, proj, 1.25, 10.80, 0.0, 10.80, 46.05, 0.8, (21, 128, 61), (6, 78, 59), layer_order=4)
     add_box(faces, proj, 25.5, 11.4, 0.8, 32.5, 18.4, 1.7, (30, 41, 59), (15, 23, 42), "U1 S3", (255, 255, 255), layer_order=5)
-    add_box(faces, proj, 12.85, 1.60, 0.8, 24.35, 14.60, 1.7, (30, 41, 59), (15, 23, 42), "eMMC", (255, 255, 255), layer_order=5)
-    add_box(faces, proj, 2.75, 38.90, 0.8, 7.75, 43.90, 1.7, (30, 41, 59), (15, 23, 42), "U29 GPS", (255, 255, 255), layer_order=5)
+    add_box(faces, proj, 11.70, 5.70, 0.8, 24.70, 17.20, 1.7, (30, 41, 59), (15, 23, 42), "eMMC", (255, 255, 255), layer_order=5)
+    add_box(faces, proj, 27.65, 21.50, 0.8, 32.65, 26.50, 1.7, (30, 41, 59), (15, 23, 42), "U29 GPS", (255, 255, 255), layer_order=5)
+    add_box(faces, proj, 13.75, 2.00, 0.8, 17.25, 4.60, 1.7, (71, 85, 105), (15, 23, 42), "MK1", (255, 255, 255), layer_order=5)
     add_box(faces, proj, 28.35, 1.25, 0.8, 36.35, 6.40, 1.7, (226, 232, 240), (71, 85, 105), "ANT2", (15, 23, 42), layer_order=5)
 
     # Layer 6: 1.78" 368x448 AMOLED (3.50..34.11 x 6.50..44.90) + 2.5D Cover Glass (2.00..35.60 x 5.10..46.30)
@@ -204,17 +205,17 @@ def render_stacked_3d_views():
         ("• Front Shell + 2.5D CG: 1.00 mm", False),
         ("• DO0180FMST08 1.78\" AMOLED: 1.12 mm", False),
         ("• F.Cu Thin Components: <= 0.90 mm", False),
-        ("• 6L ENIG PCB (JLC06161H): 0.80 mm", False),
+        ("• 6L ENIG PCB (JLC06081H-3313): 0.80mm", False),
         ("• B.Cu Modem + J8 SIM: 2.40 mm", False),
         ("• BT1 502530 400mAh LiPo: 5.00 mm", False),
-        ("• B2 FXUB16 + Rear Wall: 1.63 mm", False),
+        ("• B2 BW4GFNX39 + Rear Wall: 1.63 mm", False),
         ("  Total Flush Thickness: 12.85 mm", True),
         ("", False),
         ("Rev A + G1 Key Deltas", True),
         ("• +G1 AT6558R + TCXO + SAW + LNA", False),
         ("• +S2 J8 SMN-305-ARP7 4FF Nano-SIM", False),
         ("• -FP1 removed (0.00 mm growth)", False),
-        ("• 207 SMT placements / 73 LCSC codes", False),
+        ("• 230 SMT placements / 78 LCSC codes", False),
     ]
     y_t = 152
     for txt, is_b in notes:
@@ -246,7 +247,7 @@ def render_stacked_3d_views():
         ("• Display: DO0180FMST08 1.78\" AMOLED", False),
         ("• East Edge: SW1 TALK, SW2 SNAP,", False),
         ("             SW4 PWR, SW3 PRIVACY", False),
-        ("• South Edge: USB-C (J1) + MIC1", False),
+        ("• South: USB-C (J1) | North: MK1 Mic", False),
         ("• Zero FP1 Strip (0.00 mm growth)", False),
     ]
     yt = 172
@@ -267,11 +268,11 @@ def render_stacked_3d_views():
     add_box(faces_b, proj_b, 2.30, 2.30, 0.0, 10.80, 10.80, 5.1, (15, 23, 42), (2, 6, 23), None, (255, 255, 255), layer_order=2)
     add_box(faces_b, proj_b, 2.48, 29.02, 0.8, 6.12, 31.18, 2.8, (100, 116, 139), (15, 23, 42), "M1", (255, 255, 255), layer_order=1)
     add_box(faces_b, proj_b, 1.65, 12.05, 3.6, 33.65, 37.55, 8.6, (148, 163, 184), (30, 41, 59), None, (15, 23, 42), alpha=150, layer_order=3)
-    add_box(faces_b, proj_b, 10.5, 2.5, 9.2, 28.5, 44.5, 9.6, (217, 119, 6), (120, 53, 15), "B2 FXUB16.07.0150AQ Ant", (255, 255, 255), alpha=170, layer_order=4)
+    add_box(faces_b, proj_b, 10.5, 3.5, 9.2, 25.5, 42.5, 9.6, (217, 119, 6), (120, 53, 15), "B2 BW4GFNX39-15B1 Ant", (255, 255, 255), alpha=170, layer_order=4)
     im_b = render_faces(
         W, H, bg, faces_b,
         "Charm Rev A — Rear Stacked Assembly Cutaway (OV5640-FF + 502530 LiPo + S2 Nano-SIM)",
-        "9x9mm CAM1 Through-Cutout | U3 EG800Q-NA + J8 S2 Hinged Nano-SIM + M1 ERM + B2 FXUB16 Antenna",
+        "9x9mm CAM1 Through-Cutout | U3 EG800Q-NA + J8 S2 Hinged Nano-SIM + M1 ERM + B2 BW4GFNX39-15B1",
     )
     draw_b = ImageDraw.Draw(im_b)
     # Clean non-occluded leader lines + right-hand legend card for all rear stack modules
@@ -316,7 +317,7 @@ def main():
         pdf_to_png(pdf_p, OUT_DIR / fname, dpi=350)
 
     inner_tiles = []
-    for lname, title in [("In1.Cu", "In1.Cu (Solid GND Plane)"), ("In2.Cu", "In2.Cu (Signal H)"), ("In3.Cu", "In3.Cu (Signal V)"), ("In4.Cu", "In4.Cu (Signal H + RF Stripline)")]:
+    for lname, title in [("In1.Cu", "In1.Cu (Solid GND Plane)"), ("In2.Cu", "In2.Cu (PDN Pours + Signal H)"), ("In3.Cu", "In3.Cu (PDN Pours + Signal V)"), ("In4.Cu", "In4.Cu (GND Plane + Sparse Digital Overflow)")]:
         safe = lname.replace(".", "_")
         pdf_p = tmp / f"{safe}.pdf"
         png_p = tmp / f"{safe}.png"

@@ -162,7 +162,7 @@ def gen_all_footprints():
     # 4 PTH shield slots: X=+-5.62mm (11.24mm c-c), rear Y=+1.15mm (1.00x1.50 pad / 0.60x1.10 drill),
     # front Y=+5.15mm (1.00x1.90 pad / 0.60x1.50 drill, 4.00mm spacing), PCB EDGE y=+7.25mm (2.10mm south of front S1).
     b = fp_header("Hanbo_MC-109-C16-EP16", "Hanbo MC-109-C16-EP16 mid-mount 16P USB-C (C22374573)", "usbc midmount")
-    b += rect_lines(-6.20, -0.75, 6.20, 7.25, "F.CrtYd", 0.05)
+    b += rect_lines(-6.20, -0.80, 6.20, 7.25, "F.CrtYd", 0.05)
     b += rect_lines(-4.47, -0.55, 4.47, 7.25, "F.Fab", 0.1)
     usbc_pads = [
         ("A1B12", -3.20, 0.60), ("A4B9", -2.40, 0.60),
@@ -172,7 +172,9 @@ def gen_all_footprints():
         ("B4A9", 2.40, 0.60), ("B1A12", 3.20, 0.60),
     ]
     for nm, x, w in usbc_pads:
-        b += pad_smd(nm, x, 0.0, w, 1.10)
+        # MC-109-C16-EP16: housing rear @ Y=+0.75 (6.50mm behind +7.25 mouth), 0.80mm leads span Y=-0.05..+0.75;
+        # Y=-0.60..+0.35 (0.95mm) gives 0.40mm lead lap + 0.55mm toe fillet + 0.30mm copper pullback from Y=+0.65 milled cutout.
+        b += pad_smd(nm, x, -0.125, w, 0.95)
     b += silk_dot(-3.85, -0.45)
     b += pad_tht_slot("S1", -5.62, 1.15, 1.00, 1.50, 0.60, 1.10)
     b += pad_tht_slot("S1",  5.62, 1.15, 1.00, 1.50, 0.60, 1.10)
@@ -643,12 +645,22 @@ def gen_all_footprints():
             }[fn]
             # Strip existing F.CrtYd rect/lines and emit clean Level C F.CrtYd rect
             txt = re.sub(r'\n\t\(fp_(?:rect|line)\b.*?\(layer "F\.CrtYd"\)\s*\n\t\)', '', txt, flags=re.S)
+            if fn == "LFBGA-153_11.5x13mm_Layout14x14_P0.5mm.kicad_mod":
+                # Samsung KLMBG2JETD-B041 eMMC 5.1 (JESD84-B51): omit 21 pure internally-unconnected NC
+                # escape-channel land pads (covered by LPI solder mask, 0 paste) for non-HDI F.Cu breakout;
+                # all active, VSS/VSSQ/VCC/VCCQ/VDDi, RFU/VSF, and corner anchor balls remain populated.
+                _nc_omit = {"A8", "A10", "B1", "B7", "B9", "C8", "F1", "G2", "H3", "L12",
+                            "M7", "M8", "M11", "M13", "N7", "N8", "N12", "N14", "P7", "P8", "P13"}
+                for _pn in _nc_omit:
+                    txt = re.sub(rf'\n\t\(pad "{_pn}" smd circle\b.*?\n\t\)', '', txt, flags=re.S)
             c_rect = f'\n\t(fp_rect\n\t\t(start {bounds[0]} {bounds[1]})\n\t\t(end {bounds[2]} {bounds[3]})\n\t\t(stroke (width 0.05) (type solid))\n\t\t(fill no)\n\t\t(layer "F.CrtYd")\n\t)'
             txt = txt.replace('\n\t(attr ', c_rect + '\n\t(attr ', 1)
             (PRETTY / fn).write_text(txt)
         elif fn in ("R_0402_1005Metric.kicad_mod", "C_0402_1005Metric.kicad_mod", "L_0402_1005Metric.kicad_mod"):
-            # IPC-7351 Level C (high-density wearable, 0.08mm courtyard excess -> 0.16mm pad-to-pad clearance)
+            # IPC-7351 Level C (high-density wearable, 0.08mm courtyard excess -> 0.16mm pad-to-pad clearance;
+            # F.Fab carries full 0402 body outline, omitting sub-0.25mm inter-pad silk flecks per IPC-7351C)
             txt = (sys_fp / lib / fn).read_text()
+            txt = re.sub(r'\n\t\(fp_line\b.*?\(layer "F\.SilkS"\)\s*\n\t\)', '', txt, flags=re.S)
             txt = re.sub(
                 r'\(fp_rect\s+\(start [^\)]+\)\s+\(end [^\)]+\)(.*?)\(layer "F\.CrtYd"\)',
                 r'(fp_rect\n\t\t(start -0.84 -0.39)\n\t\t(end 0.84 0.39)\1(layer "F.CrtYd")',
@@ -679,6 +691,8 @@ def gen_all_footprints():
             (PRETTY / fn).write_text(txt)
         elif fn in ("C_0603_1608Metric.kicad_mod", "L_0603_1608Metric.kicad_mod", "LED_0603_1608Metric.kicad_mod"):
             txt = (sys_fp / lib / fn).read_text()
+            if fn != "LED_0603_1608Metric.kicad_mod":
+                txt = re.sub(r'\n\t\(fp_line\b.*?\(layer "F\.SilkS"\)\s*\n\t\)', '', txt, flags=re.S)
             txt = re.sub(
                 r'\(fp_rect\s+\(start [^\)]+\)\s+\(end [^\)]+\)(.*?)\(layer "F\.CrtYd"\)',
                 r'(fp_rect\n\t\t(start -1.35 -0.60)\n\t\t(end 1.35 0.60)\1(layer "F.CrtYd")',
@@ -695,9 +709,11 @@ def gen_all_footprints():
             )
             (PRETTY / fn).write_text(txt)
         elif fn == "Diodes_DFN1006-3.kicad_mod":
-            # 2N7002KN datasheet: widen Gate/Source pads 1 & 2 by +0.05mm (0.25 -> 0.30mm, keeping 0.15mm gap)
+            # 2N7002KN datasheet: widen Gate/Source pads 1 & 2 by +0.05mm (0.25 -> 0.30mm, keeping 0.15mm gap);
+            # keep F.SilkS body lines and omit oversized out-of-courtyard pin-1 triangle (F.Fab chamfer marks pin 1)
             txt = (sys_fp / lib / fn).read_text()
             txt = txt.replace("(size 0.25 0.4)", "(size 0.3 0.4)")
+            txt = re.sub(r'\n\t\(fp_poly\b.*?\(layer "F\.SilkS"\).*?\n\t\)', '', txt, flags=re.S)
             (PRETTY / fn).write_text(txt)
         elif fn == "SW_SPST_EVQP7C.kicad_mod":
             # Straight-lead Panasonic EVQP7C01P: widen outer pad span 5.00 -> 5.20mm (inner span 2.20mm unchanged)
@@ -706,15 +722,17 @@ def gen_all_footprints():
             txt = txt.replace("(size 1.4 1.05)", "(size 1.5 1.05)")
             (PRETTY / fn).write_text(txt)
         elif fn == "CP_EIA-3528-21_Kemet-B.kicad_mod":
-            # KEMET T520B107M010ATE070 100uF 10V Case-B polymer tantalum: >=0.15mm polarity silk + explicit '+' anode mark
+            # KEMET T520B107M010ATE070 100uF 10V Case-B polymer tantalum: >=0.15mm polarized anode bracket + '+' cross
+            # clearing Pad 1 (-2.49..-0.53, +-1.10) & Pad 2 (+0.53..+2.49, +-1.10) with zero silk-over-copper clipping
             txt = (sys_fp / lib / fn).read_text()
-            txt = re.sub(
-                r'(\(stroke\s+\(width )0\.12(\)\s+\(type solid\)\s+\)\s+\(layer "F\.SilkS"\))',
-                r'\g<1>0.15\2', txt,
-            )
+            txt = re.sub(r'\n\t\(fp_line\b.*?\(layer "F\.SilkS"\)\s*\n\t\)', '', txt, flags=re.S)
             plus_silk = (
-                '\n\t(fp_line (start -2.85 0.00) (end -2.45 0.00) (stroke (width 0.16) (type solid)) (layer "F.SilkS"))'
-                '\n\t(fp_line (start -2.65 -0.20) (end -2.65 0.20) (stroke (width 0.16) (type solid)) (layer "F.SilkS"))'
+                '\n\t(fp_line (start -2.45 -1.36) (end -2.45 -1.51) (stroke (width 0.15) (type solid)) (layer "F.SilkS"))'
+                '\n\t(fp_line (start -2.45 -1.51) (end 1.80 -1.51) (stroke (width 0.15) (type solid)) (layer "F.SilkS"))'
+                '\n\t(fp_line (start -2.45 1.36) (end -2.45 1.51) (stroke (width 0.15) (type solid)) (layer "F.SilkS"))'
+                '\n\t(fp_line (start -2.45 1.51) (end 1.80 1.51) (stroke (width 0.15) (type solid)) (layer "F.SilkS"))'
+                '\n\t(fp_line (start -0.36 0.00) (end 0.04 0.00) (stroke (width 0.15) (type solid)) (layer "F.SilkS"))'
+                '\n\t(fp_line (start -0.16 -0.20) (end -0.16 0.20) (stroke (width 0.15) (type solid)) (layer "F.SilkS"))'
                 '\n\t(fp_line (start -2.35 -1.10) (end -2.35 1.10) (stroke (width 0.18) (type solid)) (layer "F.Fab"))'
             )
             txt = txt.replace('\n\t(pad "1"', plus_silk + '\n\t(pad "1"', 1)
