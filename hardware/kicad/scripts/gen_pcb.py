@@ -360,10 +360,13 @@ FIXED_PLACEMENTS = {
     # 16x 1a7a96b exact non-colliding passives locked back (saves -260mm bogus HPWL & ~900mm extra copper!)
     "C26":      (23.90, 38.05, "F",  90.0),
     "C30":      (27.46, 37.74, "F",   0.0),
-    "C42":      (12.75,  2.63, "B",   0.0),
+    "C42":      (18.84,  2.38, "B",   0.0),   # 4.7uF +3V3 bulk cap in north B.Cu bay (shifted E for C57 MK1.5 decoupling)
     "C51":      ( 5.16, 44.55, "F",   0.0),
-    "C57":      (10.70, 29.60, "F",  90.0),
-    "C59":      (15.19,  2.20, "B",   0.0),   # DRV_REG 1uF cap directly under U12.1 (15.19,2.20 F.Cu -> 0.5mm wire!)
+    "C57":      (14.40,  2.50, "B", 180.0),   # 100nF +3V3_AUDIO local bypass 3.44mm from MK1.5 (north acoustic band, clears NPTH_KO_MK1/SPK1/DISP1)
+    "C59":      (16.52,  2.00, "B",   0.0),   # DRV_REG 1uF cap directly under U12.1
+    "C35":      (23.43,  1.91, "B", 180.0),   # 100nF +3V3 bypass in north B.Cu bay
+    "C49":      (23.495, 2.79, "B",   0.0),   # 100nF +1V8_CELL bypass in north B.Cu bay
+    "C71":      (10.70, 29.60, "F",  90.0),   # 100nF +3V3 bypass swapped into former C57 slot beside U23/U25
     "C28":      (33.20, 37.35, "B",   0.0),   # +3V3_CAM decap beside U27 (-26.5mm +3V3_CAM HPWL!)
     "C60":      ( 7.90, 14.71, "F",  90.0),
     "R39":      (34.80, 30.30, "F",  90.0),
@@ -732,8 +735,12 @@ def main():
     add_rect_outline(board, 1.65, 12.05, 33.65, 37.55, pcbnew.Dwgs_User, 0.08) # BT1 502530 Tier-3 stacked bay (32.0x25.5mm)
     add_rect_outline(board, 2.30, 2.30, 10.80, 10.80, pcbnew.Dwgs_User, 0.08) # CAM1 8.5x8.5mm OV5640-FF module
 
-    # RF Keepout Zone (ANT2 keepout 8.00 x 5.15 mm): No copper pours/planes on any layer
-    all_cu = pcbnew.LSET.AllCuMask()
+    # RF Keepout Zone (ANT2 keepout 8.00 x 5.15 mm): Explicit all 8 copper layers (F.Cu, In1..In6.Cu, B.Cu)
+    # Note: Do NOT rely on LSET.AllCuMask() (KiCad 10 SWIG bug omits In5.Cu/In6.Cu on 8L boards).
+    all_cu = pcbnew.LSET()
+    for _cl in (pcbnew.F_Cu, pcbnew.In1_Cu, pcbnew.In2_Cu, pcbnew.In3_Cu,
+                pcbnew.In4_Cu, pcbnew.In5_Cu, pcbnew.In6_Cu, pcbnew.B_Cu):
+        all_cu.AddLayer(_cl)
     for rect_list, kname in [(ANT2_RECTS, "RF_KEEPOUT_ANT2")]:
         for rx1, ry1, rx2, ry2 in rect_list:
             z = pcbnew.ZONE(board)

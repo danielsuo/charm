@@ -190,7 +190,7 @@ def add_copper_zones(board, net_objs):
             for dx_k, dy_k in ((-1.12, -1.12), (1.12, -1.12), (1.12, 1.12), (-1.12, 1.12)):
                 kol.Append(int(round((fx + dx_k) * MM)), int(round((fy + dy_k) * MM)))
             board.Add(zk)
-        # Keep ALL 6 copper zone fills >= 0.31 mm clear of every NPTH mechanical hole/slot (0 hole_clearance, JLC >= 0.30 mm!)
+        # Keep ALL 8 copper zone fills >= 0.31 mm clear of every NPTH mechanical hole/slot (0 hole_clearance, JLC >= 0.30 mm!)
         for pad in fp.Pads():
             if pad.GetAttribute() == pcbnew.PAD_ATTRIB_NPTH:
                 pbb = pad.GetBoundingBox()
@@ -202,7 +202,8 @@ def add_copper_zones(board, net_objs):
                 zk.SetIsRuleArea(True)
                 zk.SetZoneName(f"NPTH_KO_{fp.GetReference()}")
                 ls_all = pcbnew.LSET()
-                for _cl in (pcbnew.F_Cu, pcbnew.In1_Cu, pcbnew.In2_Cu, pcbnew.In3_Cu, pcbnew.In4_Cu, pcbnew.B_Cu):
+                for _cl in (pcbnew.F_Cu, pcbnew.In1_Cu, pcbnew.In2_Cu, pcbnew.In3_Cu,
+                            pcbnew.In4_Cu, pcbnew.In5_Cu, pcbnew.In6_Cu, pcbnew.B_Cu):
                     ls_all.AddLayer(_cl)
                 zk.SetLayerSet(ls_all)
                 zk.SetDoNotAllowZoneFills(True)

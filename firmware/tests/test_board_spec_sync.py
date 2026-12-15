@@ -694,4 +694,39 @@ assert esd_sim_blk and esd_sim_blk.group(1) == "B.Cu", f"ESD_SIM1 (1.10mm H SOT-
 fid_refs = sorted(re.findall(r"\(property\s+\"Reference\"\s+\"(FID\d+)\"", PCB_TEXT))
 assert fid_refs == ["FID1", "FID2", "FID3", "FID4", "FID6"], f"Expected 5 fiducials [FID1,FID2,FID3,FID4,FID6], got {fid_refs}"
 
-print(f"test_board_spec_sync: ALL PASS (8L 1.00mm stack={stack_t:.3f}mm, ESD_SIM1=B.Cu, 5 FIDs | PDN5: +VBAT={r_vbat:.1f}, +VSYS7={r_vsys7:.1f}, +VSYS8={r_vsys8:.1f}, M3V8={r_m38:.1f}, MVBAT={r_mvbat:.1f}, U8->U3={r_m38+r_mvbat:.1f}mOhm/{(r_m38+r_mvbat)*2.8:.1f}mV, +VBUS={r_vbus:.1f}mOhm | USB med_sep={usb_med_sep:.3f}mm skew={abs(usb_lens['USB_D_P']-usb_lens['USB_D_N']):.2f}mm)")
+# §8f: Gate A regression guards (8L keepouts on all 8 Cu layers, 0 ANT2 zone-fill copper, 0 stale FID5 KO, C57 <=4mm from MK1.5, quotes-v6 8L sync)
+_ALL_8_CU = {"F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "B.Cu"}
+_ko_seen = 0
+for _zm in re.finditer(r"\(zone\b.*?\n\t\)", PCB_TEXT, re.S):
+    _zb = _zm.group(0)
+    _nm = re.search(r'\(name\s+"([^"]+)"\)', _zb)
+    _zname = _nm.group(1) if _nm else ""
+    assert _zname != "FID_MASK_KO_FID5", "Stale FID_MASK_KO_FID5 keepout zone must be removed"
+    if _zname.startswith(("RF_KEEPOUT_", "NPTH_KO_")):
+        _lm = re.search(r"\(layers\s+([^)]+)\)", _zb)
+        _zlayers = set(re.findall(r'"([^"]+)"', _lm.group(1))) if _lm else set()
+        assert _zlayers == _ALL_8_CU, f"Keepout {_zname} covers {_zlayers}, must cover all 8 Cu layers {_ALL_8_CU}"
+        _ko_seen += 1
+    for _fp_ly, _fp_body in re.findall(r'\(filled_polygon\s+\(layer\s+"([^"]+)"\)(.*?)\n\t\t\)', _zb, re.S):
+        for _xs, _ys in re.findall(r"\(xy\s+([0-9.-]+)\s+([0-9.-]+)\)", _fp_body):
+            assert not (float(_xs) > 28.35 and float(_ys) < 6.40), f"Zone filled_polygon on {_fp_ly} floods RF_KEEPOUT_ANT2 at ({_xs},{_ys})"
+assert _ko_seen >= 10, f"Expected >=10 8-layer keepout zones (RF_KEEPOUT_ANT2 + 9 NPTH_KO_*), found {_ko_seen}"
+
+def _fp_at(ref: str) -> tuple[float, float]:
+    _m = re.search(
+        rf'\(footprint\s+"[^"]+"\s+\(layer\s+"[FB]\.Cu"\).*?\(at\s+([0-9.-]+)\s+([0-9.-]+)(?:\s+[0-9.-]+)?\)(?:(?!\(footprint\s).)*?\(property\s+"Reference"\s+"{re.escape(ref)}"',
+        PCB_TEXT, re.S,
+    )
+    assert _m, f"Footprint {ref} not found in charm.kicad_pcb"
+    return float(_m.group(1)), float(_m.group(2))
+
+_c57_xy = _fp_at("C57")
+_mk1_xy = _fp_at("MK1")
+_c57_mk1_dist = _math.hypot(_c57_xy[0] - _mk1_xy[0], _c57_xy[1] - _mk1_xy[1])
+assert _c57_mk1_dist <= 4.0, f"C57 (+3V3_AUDIO bypass) at {_c57_xy} is {_c57_mk1_dist:.2f}mm from MK1 {_mk1_xy} (must be <=4.0mm)"
+
+_qrows = list(csv.DictReader((ROOT / "hardware/quotes-v6.csv").open()))
+assert "JLC08101H-3313" in _qrows[0]["SKU_or_Code"], f"quotes-v6.csv primary PCB must use 8L JLC08101H-3313, got {_qrows[0]['SKU_or_Code']}"
+assert "JLC08101H-3313" in (ROOT / "docs/quotes-v6.md").read_text(), "docs/quotes-v6.md must document 8L JLC08101H-3313"
+
+print(f"test_board_spec_sync: ALL PASS (8L 1.00mm stack={stack_t:.3f}mm, {_ko_seen}x 8L-KO, C57-MK1={_c57_mk1_dist:.2f}mm, ESD_SIM1=B.Cu, 5 FIDs | PDN5: +VBAT={r_vbat:.1f}, +VSYS7={r_vsys7:.1f}, +VSYS8={r_vsys8:.1f}, M3V8={r_m38:.1f}, MVBAT={r_mvbat:.1f}, U8->U3={r_m38+r_mvbat:.1f}mOhm/{(r_m38+r_mvbat)*2.8:.1f}mV, +VBUS={r_vbus:.1f}mOhm | USB med_sep={usb_med_sep:.3f}mm skew={abs(usb_lens['USB_D_P']-usb_lens['USB_D_N']):.2f}mm)")
