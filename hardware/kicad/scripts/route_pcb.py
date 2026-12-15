@@ -33,7 +33,7 @@ ROUTE_IN = _WORK_DIR / "route_in.txt"
 ROUTE_OUT = _WORK_DIR / "route_out.txt"
 
 MM = 1_000_000
-SCALE = 15.0  # 0.0667 mm grid (640x800 for 37.6x47.3mm 1.78" Stacked W1)
+SCALE = float(os.environ.get("CHARM_SCALE", "15.0"))  # 15/mm default (20/mm opt-in via CHARM_SCALE=20)
 GMIN_X = int(round(1.25 * SCALE))
 GMAX_X = int(round(36.35 * SCALE))
 GMIN_Y = int(round(1.25 * SCALE))
@@ -242,6 +242,7 @@ def add_copper_zones(board, net_objs):
     # Keeps In2.Cu/In3.Cu open for signal routing while flooding continuously around tracks/vias (<18 mOhm U8->U13->U3!)
     if "+VBAT" in net_objs:
         make_rect_zone(board, pcbnew.F_Cu, net_objs["+VBAT"], [(4.4, 33.2), (15.3, 33.2), (15.3, 39.2), (19.3, 39.2), (19.3, 42.6), (12.8, 42.6), (12.8, 37.2), (4.4, 37.2)], priority=12, clearance_mm=0.105, min_thick_mm=0.12, thermal=False)
+        make_rect_zone(board, pcbnew.B_Cu, net_objs["+VBAT"], [(15.6, 41.2), (18.4, 41.2), (18.4, 42.9), (15.6, 42.9)], priority=14, clearance_mm=0.105, min_thick_mm=0.12, thermal=False)
         make_rect_zone(board, pcbnew.In2_Cu, net_objs["+VBAT"], [(12.6, 34.2), (19.5, 34.2), (19.5, 42.6), (12.6, 42.6)], priority=13, clearance_mm=0.105, min_thick_mm=0.12, thermal=False)
     if "+VSYS" in net_objs:
         make_rect_zone(board, pcbnew.F_Cu, net_objs["+VSYS"], [(1.7, 30.2), (26.9, 30.2), (26.9, 33.2), (19.0, 33.2), (19.0, 37.5), (1.7, 37.5)], priority=10, clearance_mm=0.105, min_thick_mm=0.12, thermal=False)
@@ -251,8 +252,8 @@ def add_copper_zones(board, net_objs):
         make_rect_zone(board, pcbnew.B_Cu, net_objs["MODEM_3V8_PRE"], [(19.0, 29.8), (29.8, 29.8), (29.8, 38.0), (25.6, 38.0), (25.6, 32.0), (22.2, 32.0), (22.2, 39.1), (19.0, 39.1)], priority=13, clearance_mm=0.105, min_thick_mm=0.12, thermal=False)
         make_rect_zone(board, pcbnew.In2_Cu, net_objs["MODEM_3V8_PRE"], [(20.4, 29.6), (29.5, 29.6), (29.5, 33.8), (20.4, 33.8)], priority=14, clearance_mm=0.105, min_thick_mm=0.12, thermal=False)
     if "MODEM_VBAT" in net_objs:
-        make_rect_zone(board, pcbnew.B_Cu, net_objs["MODEM_VBAT"], [(6.8, 16.4), (28.6, 16.4), (28.6, 44.5), (6.8, 44.5)], priority=10, clearance_mm=0.105, min_thick_mm=0.12, thermal=False)
-        make_rect_zone(board, pcbnew.In2_Cu, net_objs["MODEM_VBAT"], [(7.5, 17.5), (25.5, 17.5), (25.5, 37.2), (7.5, 37.2)], priority=12, clearance_mm=0.105, min_thick_mm=0.12, thermal=False)
+        make_rect_zone(board, pcbnew.B_Cu, net_objs["MODEM_VBAT"], [(6.8, 12.0), (10.8, 12.0), (10.8, 16.4), (28.6, 16.4), (28.6, 44.5), (6.8, 44.5)], priority=10, clearance_mm=0.105, min_thick_mm=0.12, thermal=False)
+        make_rect_zone(board, pcbnew.In2_Cu, net_objs["MODEM_VBAT"], [(7.5, 12.2), (10.8, 12.2), (10.8, 17.5), (25.5, 17.5), (25.5, 37.2), (7.5, 37.2)], priority=12, clearance_mm=0.105, min_thick_mm=0.12, thermal=False)
         make_rect_zone(board, pcbnew.In3_Cu, net_objs["MODEM_VBAT"], [(8.0, 28.0), (25.5, 28.0), (25.5, 37.5), (8.0, 37.5)], priority=11, clearance_mm=0.105, min_thick_mm=0.12, thermal=False)
     if "+VBUS" in net_objs:
         make_rect_zone(board, pcbnew.B_Cu, net_objs["+VBUS"], [(20.8, 38.2), (32.8, 38.2), (32.8, 41.2), (20.8, 41.2)], priority=12, clearance_mm=0.105, min_thick_mm=0.12, thermal=False)
@@ -450,7 +451,7 @@ def main():
         if nn in med_curr_pwr:
             return 0.140  # +3V3 & SPK_P/N; auto-widened post-route up to 0.45mm + In2.Cu +3V3 plane!
         if nn in pwr_nets:
-            return 0.120  # Secondary LDO rails; auto-widened post-route up to 0.25mm!
+            return 0.0904  # Secondary <100mA LDO rails (true 3-cell agile pitch; auto-widened post-route up to 0.25mm!)
         if nn in diff_nets:
             return 0.130  # Zdiff = 90.6 ohm (+0.7%) w=0.130mm / s=0.150mm on JLC06081H-3313
         return 0.0904  # 3.56 mil (>=0.0900mm JLCPCB 6L $0 free-tier; unlocks exact 6-cell [0.4000mm] 0.35/0.20mm-via-to-track = 0.2548mm [>10 mil]!)
@@ -482,7 +483,7 @@ def main():
     def net_clr(nn, base_clr):
         if nn in rf_nets:
             return max(base_clr, 0.165)
-        if nn in pwr_nets:
+        if nn in high_curr_pwr or nn in med_curr_pwr:
             return max(base_clr, 0.105)
         if nn in diff_nets:
             return max(base_clr, 0.115)
@@ -722,12 +723,29 @@ def main():
         for _r_u in all_pads:
             if _r_u["net"] in ("USB_D_P", "USB_D_N"):
                 merged_ports_skip.add((_r_u["ref"], _r_u["num"]))
-        # Exact pad-centered 0.10mm B.Cu north escape stubs for J1.B5 (USB_CC2) and J1.A5 (USB_CC1) clear of 0.50mm-pitch J1 pads!
-        for _cc_net, _cc_pad, _cc_x in (("USB_CC2", "B5", 27.75), ("USB_CC1", "A5", 30.75)):
-            if _cc_net in net_to_id:
-                stubs_to_draw.append((pcbnew.B_Cu, _cc_net, _cc_x, 39.075, _cc_x, 37.90, 0.10))
-                merged_ports_skip.add(("J1", _cc_pad))
-                ports.append((net_to_id[_cc_net], int(round(_cc_x * SCALE)), int(round(37.90 * SCALE)), 4, _cc_x, 37.90, 4, 0, VIA_DIA, VIA_DRL))
+        # Exact pad-centered B.Cu escape stubs for J1.B5 (USB_CC2) and J1.A5 (USB_CC1) clear of 0.50mm-pitch J1 pads & C15.2!
+        if "USB_CC2" in net_to_id:
+            # 1a7a96b DRC-clean 45-deg NW escape clearing C15.2 (y_bot=37.70, x_left=26.87) & +VBUS (27.10,38.55->26.75,38.20)
+            _cc2_pts = [(27.75, 39.075), (27.75, 38.67), (27.33, 38.27), (26.87, 37.87), (26.71, 37.80), (26.71, 36.73), (26.67, 36.33)]
+            for _pa, _pb in zip(_cc2_pts, _cc2_pts[1:]):
+                stubs_to_draw.append((pcbnew.B_Cu, "USB_CC2", _pa[0], _pa[1], _pb[0], _pb[1], 0.092))
+            merged_ports_skip.add(("J1", "B5"))
+            ports.append((net_to_id["USB_CC2"], int(round(26.67 * SCALE)), int(round(36.33 * SCALE)), 4, 26.67, 36.33, 4, 0, VIA_DIA, VIA_DRL))
+        if "USB_CC1" in net_to_id:
+            stubs_to_draw.append((pcbnew.B_Cu, "USB_CC1", 30.75, 39.075, 30.75, 37.90, 0.10))
+            stubs_to_draw.append((pcbnew.B_Cu, "USB_CC1", 30.75, 37.90, 31.25, 37.90, 0.10))
+            pofv_vias.append(("USB_CC1", 31.25, 37.90, VIA_DIA, VIA_DRL, pcbnew.F_Cu, pcbnew.B_Cu))
+            merged_ports_skip.add(("J1", "A5"))
+            ports.append((net_to_id["USB_CC1"], int(round(31.25 * SCALE)), int(round(37.90 * SCALE)), 0, 31.25, 37.90, 0, 0, VIA_DIA, VIA_DRL))
+        # Exact 1a7a96b B.Cu +VBUS bridge from J1.A4B9 locked trunk (26.30, 38.20) into +VBUS B.Cu pour (25.333, 38.067)
+        if "+VBUS" in net_to_id:
+            stubs_to_draw.append((pcbnew.B_Cu, "+VBUS", 26.300, 38.200, 26.200, 38.067, 0.150))
+            stubs_to_draw.append((pcbnew.B_Cu, "+VBUS", 26.200, 38.067, 25.333, 38.067, 0.150))
+        # Exact 1a7a96b IPC-4761 Type-VII GND via-in-pad for interior U_EMMC1.N2 BGA ball (0.50mm pitch)
+        if "GND" in net_to_id:
+            stubs_to_draw.append((pcbnew.F_Cu, "GND", 20.950, 14.200, 20.935, 14.185, 0.090))
+            pofv_vias.append(("GND", 20.935, 14.185, VIA_DIA, VIA_DRL, pcbnew.F_Cu, pcbnew.B_Cu))
+            merged_ports_skip.add(("U_EMMC1", "N2"))
         # Skip PDN5 pads already directly touched by locked wide F/B stubs/vias OR inside their own 1oz F/B PDN5 zone;
         # route only the few remaining small-signal PDN5 decoupling/pull-up taps freely in charm_router!
         _pdn5_fb_zones = {}
@@ -770,18 +788,16 @@ def main():
                     _al = 2 if _pn == "+VSYS" else 1  # In3 for +VSYS, In2 for others
                     ports.append((net_to_id[_pn], int(round(_anc_v[1] * SCALE)), int(round(_anc_v[2] * SCALE)), _al, _anc_v[1], _anc_v[2], _al, 0, VIA_DIA, VIA_DRL))
 
-    # Direct planar 0-via 13.57 MHz NFC coil + resonance cap links on F.Cu (U11.B4->C97.1 & U11.D4->C97.2->L_NFC1.2, <1.1mm!)
+    # Direct planar 0-via 13.57 MHz NFC resonance cap links on F.Cu (U11.B4->C97.1 & U11.D4->C97.2; router connects C97 -> B.Cu J_NFC1/J_NFC2 pogos!)
     u11_b4 = next((x for x in pads_by_ref.get("U11", []) if x["num"] == "B4"), None)
     u11_d4 = next((x for x in pads_by_ref.get("U11", []) if x["num"] == "D4"), None)
     c97_1 = next((x for x in pads_by_ref.get("C97", []) if x["num"] == "1"), None)
     c97_2 = next((x for x in pads_by_ref.get("C97", []) if x["num"] == "2"), None)
-    lnfc_2 = next((x for x in pads_by_ref.get("L_NFC1", []) if x["num"] == "2"), None)
-    if u11_b4 and u11_d4 and c97_1 and c97_2 and lnfc_2:
+    if u11_b4 and u11_d4 and c97_1 and c97_2:
         stubs_to_draw.append((pcbnew.F_Cu, "NFC_AC0", u11_b4["px"], u11_b4["py"], c97_1["px"], c97_1["py"], 0.16))
         merged_ports_skip.add(("U11", "B4"))
         stubs_to_draw.append((pcbnew.F_Cu, "NFC_AC1", u11_d4["px"], u11_d4["py"], c97_2["px"], c97_2["py"], 0.16))
-        stubs_to_draw.append((pcbnew.F_Cu, "NFC_AC1", c97_2["px"], c97_2["py"], lnfc_2["px"], lnfc_2["y1"] + 0.35, 0.22))
-        merged_ports_skip.update({("U11", "D4"), ("C97", "2"), ("L_NFC1", "2")})
+        merged_ports_skip.add(("U11", "D4"))
 
     # All 5 split power-plane nets use negotiated 0.30/0.15mm dogbone PLANETAP vias in charm_router.rs
     # (100% 122/122 pad coverage, 0 non-EPAD VIP, 0 off-center VIP!) + extra parallel high-current vias in Step 3A!
@@ -789,7 +805,7 @@ def main():
     deferred_plane_pads = []
     for r in all_pads:
         nn = r["net"]
-        if not nn or nn == "GND":
+        if not nn or nn == "GND" or nn.startswith("unconnected-"):
             continue
         if (r["ref"], r["num"]) in merged_ports_skip:
             continue
@@ -2326,13 +2342,13 @@ def main():
                     base_c = max(base_c, 0.200)
                 elif pn in diff_nets:
                     base_c = max(base_c, 0.120)
-                elif pn in pwr_nets or pn in med_curr_pwr or pn in plane_nets or pn.startswith("+"):
+                elif pn in high_curr_pwr or pn in med_curr_pwr or pn in plane_nets:
                     base_c = max(base_c, 0.100)
                 _nc_clr_cache[pn] = base_c + 0.0010
             def _nclr(pn):
                 return _nc_clr_cache.get(pn, 0.0910)
             def _nw(pn):
-                if pn == "+3V3" or pn in pwr_nets or pn in plane_nets:
+                if pn == "+3V3" or pn in high_curr_pwr or pn in plane_nets:
                     return 0.150
                 return 0.0902
             # Build exact per-net connected components (pads + segs + vias + filled zone outlines)
@@ -2522,9 +2538,9 @@ def main():
                         xm = gx / SCALE
                         if not gen_pcb.point_in_pcb(xm, ym, margin=0.36):
                             continue
-                        # Allow RF/USB/PDN5-free In1.Cu micro-bridges ONLY as last resort in close_drc (4x step + 180 via penalty, 5L tried first);
+                        # Strictly preserve unbroken In1.Cu solid GND plane (0 non-GND tracks, §8d hard invariant);
                         # both In1.Cu (bit 1) and In4.Cu (bit 4) are strictly zeroed under all RF/USB halos & ANT2 keepout!
-                        m = 0x3F if os.environ.get("CLOSE_NO_IN1") != "1" else 0x3D
+                        m = 0x3F if os.environ.get("CLOSE_NO_IN1", "1") != "1" else 0x3D
                         if gen_pcb.point_in_pcb(xm, ym, margin=0.485) and not in_rf_keepout(xm, ym, margin=0.30):
                             m |= 0x40
                         if in_rf_keepout(xm, ym, margin=0.30):
@@ -2568,15 +2584,18 @@ def main():
                             lm |= 0x200
                         pn = pd.GetNetname()
                         nid = nid_map.get(pn, 0)
+                        if fp.GetReference().startswith("FID"):
+                            x1 -= 0.58; y1 -= 0.58; x2 += 0.58; y2 += 0.58
                         cf.write(f"PAD\t{nid}\t{x1:.5f}\t{y1:.5f}\t{x2:.5f}\t{y2:.5f}\t{lm}\t{dr:.5f}\t{_nclr(pn):.5f}\n")
                 for tid, tr in seg_objs.items():
                     if tr.GetLayer() not in l6_idx:
                         continue
                     pn = tr.GetNetname()
                     s, e = tr.GetStart(), tr.GetEnd()
-                    # RF, XTAL, USB diff pair, and locked PDN vias are 100% immutable (tid=0)!
-                    mov = 0 if (pn in rf_nets or pn in xtal_guard or pn in diff_nets or pn in ("+VBAT", "+VSYS", "MODEM_3V8_PRE", "MODEM_VBAT", "+VBUS") or not pn) else tid
-                    cf.write(f"SEG\t{nid_map.get(pn,0)}\t{l6_idx[tr.GetLayer()]}\t{s.x/MM:.5f}\t{s.y/MM:.5f}\t{e.x/MM:.5f}\t{e.y/MM:.5f}\t{tr.GetWidth()/MM:.5f}\t{_nclr(pn):.5f}\t{mov}\n")
+                    w_mm = tr.GetWidth() / MM
+                    # RF, XTAL, USB diff pair, and locked high-current PDN5 trunks (w>=0.22mm) are 100% immutable (tid=0)!
+                    mov = 0 if (pn in rf_nets or pn in xtal_guard or pn in diff_nets or (pn in ("+VBAT", "+VSYS", "MODEM_3V8_PRE", "MODEM_VBAT", "+VBUS") and w_mm >= 0.22) or not pn) else tid
+                    cf.write(f"SEG\t{nid_map.get(pn,0)}\t{l6_idx[tr.GetLayer()]}\t{s.x/MM:.5f}\t{s.y/MM:.5f}\t{e.x/MM:.5f}\t{e.y/MM:.5f}\t{w_mm:.5f}\t{_nclr(pn):.5f}\t{mov}\n")
                 for tid, tr in via_objs.items():
                     pn = tr.GetNetname()
                     vp = tr.GetPosition()
@@ -2588,7 +2607,11 @@ def main():
                         cf.write(f"SRC\t{li}\t{x:.5f}\t{y:.5f}\n")
                     for li, x, y in dpts:
                         cf.write(f"DST\t{li}\t{x:.5f}\t{y:.5f}\n")
-            subprocess.run([str(closer_bin), str(cin_path), str(cout_path)], check=True)
+            _cenv = os.environ.copy()
+            _cenv.setdefault("CLOSE_NO_IN1", "1")
+            _cenv.setdefault("CLOSE_GPF_SECS", "35" if _cp <= 1 else "75")
+            _cenv.setdefault("CLOSE_GPF_ACT", "32" if _cp <= 1 else "55")
+            subprocess.run([str(closer_bin), str(cin_path), str(cout_path)], check=True, env=_cenv)
             _via_xy = {tid_k: (tr2.GetPosition().x / MM, tr2.GetPosition().y / MM) for tid_k, tr2 in via_objs.items()}
             _existing_vias = list(_via_xy.values())
             changes = 0

@@ -81,7 +81,7 @@ EXPECTED_MACROS = {
     "CHARM_EXP_GNSS_1PPS": "(1u",
     "CHARM_EXP2_GNSS_RST_N": "(1u",
     "CHARM_EXP2_RF_SW_GNSS": "(1u",
-    "CHARM_BATTERY_NOMINAL_MAH": "380u",
+    "CHARM_BATTERY_NOMINAL_MAH": "290u",
 }
 
 for macro, expected in EXPECTED_MACROS.items():
@@ -123,8 +123,9 @@ for doc_text in (SPEC, SPEC_V6):
         "S201640M9PF10PPM", "C7420784", "T520B107M010ATE070", "C600583",
         "ESDALC6V1W5", "C703691", "1462360111", "C17350773",
         "MPL1608S2R2MHT", "C98327", "RT9013-30GB", "C130823", "NCP15XH103F03RC", "C77131",
+        "HC-1.0-2PLT", "C2845370", "Z3OC1T8219731", "C2894731", "YTC1P-6030-01", "C5221285", "TY552325",
     ):
-        assert krypton_part in doc_text, f"Missing Krypton Rev A part {krypton_part} in spec"
+        assert krypton_part in doc_text, f"Missing Krypton/W1-ZS-290 Rev A part {krypton_part} in spec"
 for bom_text in (BOM, BOM_V6):
     assert "ESP32-S3FN8" in bom_text and "APS6404L-3SQR-ZR" in bom_text
     assert "OV5640" in bom_text and "U26" in bom_text and "U32" in bom_text
@@ -133,8 +134,8 @@ for bom_text in (BOM, BOM_V6):
     bom_rows = list(csv.DictReader(io.StringIO(bom_text)))
     bom_lcscs = {r["LCSC"].strip() for r in bom_rows}
     bom_mpns = {r["MPN"].strip() for r in bom_rows}
-    for retired in ("TXU0204", "FPC1540", "C135223", "C16133", "C48677", "C20885029", "C76797", "FXUB16.07.0150AQ", "AICF002", "C22467619", "RT9013-28GB"):
-        assert retired not in bom_lcscs and retired not in bom_mpns, f"Retired pre-Krypton part {retired} still active in BOM"
+    for retired in ("TXU0204", "FPC1540", "C135223", "C16133", "C48677", "C20885029", "C76797", "FXUB16.07.0150AQ", "AICF002", "C22467619", "RT9013-28GB", "C2894728", "C0820B006F"):
+        assert retired not in bom_lcscs and retired not in bom_mpns, f"Retired pre-W1-ZS-290 part {retired} still active in BOM"
     for krypton_bom in (
         "AT6558R-5N32", "C500608", "BGS12P2L6E6327", "C3312945",
         "TA0757A", "C498204", "MAX2659ELT+T", "C28043",
@@ -143,13 +144,14 @@ for bom_text in (BOM, BOM_V6):
         "ESDALC6V1W5", "C703691", "PESD5V0S1BL", "C84374",
         "1462360111", "C17350773", "MPL1608S2R2MHT", "C98327",
         "RT9013-30GB", "C130823", "NCP15XH103F03RC", "C77131", "LQG15HS27NJ02D", "C12669",
+        "HC-1.0-2PLT", "C2845370", "Z3OC1T8219731", "C2894731", "YTC1P-6030-01", "C5221285", "TY552325",
     ):
-        assert krypton_bom in bom_text, f"Missing Krypton BOM item {krypton_bom}"
+        assert krypton_bom in bom_text, f"Missing Krypton/W1-ZS-290 BOM item {krypton_bom}"
 for doc_text in (SPEC, SPEC_V6):
     for num_str in [str(i) for i in range(0, 22)] + [str(i) for i in range(33, 49)]:
         assert f"`GPIO{num_str}`" in doc_text, f"Missing GPIO{num_str} in board spec"
 BOARD_C = (ROOT / "firmware/components/board_charm_v6/board_charm_v6.c").read_text()
-assert "charm_haptics_init(&s_board.i2c0_ops, false)" in BOARD_C, "M1 C0820B006F is 3V ERM (lra_mode=false)"
+assert "charm_haptics_init(&s_board.i2c0_ops, false)" in BOARD_C, "M1 Z3OC1T8219731 is 3V SMD ERM (lra_mode=false)"
 assert "muse-gadget-sdk" in NOTICE and "esp_lcd_co5300" in NOTICE and "esp_lcd_sh8601" in NOTICE and "esp_lcd_touch_cst816s" in NOTICE and "esp_lcd_touch_ft5x06" in NOTICE and "esp32-camera" in NOTICE
 assert "FreeInkDisplay" not in NOTICE and "cst9220" not in NOTICE
 assert "1.78\"" in GUIDE and "368x448" in GUIDE and "OV5640" in GUIDE and "Nano-SIM" in GUIDE
@@ -157,7 +159,7 @@ FW_ARCH = (ROOT / "docs/firmware-architecture.md").read_text()
 MUSE_BOARD_C = (ROOT / "firmware/components/charm_product_control/charm_board_muse.c").read_text()
 DISP_H = (ROOT / "firmware/components/charm_display/include/charm_display.h").read_text()
 DISP_C = (ROOT / "firmware/components/charm_display/charm_display.c").read_text()
-assert "1.78f" in MUSE_BOARD_C and "DO0180FMST08" in FW_ARCH and "502530" in FW_ARCH
+assert "1.78f" in MUSE_BOARD_C and "DO0180FMST08" in FW_ARCH and "TY552325" in FW_ARCH
 for old_panel in ("CFAL368448", "CH13620", "CST816D"):
     assert old_panel not in HEADER and old_panel not in FW_ARCH and old_panel not in DISP_H and old_panel not in DISP_C and old_panel not in GUIDE and old_panel not in NOTICE and old_panel not in SDKCFG and old_panel not in MUSE_BOARD_C, f"Stale {old_panel} found"
 
@@ -277,11 +279,12 @@ for br in bom_all_rows:
         bom_smt_refs.update(refs)
     else:
         bom_non_smt_refs.update(refs)
-assert len(bom_smt_refs) == 230 and bom_smt_refs == quotes_smt_refs, (
+assert len(bom_smt_refs) == 234 and bom_smt_refs == quotes_smt_refs, (
     f"BOM/Quotes SMT drift: bom={len(bom_smt_refs)} quotes={len(quotes_smt_refs)} "
     f"diff={bom_smt_refs ^ quotes_smt_refs}"
 )
-assert {"SPK1", "M1", "L_NFC1", "B2", "DISP1", "CAM1", "BT1"} <= quotes_loose_refs
+assert {"SPK1", "L_NFC1", "B2", "DISP1", "CAM1", "BT1"} <= quotes_loose_refs
+assert {"J_BT1", "M1", "J_NFC1", "J_NFC2"} <= bom_smt_refs
 
 if shutil.which("kicad-cli"):
     with tempfile.NamedTemporaryFile(suffix=".xml") as tmp_net:
@@ -330,6 +333,10 @@ if shutil.which("kicad-cli"):
     assert pnet[("C76", "1")] == "RF_SW_COM" and pnet[("C76", "2")] == "RF_LTE_J3"
     assert pnet[("U27", "1")] == "+3V3_CAM" and pnet[("U21", "5")] == "+3V0_CAM"
     assert pnet[("FB1", "1")] == "+3V0_CAM" and pnet[("FB1", "2")] == "CAM_AVDD_FLT"
+    # W1-ZS-290 Zero-Solder netlist polarity & mating locks
+    assert pnet[("J_BT1", "1")] == "+VBAT" and pnet[("J_BT1", "2")] == "GND" and pnet[("J_BT1", "MP")] == "GND"
+    assert pnet[("M1", "1")] == "HAP_OUT_P" and pnet[("M1", "2")] == "HAP_OUT_N" and pnet[("M1", "MP")] == "GND"
+    assert pnet[("J_NFC1", "1")] == "NFC_AC0" and pnet[("J_NFC2", "1")] == "NFC_AC1"
 
 # 3. 8MB partition table math (non-overlapping, <= 8MB)
 def _parse_part_num(val: str) -> int:
@@ -377,14 +384,14 @@ if (sdk_dir / ".git").exists():
 assert "ctest" in CI_YML and "espressif/idf:v6.0.3" in CI_YML and "esp32s3" in CI_YML
 assert "step3-v6-firmware" in CI_YML
 
-# 8. Wave-2 6L PCB (JLC06081H-3313 0.80mm ENIG), RF/ANT2, 0/0/0 DRC & JLCPCB Fab-Pack parity gates
+# 8. Wave-2 8L PCB (JLC08101H-3313 1.00mm ENIG), RF/ANT2, 0/0/0 DRC & JLCPCB Fab-Pack parity gates
 import json, zipfile
 FAB_DIR = ROOT / "hardware/kicad/fab"
 GBR_DIR = FAB_DIR / "gerbers"
 PRO_JSON = json.loads((ROOT / "hardware/kicad/charm.kicad_pro").read_text())
 PCB_TEXT = (ROOT / "hardware/kicad/charm.kicad_pcb").read_text()
 
-# 8a. Strict, unwaivered JLCPCB 6L free-tier DRC rules (0 exclusions) + 0/0 ERC & 0/0/0 DRC receipts
+# 8a. Strict, unwaivered JLCPCB 8L free-tier DRC rules (0 exclusions) + 0/0 ERC & 0/0/0 DRC receipts
 pro_ds = PRO_JSON["board"]["design_settings"]
 pro_rules = pro_ds["rules"]
 assert pro_ds.get("drc_exclusions", []) == [], f"Unexpected DRC exclusions: {pro_ds.get('drc_exclusions')}"
@@ -398,8 +405,8 @@ drc_j = json.loads((FAB_DIR / "drc_report.json").read_text())
 assert sum(len(s.get("violations", [])) for s in erc_j.get("sheets", [])) == 0
 assert drc_j.get("violations") == [] and drc_j.get("unconnected_items") == [] and drc_j.get("schematic_parity", []) == []
 
-# 8b. JLC06081H-3313 6L 0.80mm stackup (99.4um 3313 outer prepregs) + 100% 0.35/0.20mm vias + 15/15 0.150mm 50-ohm RF CPWG + 0-copper ANT2 6L keepout
-assert "(thickness 0.0994)" in PCB_TEXT and PCB_TEXT.count("(thickness 0.0994)") == 2
+# 8b. JLC08101H-3313 8L stackup (78.4um 1080/3313 outer prepregs) + 100% 0.35/0.20mm vias + 15/15 0.115mm 50-ohm RF CPWG + 0-copper ANT2 8L keepout
+assert "(thickness 0.0784)" in PCB_TEXT and PCB_TEXT.count("(thickness 0.0784)") == 2
 via_dims = [(float(m.group(1)), float(m.group(2))) for m in re.finditer(r"\(via\s+\(at [0-9.-]+ [0-9.-]+\)\s+\(size ([0-9.]+)\)\s+\(drill ([0-9.]+)\)", PCB_TEXT)]
 assert len(via_dims) >= 500 and all(sz == 0.35 and dr == 0.2 for sz, dr in via_dims), f"Non-free-tier via found in {set(via_dims)}"
 pcb_net_map = {int(m.group(1)): m.group(2) for m in re.finditer(r'^\s*\(net (\d+) "([^"]*)"\)', PCB_TEXT, re.M)}
@@ -418,22 +425,22 @@ for m in re.finditer(
     x1, y1, x2, y2, w, _ly, nn = float(m.group(1)), float(m.group(2)), float(m.group(3)), float(m.group(4)), float(m.group(5)), m.group(6), m.group(7)
     assert w >= 0.09, f"Sub-0.09mm segment on {nn}: {w}"
     if nn in rf_cpwg_nets:
-        assert abs(w - 0.15) < 0.002, f"RF net {nn} width {w} != 0.150mm (50-ohm CPWG)"
+        assert abs(w - 0.115) < 0.002, f"RF net {nn} width {w} != 0.115mm (50-ohm CPWG on JLC08101H-3313)"
         rf_seen.add(nn)
     if nn != "RF_2G4_ANT":
-        assert not ((x1 > 28.35 and y1 < 6.40) or (x2 > 28.35 and y2 < 6.40)), f"Track {nn} intrudes ANT2 6L keepout at ({x1},{y1})->({x2},{y2})"
+        assert not ((x1 > 28.35 and y1 < 6.40) or (x2 > 28.35 and y2 < 6.40)), f"Track {nn} intrudes ANT2 8L keepout at ({x1},{y1})->({x2},{y2})"
 assert seg_cnt >= 3000 and rf_seen == rf_cpwg_nets, f"Missing RF CPWG nets: {rf_cpwg_nets - rf_seen}"
 for m in re.finditer(r"\(via\s+\(at ([0-9.-]+) ([0-9.-]+)\)", PCB_TEXT):
     vx, vy = float(m.group(1)), float(m.group(2))
-    assert not (vx > 28.35 and vy < 6.40), f"Via intrudes ANT2 6L keepout at ({vx},{vy})"
+    assert not (vx > 28.35 and vy < 6.40), f"Via intrudes ANT2 8L keepout at ({vx},{vy})"
 
-# 8c. JLCPCB Fab-Pack: 230 CPL == 230 Fab BOM == 230 Master BOM, 78 LCSCs, separated PTH/NPTH (>=0.20mm + 4 J1 oval slots), 35.10x44.80mm Edge.Cuts, segmented paste, STEP
+# 8c. JLCPCB Fab-Pack: 234 CPL == 234 Fab BOM == 234 Master BOM, 81 LCSCs, separated PTH/NPTH (>=0.20mm + 4 J1 oval slots), 35.10x44.80mm Edge.Cuts, segmented paste, STEP
 cpl_rows = list(csv.DictReader((FAB_DIR / "charm_jlcpcb_cpl.csv").open()))
 fbom_rows = list(csv.DictReader((FAB_DIR / "charm_jlcpcb_bom.csv").open()))
 cpl_set = {r["Designator"] for r in cpl_rows}
 fbom_set = {r for row in fbom_rows for r in row["Designator"].split(",")}
-assert len(cpl_rows) == 230 and cpl_set == fbom_set == bom_smt_refs, f"CPL/BOM drift: {cpl_set ^ bom_smt_refs}"
-assert len({r["LCSC Part #"] for r in fbom_rows}) == 78
+assert len(cpl_rows) == 234 and cpl_set == fbom_set == bom_smt_refs, f"CPL/BOM drift: {cpl_set ^ bom_smt_refs}"
+assert len({r["LCSC Part #"] for r in fbom_rows}) == 81
 pth_txt = (GBR_DIR / "charm-PTH.drl").read_text()
 npth_txt = (GBR_DIR / "charm-NPTH.drl").read_text()
 pth_tools = [float(m.group(1)) for m in re.finditer(r"^T\d+C([0-9.]+)", pth_txt, re.M)]
@@ -442,19 +449,20 @@ assert sum(1 for ln in npth_txt.splitlines() if ln.startswith("X")) == 9
 with zipfile.ZipFile(FAB_DIR / "charm_rev_a_gerbers.zip") as zf:
     znames = set(zf.namelist())
     for req in ("charm-F_Cu.gtl", "charm-In1_Cu.g1", "charm-In2_Cu.g2", "charm-In3_Cu.g3",
-                "charm-In4_Cu.g4", "charm-B_Cu.gbl", "charm-F_Mask.gts", "charm-B_Mask.gbs",
-                "charm-F_Paste.gtp", "charm-B_Paste.gbp", "charm-F_Silkscreen.gto",
-                "charm-B_Silkscreen.gbo", "charm-Edge_Cuts.gm1", "charm-PTH.drl", "charm-NPTH.drl"):
+                "charm-In4_Cu.g4", "charm-In5_Cu.g5", "charm-In6_Cu.g6", "charm-B_Cu.gbl",
+                "charm-F_Mask.gts", "charm-B_Mask.gbs", "charm-F_Paste.gtp", "charm-B_Paste.gbp",
+                "charm-F_Silkscreen.gto", "charm-B_Silkscreen.gbo", "charm-Edge_Cuts.gm1",
+                "charm-PTH.drl", "charm-NPTH.drl"):
         assert req in znames, f"Missing {req} in gerbers.zip"
 for pfn in ("charm-F_Paste.gtp", "charm-B_Paste.gbp"):
     for m in re.finditer(r"%ADD\d+R,([0-9.]+)X([0-9.]+)\*%", (GBR_DIR / pfn).read_text()):
         assert not (float(m.group(1)) > 2.2 and float(m.group(2)) > 2.2), f"Unsegmented EPAD paste in {pfn}: {m.groups()}"
 assert (FAB_DIR / "charm_rev_a.step").read_text(errors="ignore").startswith("ISO-10303-21;")
 
-# 8d. High-current PDN integrity (P0-08), coupled 90-ohm USB diff-pair SI, and inner GND plane hygiene gates
+# 8d. High-current PDN integrity (P0-08), coupled 90-ohm USB diff-pair SI, and dual monolithic inner GND plane hygiene gates (In1.Cu & In6.Cu)
 pdn_hi_nets = {"+VBAT", "+VSYS", "MODEM_3V8_PRE", "MODEM_VBAT", "+VBUS"}
 in1_non_gnd = 0
-in4_forbidden = []
+in6_non_gnd = 0
 usb_lens = {"USB_D_P": 0.0, "USB_D_N": 0.0}
 usb_layers = {"USB_D_P": set(), "USB_D_N": set()}
 usb_segs = {"USB_D_P": [], "USB_D_N": []}
@@ -468,8 +476,8 @@ for m in re.finditer(
     x1, y1, x2, y2, w, ly, nn = float(m.group(1)), float(m.group(2)), float(m.group(3)), float(m.group(4)), float(m.group(5)), m.group(6), m.group(7)
     if ly == "In1.Cu" and nn != "GND":
         in1_non_gnd += 1
-    if ly == "In4.Cu" and (nn in pdn_hi_nets or nn in ("USB_D_P", "USB_D_N") or nn in rf_cpwg_nets):
-        in4_forbidden.append((nn, w))
+    if ly == "In6.Cu" and nn != "GND":
+        in6_non_gnd += 1
     if nn in usb_lens:
         usb_lens[nn] += ((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5
         usb_layers[nn].add(ly)
@@ -483,9 +491,9 @@ for m in re.finditer(r'\(via\s+\(at ([0-9.-]+) ([0-9.-]+)\)\s+\(size [0-9.]+\)\s
     if nn in usb_vias:
         usb_vias[nn] += 1
 
-# Verify In1.Cu is 100% solid GND (0 non-GND segments) and In4.Cu carries zero high-current PDN, USB, or 50-ohm RF segments
+# Verify BOTH In1.Cu and In6.Cu are 100% pure monolithic GND planes (0 non-GND segments on either plane)
 assert in1_non_gnd == 0, f"In1.Cu solid GND plane violated by {in1_non_gnd} non-GND segments"
-assert not in4_forbidden, f"In4.Cu carries forbidden PDN/USB/RF segments: {in4_forbidden[:8]}"
+assert in6_non_gnd == 0, f"In6.Cu solid GND plane violated by {in6_non_gnd} non-GND segments"
 
 # Verify every high-current 1.5-2.8 A PDN rail has filled copper pour(s), >=6 parallel vias, and low-impedance DC path
 def _pt_in_poly(px, py, pts):
@@ -535,7 +543,7 @@ for pnn in pdn_hi_nets:
 
 # Exact Kirchhoff nodal DC resistance check (1oz=0.49 mOhm/sq, 0.5oz=0.98 mOhm/sq, via=2 mOhm, filled pour=1 mOhm)
 import math as _math
-_R_SQ = {"F.Cu": 0.49, "B.Cu": 0.49, "In1.Cu": 0.98, "In2.Cu": 0.98, "In3.Cu": 0.98, "In4.Cu": 0.98}
+_R_SQ = {"F.Cu": 0.49, "B.Cu": 0.49, "In1.Cu": 0.98, "In2.Cu": 0.98, "In3.Cu": 0.98, "In4.Cu": 0.98, "In5.Cu": 0.98, "In6.Cu": 0.98}
 def _pdn_r_eff(netname, src_xy, dst_xy):
     adj = []
     def _gn():
@@ -602,7 +610,7 @@ def _pdn_r_eff(netname, src_xy, dst_xy):
                 _ar(v, pnid, r * (1 - t))
     for vx, vy in pdn_vias[netname]:
         hub = _gn()
-        for ly in ("F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"):
+        for ly in ("F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "B.Cu"):
             _ar(hub, _add_pt(ly, vx, vy, True), 1.0)
     def _attach(xy_list):
         out = []
@@ -639,7 +647,7 @@ def _pdn_r_eff(netname, src_xy, dst_xy):
     I_tot = sum(g * (1.0 - V[v]) for s in s_set for v, g in G[s].items() if v not in s_set)
     return (1.0 / I_tot) if I_tot > 1e-9 else 999.0
 
-r_vbat = _pdn_r_eff("+VBAT", [("F.Cu", 18.5, 41.8)], [("F.Cu", 14.76, 35.15), ("F.Cu", 14.76, 35.65)])
+r_vbat = _pdn_r_eff("+VBAT", [("B.Cu", 16.95, 42.02)], [("F.Cu", 14.76, 35.15), ("F.Cu", 14.76, 35.65)])
 r_vsys7 = _pdn_r_eff("+VSYS", [("F.Cu", 17.64, 35.15), ("F.Cu", 17.64, 35.65)], [("B.Cu", 15.90, 32.25), ("B.Cu", 15.90, 32.75), ("B.Cu", 15.90, 33.25)])
 r_vsys8 = _pdn_r_eff("+VSYS", [("F.Cu", 17.64, 35.15), ("F.Cu", 17.64, 35.65)], [("B.Cu", 23.45, 32.35), ("B.Cu", 23.45, 32.85)])
 r_m38 = _pdn_r_eff("MODEM_3V8_PRE", [("B.Cu", 26.35, 32.35), ("B.Cu", 26.35, 32.85)], [("F.Cu", 21.15, 33.25), ("F.Cu", 21.15, 33.75)])
@@ -665,8 +673,25 @@ usb_seps = sorted(
 usb_med_sep = usb_seps[len(usb_seps) // 2]
 assert usb_layers["USB_D_P"] == usb_layers["USB_D_N"], f"USB layer mismatch: {usb_layers}"
 assert usb_vias["USB_D_P"] == usb_vias["USB_D_N"] and usb_vias["USB_D_P"] >= 4, f"USB via asymmetry: {usb_vias}"
-assert "In1.Cu" not in usb_layers["USB_D_P"] and "In4.Cu" not in usb_layers["USB_D_P"], f"USB on GND plane: {usb_layers}"
+assert "In1.Cu" not in usb_layers["USB_D_P"] and "In6.Cu" not in usb_layers["USB_D_P"], f"USB on GND plane: {usb_layers}"
 assert abs(usb_lens["USB_D_P"] - usb_lens["USB_D_N"]) <= 0.50, f"USB skew > 0.50mm: {usb_lens}"
 assert usb_med_sep <= 0.35, f"USB median same-layer coupling > 0.35mm: {usb_med_sep:.3f}mm"
 
-print(f"test_board_spec_sync: ALL PASS (PDN5: +VBAT={r_vbat:.1f}, +VSYS7={r_vsys7:.1f}, +VSYS8={r_vsys8:.1f}, M3V8={r_m38:.1f}, MVBAT={r_mvbat:.1f}, U8->U3={r_m38+r_mvbat:.1f}mOhm/{(r_m38+r_mvbat)*2.8:.1f}mV, +VBUS={r_vbus:.1f}mOhm | USB med_sep={usb_med_sep:.3f}mm skew={abs(usb_lens['USB_D_P']-usb_lens['USB_D_N']):.2f}mm)")
+# §8e: 8-layer JLC08101H-3313 1.00 mm thickness + B.Cu ESD_SIM1 Z-clearance + 5-fiducial parity guards
+assert re.search(r"\(general\s+\(thickness\s+1(\.0+)?\)", PCB_TEXT), "charm.kicad_pcb (general (thickness 1.0)) missing"
+stackup_m = re.search(r"\(stackup\b.*?\n\t\t\)", PCB_TEXT, re.S)
+assert stackup_m, "charm.kicad_pcb (stackup ...) missing"
+stack_t = sum(float(x) for x in re.findall(r'\(layer\s+"(?:F\.Cu|In[1-6]\.Cu|B\.Cu|dielectric\s+\d+)"[\s\S]*?\(thickness\s+([0-9.]+)\)', stackup_m.group(0)))
+assert 0.98 <= stack_t <= 1.03, f"JLC08101H-3313 8L stackup thickness {stack_t:.4f}mm outside 1.00+-0.02mm"
+gbrjob_path = ROOT / "hardware" / "kicad" / "fab" / "gerbers" / "charm-job.gbrjob"
+if gbrjob_path.exists():
+    import json as _json
+    gj = _json.loads(gbrjob_path.read_text())
+    bt = gj.get("GeneralSpecs", {}).get("BoardThickness")
+    assert bt is not None and abs(float(bt) - 1.0) <= 0.02, f"charm-job.gbrjob BoardThickness={bt} != 1.0mm"
+esd_sim_blk = re.search(r"\(footprint\s+\"[^\"]+\"\s+\(layer\s+\"([FB]\.Cu)\"\)(?:(?!\(footprint\s).)*?\(property\s+\"Reference\"\s+\"ESD_SIM1\"", PCB_TEXT, re.S)
+assert esd_sim_blk and esd_sim_blk.group(1) == "B.Cu", f"ESD_SIM1 (1.10mm H SOT-353-5) must be on B.Cu to clear DISP1 0.90mm Z-limit, found {esd_sim_blk.group(1) if esd_sim_blk else None}"
+fid_refs = sorted(re.findall(r"\(property\s+\"Reference\"\s+\"(FID\d+)\"", PCB_TEXT))
+assert fid_refs == ["FID1", "FID2", "FID3", "FID4", "FID6"], f"Expected 5 fiducials [FID1,FID2,FID3,FID4,FID6], got {fid_refs}"
+
+print(f"test_board_spec_sync: ALL PASS (8L 1.00mm stack={stack_t:.3f}mm, ESD_SIM1=B.Cu, 5 FIDs | PDN5: +VBAT={r_vbat:.1f}, +VSYS7={r_vsys7:.1f}, +VSYS8={r_vsys8:.1f}, M3V8={r_m38:.1f}, MVBAT={r_mvbat:.1f}, U8->U3={r_m38+r_mvbat:.1f}mOhm/{(r_m38+r_mvbat)*2.8:.1f}mV, +VBUS={r_vbus:.1f}mOhm | USB med_sep={usb_med_sep:.3f}mm skew={abs(usb_lens['USB_D_P']-usb_lens['USB_D_N']):.2f}mm)")

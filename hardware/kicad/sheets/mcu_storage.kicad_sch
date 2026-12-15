@@ -8,7 +8,7 @@
 		(title "Sheet 3: ESP32-S3FN8 + APS6404L PSRAM + Y1, 32GB eMMC, Dual PCA9535, TCA9548A, ANT2 & Switches")
 		(date "2026-12-09")
 		(rev "v6-RevA-Krypton")
-		(company "Charm Hardware — 37.6x47.3x12.85mm Stacked Rev A + G1")
+		(company "Charm Hardware — 37.6x47.3x13.35mm Stacked Rev A + G1 (8L 1.00mm JLC08101H-3313)")
 	)
 	(lib_symbols
 		(symbol "charm:+3V3"

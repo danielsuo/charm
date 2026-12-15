@@ -497,6 +497,7 @@ fn route_task(
     let hw = t.w * 0.5;
     let forbid_in4 = matches!(t.name.as_str(), "+VBAT" | "+VSYS" | "MODEM_3V8_PRE" | "MODEM_VBAT" | "+VBUS" | "USB_D_P" | "USB_D_N") || (t.name.starts_with("RF_") && t.name != "RF_SW_GNSS");
     let allow_in1 = allow_in1 && !forbid_in4 && env::var("CLOSE_NO_IN1").as_deref() != Ok("1");
+    let in1_extra: i32 = env::var("CLOSE_IN1_EXTRA").ok().and_then(|v| v.parse().ok()).unwrap_or(95);
     // Tight padded bounding box (+4.5mm around src U dst) for 20x faster A*!
     let (mut bx0, mut by0, mut bx1, mut by1) = (NX as i32, NY as i32, 0i32, 0i32);
     for &(_, gx, gy, _, _) in &t.src {
@@ -509,7 +510,8 @@ fn route_task(
             if gy < by0 { by0 = gy; } if gy > by1 { by1 = gy; }
         }
     }
-    let pad_g = if t.gnd_via_ok { 55 } else { 75 }; // 3.7mm for GND, 5.0mm for signals
+    let sig_pad: i32 = env::var("CLOSE_PAD_G").ok().and_then(|v| v.parse().ok()).unwrap_or(240);
+    let pad_g = if t.gnd_via_ok { 55 } else { sig_pad }; // 3.7mm for GND, 5.0mm default for signals
     bx0 = (bx0 - pad_g).max(1); by0 = (by0 - pad_g).max(1);
     bx1 = (bx1 + pad_g).min(NX as i32 - 2); by1 = (by1 + pad_g).min(NY as i32 - 2);
     let mut dst_map: HashMap<usize, (f64, f64)> = HashMap::new();
@@ -730,7 +732,7 @@ fn route_task(
                 for nl in 0..NL {
                     if nl == l || (nl == 1 && !allow_in1) || (nl == 4 && forbid_in4) { continue; }
                     if (w.cell_ok[xy] & (1u8 << nl)) == 0 { continue; }
-                    let extra = if nl == 1 { 95 } else if nl == 4 { 28 } else { 0 };
+                    let extra = if nl == 1 { in1_extra } else if nl == 4 { 28 } else { 0 };
                     let ng = g + v_pen + extra;
                     let v = nl * NXY + xy;
                     if seen[v] != stamp || ng < g_arr[v] {
@@ -1620,6 +1622,7 @@ fn main() {
     // and +3V3 In2/In3 pours/vias; keep thin (<0.25mm) PDN5 & outer +3V3 segs nudgable with 2-hop local excision.
     let freeze_gnd_v33 = env::var("CLOSE_FREEZE_PWR").map_or(true, |v| v != "0");
     let unfreeze_outer_gnd = env::var("CLOSE_UNFREEZE_OUTER_GND").ok().as_deref() == Some("1");
+    let unfreeze_v33 = env::var("CLOSE_UNFREEZE_V33").ok().as_deref() == Some("1");
     if freeze_gnd_v33 {
         let mut hard_ids: HashSet<u32> = HashSet::new();
         let mut gnd_id: Option<u32> = None;
@@ -1635,7 +1638,7 @@ fn main() {
                 hard_ids.insert(nid);
             } else if matches!(nm.as_str(), "+VBAT" | "+VSYS" | "MODEM_3V8_PRE" | "MODEM_VBAT" | "+VBUS") {
                 pdn5_ids.insert(nid);
-            } else if nm == "+3V3" {
+            } else if nm == "+3V3" && !unfreeze_v33 {
                 v33_id = Some(nid);
             }
         }
@@ -1677,6 +1680,7 @@ fn main() {
         for &bti in batch {
             let mut t0_task = tasks[bti].clone();
             if t0_task.name == "+3V3" && t0_task.src.len().min(t0_task.dst.len()) <= 8 { t0_task.w = 0.095; }
+            if matches!(t0_task.name.as_str(), "+3V3_AUDIO" | "+3V3_CAM" | "+3V0_CAM" | "+1V5_CAM" | "+1V8_CELL" | "+3V3_DISP") && t0_task.w > 0.100 { t0_task.w = 0.100; }
             if !t0_task.gnd_via_ok && !t0_task.dst.is_empty() && t0_task.dst.len() < t0_task.src.len() {
                 std::mem::swap(&mut t0_task.src, &mut t0_task.dst);
             }
@@ -1952,7 +1956,7 @@ fn main() {
                 let mut used_ext = false;
                 let span = (gt.src[0].3 - gt.dst.first().map_or(gt.src[0].3, |d| d.3)).hypot(gt.src[0].4 - gt.dst.first().map_or(gt.src[0].4, |d| d.4));
                 let cap_big: usize = env::var("CLOSE_GPF_CAP").ok().and_then(|v| v.parse().ok()).unwrap_or(1_200_000);
-                let cap2 = 160_000usize.min(cap_big);
+                let cap2: usize = env::var("CLOSE_CAP2").ok().and_then(|v| v.parse().ok()).unwrap_or(160_000).min(cap_big);
                 // On gr==0 for initial deferred tasks, Stage-1 already proved sm=0 failed -> go straight to sm=3!
                 let use_in1 = gr >= 1;
                 let mut r_g = if gr == 0 && gi < batch.len() {
@@ -2053,6 +2057,9 @@ fn main() {
                     pull_victim_net(&mut w, *vn, &hs, &hv, &mut gpf_exp_s, &mut gpf_exp_v, &mut ripped_full,
                                     &mut active, &mut a_sids, &mut a_vids, &mut a_has_ov);
                 }
+            }
+            if active.len() == 1 && ext_vns.is_empty() && unrouted > 0 && gr >= 2 {
+                break;
             }
             // Audit exact continuous-geometry conflicts across ALL active nets!
             let mut ov_s: Vec<usize> = Vec::new();

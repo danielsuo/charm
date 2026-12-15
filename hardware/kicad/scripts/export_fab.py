@@ -14,8 +14,8 @@ SCH_PATH = KICAD_DIR / "charm.kicad_sch"
 FAB_DIR = KICAD_DIR / "fab"
 GERBER_DIR = FAB_DIR / "gerbers"
 
-# Non-SMT / DNP / PCB-feature RefDes excluded from JLCPCB SMT BOM & CPL (230 SMT placements / 78 LCSC feeders)
-EXCLUDED_REFS = {"C53", "C54", "J_BT1", "TP_BOOT1", "TP_NTC1", "L_NFC1", "SPK1", "M1", "FID1", "FID2", "FID3", "FID4", "FID5", "FID6"}
+# Non-SMT / DNP / PCB-feature RefDes excluded from JLCPCB SMT BOM & CPL (234 SMT placements / 81 LCSC feeders; J_BT1, M1, J_NFC1/2 are JLCPCB SMT!)
+EXCLUDED_REFS = {"C53", "C54", "TP_BOOT1", "TP_NTC1", "SPK1", "FID1", "FID2", "FID3", "FID4", "FID5", "FID6"}
 
 
 def run(cmd, cwd=KICAD_DIR):
@@ -44,10 +44,10 @@ def main():
     assert erc_err == 0 and erc_wrn == 0, f"ERC failed: {erc_err}e/{erc_wrn}w"
     assert drc_err == 0 and drc_unc == 0 and drc_par == 0, f"DRC failed: {drc_err}v/{drc_unc}u/{drc_par}p"
 
-    # 2. Export 6-layer Gerbers + Excellon drills + zip
+    # 2. Export 8-layer Gerbers (JLC08101H-3313: F.Cu, In1..In6.Cu, B.Cu) + Excellon drills + zip
     run([
         "kicad-cli", "pcb", "export", "gerbers",
-        "--layers", "F.Cu,In1.Cu,In2.Cu,In3.Cu,In4.Cu,B.Cu,F.Mask,B.Mask,F.Paste,B.Paste,F.Silkscreen,B.Silkscreen,Edge.Cuts",
+        "--layers", "F.Cu,In1.Cu,In2.Cu,In3.Cu,In4.Cu,In5.Cu,In6.Cu,B.Cu,F.Mask,B.Mask,F.Paste,B.Paste,F.Silkscreen,B.Silkscreen,Edge.Cuts",
         "--subtract-soldermask",
         "-o", str(GERBER_DIR) + "/",
         str(PCB_PATH),
@@ -155,8 +155,8 @@ def main():
     print(f"Wrote {bom_path} ({len(bom_groups)} unique LCSC BOM lines)")
     print(f"Wrote {cpl_path} ({len(cpl_rows)} SMT placements)")
     print(f"Wrote {dnp_path} ({len(dnp_assy_rows)} DNP/Assembly/PCB entries)")
-    assert len(cpl_rows) == 230, f"Expected 230 SMT placements, got {len(cpl_rows)}"
-    assert len({k[2] for k in bom_groups}) == 78, f"Expected 78 unique LCSCs, got {len({k[2] for k in bom_groups})}"
+    assert len(cpl_rows) == 234, f"Expected 234 SMT placements, got {len(cpl_rows)}"
+    assert len({k[2] for k in bom_groups}) == 81, f"Expected 81 unique LCSCs, got {len({k[2] for k in bom_groups})}"
 
 
 if __name__ == "__main__":

@@ -239,10 +239,10 @@ extern "C" {
 
 #define CHARM_WIFI_OUTAGE_WAKE_MS    (120u * 1000u)  /* 2 min offline -> wake modem */
 #define CHARM_WIFI_STABLE_OFF_MS     (300u * 1000u)  /* 5 min Wi-Fi stable -> modem OFF */
-#define CHARM_BATTERY_CELL_MODEL     "502530"
-#define CHARM_BATTERY_NOMINAL_MAH    380u       /* 502530 stacked LiPo (350-400 mAh range; W3 502535=400, thin 402530=300) */
-#define CHARM_BATTERY_MIN_MAH        350u
-#define CHARM_BATTERY_MAX_MAH        400u
+#define CHARM_BATTERY_CELL_MODEL     "TY552325"
+#define CHARM_BATTERY_NOMINAL_MAH    290u       /* W1-ZS-290 zero-solder TinyCircuits TY552325 LiPo w/ JST-SH 1.0mm (280-300 mAh) */
+#define CHARM_BATTERY_MIN_MAH        280u
+#define CHARM_BATTERY_MAX_MAH        300u
 #define CHARM_BATTERY_SHUTDOWN_MV    3250
 
 esp_err_t board_charm_init(void);

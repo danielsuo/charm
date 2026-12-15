@@ -316,8 +316,8 @@ static void test_display(charm_exp_t *exp)
     assert(CHARM_OLED_H_RES == 368 && CHARM_OLED_V_RES == 448);
     assert(CHARM_OLED_DRAW_BUF_LINES == 112u && (CHARM_OLED_V_RES % CHARM_OLED_DRAW_BUF_LINES) == 0);
     assert(CHARM_EXP_LCD_TE == (1u << 10));
-    assert(strcmp(CHARM_BATTERY_CELL_MODEL, "502530") == 0);
-    assert(CHARM_BATTERY_NOMINAL_MAH == 380u && CHARM_BATTERY_MIN_MAH == 350u && CHARM_BATTERY_MAX_MAH == 400u);
+    assert(strcmp(CHARM_BATTERY_CELL_MODEL, "TY552325") == 0);
+    assert(CHARM_BATTERY_NOMINAL_MAH == 290u && CHARM_BATTERY_MIN_MAH == 280u && CHARM_BATTERY_MAX_MAH == 300u);
     assert(charm_display_x_gap_for_touch(CHARM_TOUCH_IC_CST820) == 16u);
     assert(charm_display_x_gap_for_touch(CHARM_TOUCH_IC_FT3168) == 0u);
     assert(charm_display_x_gap_for_touch(CHARM_TOUCH_IC_NONE) == 0u);

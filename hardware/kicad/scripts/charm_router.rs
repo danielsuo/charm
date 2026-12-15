@@ -1902,11 +1902,18 @@ fn main() {
     }
     for s in &pre_segs {
         if let Some(ni) = nets.get(&s.net_id) {
-            if ni.is_rf || ni.is_diff {
-                let x0 = (s.x1.min(s.x2) - 11).max(0) as usize;
-                let x1 = (s.x1.max(s.x2) + 11).min(NX as i32 - 1) as usize;
-                let y0 = (s.y1.min(s.y2) - 11).max(0) as usize;
-                let y1 = (s.y1.max(s.y2) + 11).min(NY as i32 - 1) as usize;
+            let halo = if ni.is_rf {
+                11
+            } else if ni.is_diff && (s.layer == 2 || s.layer == 4) {
+                3
+            } else {
+                0
+            };
+            if halo > 0 {
+                let x0 = (s.x1.min(s.x2) - halo).max(0) as usize;
+                let x1 = (s.x1.max(s.x2) + halo).min(NX as i32 - 1) as usize;
+                let y0 = (s.y1.min(s.y2) - halo).max(0) as usize;
+                let y1 = (s.y1.max(s.y2) + halo).min(NY as i32 - 1) as usize;
                 for yy in y0..=y1 {
                     for xx in x0..=x1 {
                         grid.fp_keepout_mask[yy * NX + xx] |= 1u8 << 3;

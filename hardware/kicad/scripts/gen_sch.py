@@ -339,7 +339,7 @@ class Sheet:
             f'\t\t(title "{self.title}")\n'
             f'\t\t(date "2026-12-09")\n'
             f'\t\t(rev "v6-RevA-Krypton")\n'
-            f'\t\t(company "Charm Hardware — 37.6x47.3x12.85mm Stacked Rev A + G1")\n'
+            f'\t\t(company "Charm Hardware — 37.6x47.3x13.35mm Stacked Rev A + G1 (8L 1.00mm JLC08101H-3313)")\n'
             f'\t)\n'
             f'\t(lib_symbols\n{lib_syms}\t)\n'
             + "".join(self.items)
@@ -420,7 +420,9 @@ def gen_project():
         },
         "sheets": [],
     }
-    (KICAD_DIR / "charm.kicad_pro").write_text(json.dumps(pro, indent=2) + "\n")
+    pro_path = KICAD_DIR / "charm.kicad_pro"
+    if not pro_path.exists():
+        pro_path.write_text(json.dumps(pro, indent=2) + "\n")
 
 
 def main():
@@ -441,21 +443,22 @@ def main():
     # SHEET 1: ROOT (charm.kicad_sch)
     # =========================================================================
     s1 = Sheet("Root", "charm.kicad_sch", ROOT_UUID, "Charm v6 1.78in Stacked Rev A + G1 — Root Architecture", "1", lib)
-    s1.note("CHARM v6 1.78\" STACKED REV A + G1 (37.6x47.3x12.85mm, 35.1x44.8mm 0.80mm 6L ENIG JLC06081H-3313)\nSheet 1: System Hierarchy, Off-Board Module/Bench BOM & JLCPCB Global Fiducials", 25, 25)
+    s1.note("CHARM v6 1.78\" STACKED REV A + G1 (37.6x47.3x13.35mm, 35.1x44.8mm 1.00mm 8L ENIG JLC08101H-3313)\nSheet 1: System Hierarchy, Off-Board Module/Bench BOM & JLCPCB Global Fiducials", 25, 25)
     # Root Sheet note & off-board assembly BOM items (PWR_FLAGs live on the originating sheets s2/s5)
-    # Assembly-only off-board BOM items (excluded from SMT pick-and-place)
+    # Assembly-only off-board BOM items (excluded from SMT pick-and-place; 0 user solder joints)
     asm_items = [
         ("DISP1", "DO0180FMST08", "Waveshare/DWO", "ASSEMBLY", "1.78\" 368x448 QSPI AMOLED+2.5D CG (33.60x41.20x2.55mm, AXE634124 -> J4 GY071S034 C49451423)"),
         ("TP1", "FT3168-CST820-CTP", "FocalTech/Hynitron", "ASSEMBLY", "Integrated FT3168 (0x38) / CST820 (0x15) CapTouch (I2C on U25 Ch2, TP_VDD on J4.16/18/20)"),
         ("CAM1", "OV5640-FF-5MP", "OmniVision", "ASSEMBLY", "OV5640-FF 5MP Flush 24P DVP Camera (8.5x8.5x5.10mm; bottom-contact J6 k->25-k; 3.0V DOVDD/AVDD, 1.5V DVDD)"),
-        ("BT1", "502530-380mAh-LiPo", "Vendor", "ASSEMBLY", "502530 (5.0x25.0x30.0mm, 350-400mAh) 3.7V PCM LiPo w/ Kapton barrier (0.6C 228mA charge + R7 NTC)"),
+        ("BT1", "TY552325-290mAh-LiPo", "TinyCircuits", "ASSEMBLY", "TinyCircuits 290mAh LiPo (TY552325/ASR00007, 23x25x5.5mm, JST-SH 1.0mm plug -> J_BT1 C2845370, 0 solder joints)"),
         ("B2", "BW4GFNX39-15B1", "Bat Wireless", "C496569", "Compact Wideband 4G LTE+GNSS FPC 39.6x14.5mm (700-2700MHz, VNA-verified VSWR~2.0 @ 1575.42MHz GNSS L1) RG1.13 120mm IPEX-1/U.FL -> J3 (LCSC C496569)"),
+        ("L_NFC1", "1462360111", "Molex", "C17350773", "Rear-lid peel-and-stick ferrite-backed 13.56MHz NFC FPC (23.0x27.3x0.27mm, 2.50mm pad pitch blind-mates J_NFC1/J_NFC2 C5221285, 0 solder joints)"),
     ]
     for i, (ref, val, mfr, lcsc_code, desc) in enumerate(asm_items):
-        s1.add_sym("Assembly_BOM_Item", ref, val, 210, 45 + i * 25, lcsc=lcsc_code, mpn=val, mfr=mfr, bom="Assembly")
-    # 6x JLCPCB global optical fiducials (FID1..FID3 F.Cu, FID4..FID6 B.Cu; 1.0mm ENIG Cu / 2.0mm mask opening, excluded from BOM/CPL)
-    for fi in range(6):
-        s1.add_sym("Fiducial_JLC", f"FID{fi+1}", "Fiducial_1mm", 290 + (fi % 3) * 22, 45 + (fi // 3) * 25, lcsc="FID", mpn="FIDUCIAL_1MM", bom="PCB")
+        s1.add_sym("Assembly_BOM_Item", ref, val, 210, 40 + i * 22, lcsc=lcsc_code, mpn=val, mfr=mfr, bom="Assembly")
+    # 5x JLCPCB global optical fiducials (FID1..FID3 F.Cu, FID4 & FID6 B.Cu diagonal 23.5mm baseline; 1.0mm ENIG Cu / 2.0mm mask opening, excluded from BOM/CPL)
+    for fi, fref in enumerate(("FID1", "FID2", "FID3", "FID4", "FID6")):
+        s1.add_sym("Fiducial_JLC", fref, "Fiducial_1mm", 290 + (fi % 3) * 22, 45 + (fi // 3) * 25, lcsc="FID", mpn="FIDUCIAL_1MM", bom="PCB")
 
     child_boxes = [(n, f, u, 30 + (i % 2) * 75, 45 + (i // 2) * 45) for i, (n, f, u) in enumerate(children)]
 
@@ -490,9 +493,9 @@ def main():
     esd_usb = s2.add_sym("USBLC6-2SC6", "ESD_USB1", "USBLC6-2SC6", 95, 55, fp="charm:SOT-23-6", lcsc="C7519", mpn="USBLC6-2SC6", mfr="STMicroelectronics")
     s2.bind_all(esd_usb, {"1": "USB_D_N", "6": "USB_D_N", "3": "USB_D_P", "4": "USB_D_P", "5": "+VBUS", "2": "GND"})
 
-    # Battery solder pads (+VBAT, GND) + optional 3-wire pack NTC pad (TP_NTC1 on BQ_TS)
-    j_bt = s2.add_sym("Batt_Pads_2P", "J_BT1", "LiPo_502530_Pads", 95, 92, lcsc="PAD", mpn="PAD_2P_BATT", mfr="Custom", bom="Assembly")
-    s2.bind_all(j_bt, {"1": "+VBAT", "2": "GND"})
+    # W1-ZS-290 Battery JST-SH 1.0mm SMD Header (HCTL HC-1.0-2PLT C2845370: Pin 2 LEFT=GND, Pin 1 RIGHT=+VBAT pins-UP/tabs-DOWN) + optional pack NTC pad
+    j_bt = s2.add_sym("HCTL_HC-1.0-2PLT", "J_BT1", "HC-1.0-2PLT", 95, 92, lcsc="C2845370", mpn="HC-1.0-2PLT", mfr="HCTL", bom="SMT")
+    s2.bind_all(j_bt, {"1": "+VBAT", "2": "GND", "MP": "GND"})
     tp_ntc = s2.add_sym("Boot_TestPad", "TP_NTC1", "PACK_NTC_PAD", 108, 118, lcsc="PAD", mpn="TP_NTC1", bom="Assembly")
     s2.bind_all(tp_ntc, {"1": "BQ_TS"})
 
@@ -906,7 +909,7 @@ def main():
     s5.bind_all(mk1, {"5": "+3V3_AUDIO", "2": "GND", "3": "GND", "4": "MIC_BCLK", "1": "MIC_WS", "6": "I2S_DIN"})
     s5.place_two_pin_vert("R", "R51", "100k", 380, 95, "I2S_DIN", "GND", "charm:R_0402_1005Metric", lcsc="C25741")
 
-    # U12 DRV2605LDGST (on U25 Ch0 I2C_SCL_HAP / I2C_SDA_HAP!) + M1 C0820B006F ERM (bench/consigned)
+    # U12 DRV2605LDGST (on U25 Ch0 I2C_SCL_HAP / I2C_SDA_HAP!) + M1 KOTL Z3OC1T8219731 JLCPCB-SMT Reflowable ERM (C2894731)
     u12 = s5.add_sym("DRV2605LDGS", "U12", "DRV2605LDGST", 175, 195, lcsc="C425927", mpn="DRV2605LDGST", mfr="TI")
     s5.bind_all(u12, {
         "10": "+3V3", "5": "+3V3", "8": "GND", "4": "GND",
@@ -915,8 +918,8 @@ def main():
     })
     s5.place_two_pin_vert("C", "C58", "1uF", 150, 180, "+3V3", "GND", "charm:C_0402_1005Metric", lcsc="C52923")
     s5.place_two_pin_vert("C", "C59", "1uF", 210, 210, "DRV_REG", "GND", "charm:C_0402_1005Metric", lcsc="C52923")
-    m1 = s5.add_sym("C0820B006F_ERM", "M1", "C0820B006F", 230, 185, lcsc="C2894728", mpn="C0820B006F", mfr="HuaXing", bom="Assembly")
-    s5.bind_all(m1, {"1": "HAP_OUT_P", "2": "HAP_OUT_N"})
+    m1 = s5.add_sym("KOTL_Z3OC1T8219731_ERM", "M1", "Z3OC1T8219731", 230, 185, lcsc="C2894731", mpn="Z3OC1T8219731", mfr="KOTL", bom="SMT")
+    s5.bind_all(m1, {"1": "HAP_OUT_P", "2": "HAP_OUT_N", "MP": "GND"})
 
     # =========================================================================
     # SHEET 6: DIRECT 24P OV5640-FF DVP (J6), SENSORS (U10 BMI270) & NFC (U11)
@@ -948,15 +951,17 @@ def main():
     })
     s6.place_two_pin_vert("C", "C66", "100nF", 275, 55, "+3V3", "GND", "charm:C_0402_1005Metric", lcsc="C307331")
 
-    # U11 ST25DV04KC-JF6L3 NFC Type 5 Tag (I2C0 0x53/0x57, C_TUN=28.5pF) + L_NFC1 Molex 1462360111 (C17350773, 3.16uH ferrite FPC) + C97 15pF -> 13.57MHz
+    # U11 ST25DV04KC-JF6L3 NFC Type 5 Tag (I2C0 0x53/0x57, C_TUN=28.5pF) + 2x YIYUAN YTC1P-6030-01 SMD pogo pins (J_NFC1/J_NFC2 C5221285, 2.50mm pitch) blind-mating rear-lid L_NFC1 Molex 1462360111 (C17350773) + C97 15pF -> 13.57MHz
     u11 = s6.add_sym("ST25DV04KC-JF6L3", "U11", "ST25DV04KC-JF6L3", 300, 175, lcsc="C5267457", mpn="ST25DV04KC-JF6L3", mfr="STMicroelectronics")
     s6.bind_all(u11, {
         "A1": "+3V3", "C1": "+3V3", "C3": "GND", "E3": "GND",
         "D2": "I2C_SCL", "E1": "I2C_SDA", "B4": "NFC_AC0", "D4": "NFC_AC1",
     })
-    l_nfc = s6.add_sym("NFC_Loop_2P", "L_NFC1", "1462360111", 345, 175, lcsc="C17350773", mpn="1462360111", mfr="Molex", bom="Assembly")
-    s6.bind_all(l_nfc, {"1": "NFC_AC0", "2": "NFC_AC1"})
-    s6.place_two_pin_vert("C", "C97", "15pF", 345, 205, "NFC_AC0", "NFC_AC1", "charm:C_0402_1005Metric", lcsc="C1548")
+    j_nfc1 = s6.add_sym("NFC_Pogo_1P", "J_NFC1", "YTC1P-6030-01", 345, 165, lcsc="C5221285", mpn="YTC1P-6030-01", mfr="YIYUAN", bom="SMT")
+    s6.bind_all(j_nfc1, {"1": "NFC_AC0"})
+    j_nfc2 = s6.add_sym("NFC_Pogo_1P", "J_NFC2", "YTC1P-6030-01", 345, 185, lcsc="C5221285", mpn="YTC1P-6030-01", mfr="YIYUAN", bom="SMT")
+    s6.bind_all(j_nfc2, {"1": "NFC_AC1"})
+    s6.place_two_pin_vert("C", "C97", "15pF", 345, 210, "NFC_AC0", "NFC_AC1", "charm:C_0402_1005Metric", lcsc="C1548")
     s6.place_two_pin_vert("C", "C67", "100nF", 275, 155, "+3V3", "GND", "charm:C_0402_1005Metric", lcsc="C307331")
 
     # =========================================================================

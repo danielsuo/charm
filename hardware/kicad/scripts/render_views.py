@@ -54,23 +54,24 @@ def load_font(size: int, bold: bool = False):
     return ImageFont.load_default()
 
 
-def make_2x2_composite(tiles, out_path: Path, title: str):
+def make_grid_composite(tiles, out_path: Path, title: str, cols: int = 3):
     imgs = [Image.open(p).convert("RGB") for _, p in tiles]
     mw = max(i.size[0] for i in imgs)
     mh = max(i.size[1] for i in imgs)
+    rows = (len(tiles) + cols - 1) // cols
     pad = 40
     hdr = 72
     lbl_h = 42
-    W = mw * 2 + pad * 3
-    H = mh * 2 + pad * 3 + hdr + lbl_h * 2
+    W = mw * cols + pad * (cols + 1)
+    H = mh * rows + pad * (rows + 1) + hdr + lbl_h * rows
     canvas = Image.new("RGB", (W, H), (248, 250, 252))
     draw = ImageDraw.Draw(canvas)
     f_title = load_font(32, bold=True)
     f_lbl = load_font(22, bold=True)
     draw.text((pad, 20), title, fill=(15, 23, 42), font=f_title)
     for idx, ((label, _), im) in enumerate(zip(tiles, imgs)):
-        col = idx % 2
-        row = idx // 2
+        col = idx % cols
+        row = idx // cols
         ox = pad + col * (mw + pad)
         oy = hdr + pad + row * (mh + pad + lbl_h)
         draw.text((ox, oy), label, fill=(30, 41, 59), font=f_lbl)
@@ -192,8 +193,8 @@ def render_stacked_3d_views():
 
     im = render_faces(
         W, H, bg, faces,
-        "Charm Rev A + G1 — Isometric Exploded Stack (37.6 x 47.3 x 12.85 mm Flush Shell)",
-        "W1 + S2 Hinged 4FF Nano-SIM + 0 FP1 + AT6558R Standalone GPS | 6L 0.80mm ENIG PCB (35.10x44.80mm)",
+        "Charm Rev A + G1 — Isometric Exploded Stack (37.6 x 47.3 x 13.35 mm Flush Shell)",
+        "W1-ZS-290 + S2 Hinged 4FF Nano-SIM + 0 FP1 + AT6558R Standalone GPS | 8L 1.00mm ENIG PCB (35.10x44.80mm)",
     )
     draw = ImageDraw.Draw(im)
     f_h = load_font(21, bold=True)
@@ -201,21 +202,21 @@ def render_stacked_3d_views():
     rx = W - 510
     draw.rounded_rectangle([rx, 130, W - 40, 650], radius=14, fill=(255, 255, 255), outline=(203, 213, 225), width=2)
     notes = [
-        ("Z-Stackup (12.85 mm Flush)", True),
+        ("Z-Stackup (13.35 mm Flush)", True),
         ("• Front Shell + 2.5D CG: 1.00 mm", False),
         ("• DO0180FMST08 1.78\" AMOLED: 1.12 mm", False),
         ("• F.Cu Thin Components: <= 0.90 mm", False),
-        ("• 6L ENIG PCB (JLC06081H-3313): 0.80mm", False),
+        ("• 8L ENIG PCB (JLC08101H-3313): 1.00mm", False),
         ("• B.Cu Modem + J8 SIM: 2.40 mm", False),
-        ("• BT1 502530 400mAh LiPo: 5.00 mm", False),
-        ("• B2 BW4GFNX39 + Rear Wall: 1.63 mm", False),
-        ("  Total Flush Thickness: 12.85 mm", True),
+        ("• BT1 TY552325 290mAh LiPo: 5.50 mm", False),
+        ("• B2 BW4GFNX39 + Rear Wall: 1.43 mm", False),
+        ("  Total Thickness: 13.35 typ / 13.85 max", True),
         ("", False),
-        ("Rev A + G1 Key Deltas", True),
-        ("• +G1 AT6558R + TCXO + SAW + LNA", False),
-        ("• +S2 J8 SMN-305-ARP7 4FF Nano-SIM", False),
-        ("• -FP1 removed (0.00 mm growth)", False),
-        ("• 230 SMT placements / 78 LCSC codes", False),
+        ("W1-ZS-290 Zero-Solder Deltas", True),
+        ("• +J_BT1 C2845370 JST-SH 1.0mm SMD", False),
+        ("• +M1 C2894731 SMT ERM (east B.Cu bay)", False),
+        ("• +J_NFC1/2 C5221285 pogos -> L_NFC1", False),
+        ("• 234 SMT placements / 81 LCSC codes", False),
     ]
     y_t = 152
     for txt, is_b in notes:
@@ -236,13 +237,13 @@ def render_stacked_3d_views():
     im_f = render_faces(
         W, H, bg, faces_f,
         "Charm Rev A — Front 1.78\" 2.5D Cover Glass Display & Pocket Enclosure",
-        "37.6 x 47.3 x 12.85 mm Flush Shell | DO0180FMST08 (368x448 QSPI) + SW1-4 Side Buttons + USB-C",
+        "37.6 x 47.3 x 13.35 mm Flush Shell | DO0180FMST08 (368x448 QSPI) + SW1-4 Side Buttons + USB-C",
     )
     draw_f = ImageDraw.Draw(im_f)
     draw_f.rounded_rectangle([W - 490, 150, W - 40, 470], radius=14, fill=(255, 255, 255), outline=(203, 213, 225), width=2)
     f_specs = [
         ("Front Enclosure Specs", True),
-        ("• Outer Envelope: 37.6 x 47.3 x 12.85 mm", False),
+        ("• Outer Envelope: 37.6 x 47.3 x 13.35 mm", False),
         ("• Cover Glass: 33.60 x 41.20 mm (2.5D)", False),
         ("• Display: DO0180FMST08 1.78\" AMOLED", False),
         ("• East Edge: SW1 TALK, SW2 SNAP,", False),
@@ -317,14 +318,21 @@ def main():
         pdf_to_png(pdf_p, OUT_DIR / fname, dpi=350)
 
     inner_tiles = []
-    for lname, title in [("In1.Cu", "In1.Cu (Solid GND Plane)"), ("In2.Cu", "In2.Cu (PDN Pours + Signal H)"), ("In3.Cu", "In3.Cu (PDN Pours + Signal V)"), ("In4.Cu", "In4.Cu (GND Plane + Sparse Digital Overflow)")]:
+    for lname, title in [
+        ("In1.Cu", "In1.Cu (Pure Solid GND Plane — 0.00 mm non-GND)"),
+        ("In2.Cu", "In2.Cu (PDN Pours + Signal H)"),
+        ("In3.Cu", "In3.Cu (PDN Pours + Signal V)"),
+        ("In4.Cu", "In4.Cu (Signal / Power Plane)"),
+        ("In5.Cu", "In5.Cu (Signal / Power Plane)"),
+        ("In6.Cu", "In6.Cu (Pure Solid GND Plane — 0.00 mm non-GND)"),
+    ]:
         safe = lname.replace(".", "_")
         pdf_p = tmp / f"{safe}.pdf"
         png_p = tmp / f"{safe}.png"
         run(["kicad-cli", "pcb", "export", "pdf", "--mode-single", "--scale", "0", "--layers", f"{lname},Edge.Cuts", "-o", str(pdf_p), str(PCB_PATH)])
         pdf_to_png(pdf_p, png_p, dpi=280)
         inner_tiles.append((title, png_p))
-    make_2x2_composite(inner_tiles, OUT_DIR / "render_2d_inner_layers.png", "Charm Rev A + G1 — Inner Copper Layers (In1..In4)")
+    make_grid_composite(inner_tiles, OUT_DIR / "render_2d_inner_layers.png", "Charm Rev A + G1 + W1-ZS-290 — 8L JLC08101H-3313 Inner Copper Layers (In1..In6)", cols=3)
     import shutil
     shutil.rmtree(tmp, ignore_errors=True)
 

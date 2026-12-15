@@ -439,7 +439,7 @@ def gen_all_footprints():
 
     # 15. Dragonstate HDK-150808ZA-8P (15x8x2.5mm spring speaker, C52164134; DSE-5039 Rev 1 p.6 opposite-end ENIG pads 13.75mm c-c)
     b = fp_header("Dragonstate_HDK-150808ZA-8P", "Dragonstate HDK-150808ZA-8P 15x8x2.5mm spring speaker (C52164134)", "speaker")
-    b += rect_lines(-7.90, -4.25, 7.90, 4.25, "F.CrtYd", 0.05)
+    b += rect_lines(-7.90, -4.15, 7.90, 4.15, "F.CrtYd", 0.05)
     b += rect_lines(-7.50, -4.00, 7.50, 4.00, "F.Fab", 0.1)
     b += silk_dot(-6.875, 1.55, 0.12)  # '+' Pad 1 polarity mark
     # Opposite-end compression spring contact pads at x=+-6.875mm (13.75mm c-c), y=+3.00mm (no solder paste)
@@ -470,14 +470,24 @@ def gen_all_footprints():
     b += pad_npth( 2.500, 0.000, 0.90)
     write_fp("K3-1311S-F1", b)
 
-    # 18. C0820B006F Coin ERM Motor (relocated to Tier-3 bay south of BT1 -> compact 3.5 x 2.0mm nopaste hand-solder pads)
-    b = fp_header("C0820B006F_ERM", "C0820B006F 8.5x8.5x2.0mm coin ERM motor 3.5x2.0mm solder pads (C2894728)", "motor erm")
-    b += rect_lines(-1.80, -1.05, 1.80, 1.05, "F.CrtYd", 0.05)
-    b += rect_lines(-1.75, -1.00, 1.75, 1.00, "F.Fab", 0.1)
-    b += silk_dot(-1.60, -0.95, 0.10)
-    b += pad_smd_nopaste("1", -0.85, 0.00, 1.10, 1.40)
-    b += pad_smd_nopaste("2",  0.85, 0.00, 1.10, 1.40)
-    write_fp("C0820B006F_ERM", b)
+    # 18. KOTL Z3OC1T8219731 JLCPCB-SMT Reflowable Cylindrical ERM Motor (C2894731, MX-S-21-003 p.13/13)
+    # 11.0 max x 4.6 max x 3.60 mm (3.40 mm housing + 0.20 mm standoff); Standard Point at x=-5.15, eccentric weight at +X.
+    # Terminals: 1.60x1.00 mm at x=-4.15, y=+-1.60 (4.20 mm outer span); housing anchor MP: 4.40x3.40 @ x=-0.60 + 1.60x1.00 tongue @ x=-3.60.
+    # Contoured 8-segment F.CrtYd matches the 6.70x4.60 mm body (-5.30..+1.70 x +-2.45) + 3.10x3.40 mm eccentric weight (+1.70..+5.60 x +-1.85).
+    b = fp_header("KOTL_Z3OC1T8219731_ERM", "KOTL Z3OC1T8219731 11.0x4.6x3.60mm SMT reflowable ERM motor (C2894731)", "motor erm smt kotl", ref_y=-3.0, val_y=3.0)
+    m1_cy = [(-5.30, -2.45), (1.70, -2.45), (1.70, -1.85), (5.60, -1.85), (5.60, 1.85), (1.70, 1.85), (1.70, 2.45), (-5.30, 2.45)]
+    for i in range(len(m1_cy)):
+        x1, y1 = m1_cy[i]
+        x2, y2 = m1_cy[(i + 1) % len(m1_cy)]
+        b += f'\t(fp_line (start {x1:.4f} {y1:.4f}) (end {x2:.4f} {y2:.4f}) (stroke (width 0.05) (type solid)) (layer "F.CrtYd"))\n'
+    b += rect_lines(-5.15, -2.30, 1.55, 2.30, "F.Fab", 0.1)    # motor body (6.70 x 4.60 mm)
+    b += rect_lines( 2.35, -1.70, 5.45, 1.70, "F.Fab", 0.1)    # spinning eccentric weight sweep zone (R1.7 x 2.8+0.3 mm)
+    b += silk_dot(-5.30, -1.60, 0.12)                          # '+' Terminal 1 marker
+    b += pad_smd("1", -4.1500, -1.6000, 1.60, 1.00)            # (+) Terminal
+    b += pad_smd("2", -4.1500,  1.6000, 1.60, 1.00)            # (-) Terminal
+    b += pad_smd("MP", -3.6000, 0.0000, 1.60, 1.00, shape="rect")  # Housing anchor tongue
+    b += pad_smd_epad_window("MP", -0.6000, 0.0000, 4.40, 3.40, 2, 2, coverage=0.65, gap=0.25, margin=0.15)
+    write_fp("KOTL_Z3OC1T8219731_ERM", b)
 
     # 19. MFF2 eUICC DFN-8 (5.0 x 6.0mm, DNP)
     b = fp_header("MFF2_eUICC_DFN-8_5x6mm", "MFF2 eUICC DFN-8 5x6mm eSIM (DNP)", "mff2 esim", attrs=("smd", "dnp"))
@@ -490,26 +500,32 @@ def gen_all_footprints():
     b += pad_smd("9", 0.0, 0.0, 2.00, 4.00)
     write_fp("MFF2_eUICC_DFN-8_5x6mm", b)
 
-    # 20. Assembly-Only mechanical/module BOM marker (DISP1, TP1, CAM1, FP1, BT1)
+    # 20. Assembly-Only mechanical/module BOM marker (DISP1, TP1, CAM1, BT1, B2, L_NFC1)
     b = fp_header("Charm_Assembly_Only", "Off-board/mechanical BOM reference (exclude from SMT CPL)", "assembly", attrs=("virtual", "exclude_from_pos_files"))
     b += rect_lines(-1.0, -1.0, 1.0, 1.0, "F.Fab", 0.1)
     write_fp("Charm_Assembly_Only", b)
 
-    # 21. Battery wire solder pads (BT1 leads +VBAT / GND; nopaste hand-solder ENIG pads)
-    b = fp_header("Charm_Pad_2P_Batt", "2-pad LiPo battery wire solder pads (+VBAT, GND)", "battery pads")
-    b += rect_lines(-2.2, -1.5, 2.2, 1.5, "F.CrtYd", 0.05)
-    b += silk_dot(-2.1, -1.2, 0.12)
-    b += pad_smd_nopaste("1", -1.1, 0.0, 1.6, 2.0)
-    b += pad_smd_nopaste("2",  1.1, 0.0, 1.6, 2.0)
-    write_fp("Charm_Pad_2P_Batt", b)
+    # 21. HCTL HC-1.0-2PLT JST-SH 1.0mm 2P Vertical SMD Battery Header (C2845370 PDF p.1 + JST eSH C160404 p.2 + TY552325 + RobotZero.brd J2)
+    # Top-view PCB LAYOUT (pins UP -Y 1.71mm, anchor tabs DOWN +Y 2.50mm, total Y=4.62mm [-2.31..+2.31]):
+    #   Pin 2 (LEFT, x=-0.50) = GND (-, Black) | Pin 1 (RIGHT, x=+0.50) = +VBAT (+, Red)
+    #   Anchor tabs MP at x=+-1.61 (1.11mm outside outer pin center), y=+1.06, size 1.20x2.50mm.
+    b = fp_header("HCTL_HC-1.0-2PLT", "HCTL HC-1.0-2PLT JST-SH 1.0mm 2P vertical SMD header (C2845370, Pin2 LEFT=GND Pin1 RIGHT=+VBAT pins-UP)", "jst sh 1.0mm battery C2845370", ref_y=-2.9, val_y=2.9)
+    b += rect_lines(-2.30, -2.41, 2.30, 2.41, "F.CrtYd", 0.05)
+    b += rect_lines(-2.15, -1.21, 2.15, 1.94, "F.Fab", 0.1)    # 4.30 x 3.15 mm housing
+    b += silk_dot(0.50, -0.35, 0.12)                           # Pin 1 (+VBAT, RIGHT) polarity dot inside courtyard
+    b += pad_smd("2", -0.5000, -1.4550, 0.70, 1.71)            # Pin 2 LEFT = GND (Black)
+    b += pad_smd("1",  0.5000, -1.4550, 0.70, 1.71)            # Pin 1 RIGHT = +VBAT (Red)
+    b += pad_smd("MP", -1.6100,  1.0600, 1.20, 2.50)           # Left anchor tab (DOWN)
+    b += pad_smd("MP",  1.6100,  1.0600, 1.20, 2.50)           # Right anchor tab (DOWN)
+    write_fp("HCTL_HC-1.0-2PLT", b)
 
-    # 22. Molex 1462360111 (C17350773) 27.3x23.0x0.27mm ferrite-backed 13.56MHz NFC FPC direct-solder pads (2.50mm c-c, nopaste)
-    b = fp_header("Charm_NFC_Loop_2P", "2-pad 2.50mm-pitch feed for Molex 1462360111 (C17350773) 13.56MHz ferrite NFC FPC", "nfc coil 1462360111")
-    b += rect_lines(-2.35, -1.45, 2.35, 1.45, "F.CrtYd", 0.05)
-    b += rect_lines(-2.25, -1.25, 2.25, 1.25, "F.Fab", 0.1)
-    b += pad_smd_nopaste("1", -1.25, 0.0, 1.80, 2.50)
-    b += pad_smd_nopaste("2",  1.25, 0.0, 1.80, 2.50)
-    write_fp("Charm_NFC_Loop_2P", b)
+    # 22. YIYUAN YTC1P-6030-01 Vertical SMD Pogo Pin (C5221285: D=2.00mm base, 9.0mm free / 7.50mm working H, 100gf)
+    # Placed as 2 individual SMT RefDes (J_NFC1, J_NFC2) at 2.50mm c-c pitch on B.Cu to blind-mate rear-lid Molex 1462360111 (L_NFC1).
+    b = fp_header("YIYUAN_YTC1P-6030-01_Pogo", "YIYUAN YTC1P-6030-01 D2.0mm 7.50mm working-H SMD pogo pin (C5221285)", "pogo spring nfc C5221285", ref_y=-1.5, val_y=1.5)
+    b += '\t(fp_circle (center 0 0) (end 1.07 0) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))\n'
+    b += '\t(fp_circle (center 0 0) (end 1.00 0) (stroke (width 0.10) (type solid)) (fill no) (layer "F.Fab"))\n'
+    b += pad_smd("1", 0.0, 0.0, 2.10, 2.10, shape="circle")
+    write_fp("YIYUAN_YTC1P-6030-01_Pogo", b)
 
     # 22b. JLCPCB PCBA Global Optical Fiducial (1.0mm bare ENIG Cu dot, 2.0mm solder-mask opening, no paste, exclude BOM/CPL)
     b = fp_header(
@@ -519,7 +535,7 @@ def gen_all_footprints():
         attrs=("smd", "exclude_from_pos_files", "exclude_from_bom"),
         ref_y=-1.5, val_y=1.5,
     )
-    b += '\t(fp_circle (center 0 0) (end 1.15 0) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))\n'
+    b += '\t(fp_circle (center 0 0) (end 1.02 0) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))\n'
     b += '\t(fp_circle (center 0 0) (end 1.00 0) (stroke (width 0.10) (type solid)) (fill no) (layer "F.Fab"))\n'
     b += '\t(pad "" smd circle (at 0 0) (size 1.0000 1.0000) (layers "F.Cu" "F.Mask") (solder_mask_margin 0.5000))\n'
     write_fp("Charm_Fiducial_1mm_Mask2mm", b)
@@ -1305,9 +1321,10 @@ def gen_symbol_lib():
         [("+", "1", "passive"), ("-", "2", "passive")], [], width=15.24
     ))
     blocks.append(make_custom_sym(
-        "C0820B006F_ERM", "M", "C0820B006F", "charm:C0820B006F_ERM",
-        "", "8.5x8.5x2.0mm Coin Vibration Motor (C2894728 bench/consign)",
-        [("+", "1", "passive"), ("-", "2", "passive")], [], width=15.24
+        "KOTL_Z3OC1T8219731_ERM", "M", "Z3OC1T8219731", "charm:KOTL_Z3OC1T8219731_ERM",
+        "https://datasheet.lcsc.com/datasheet/pdf/e92b978e8eef6121d6ea19a1c33f3e74.pdf?productCode=C2894731",
+        "KOTL Z3OC1T8219731 11.0x4.6x3.60mm 2.7V JLCPCB-SMT Reflowable Cylindrical ERM Motor (C2894731)",
+        [("+", "1", "passive"), ("-", "2", "passive")], [("CASE_GND", "MP", "power_in")], width=17.78
     ))
     blocks.append(make_custom_sym(
         "SW_Tact_Side", "SW", "EVQP7C01P", "charm:SW_SPST_EVQP7C",
@@ -1324,19 +1341,20 @@ def gen_symbol_lib():
     ))
     blocks.append(make_custom_sym(
         "Assembly_BOM_Item", "U", "Assembly_Item", "charm:Charm_Assembly_Only",
-        "", "Off-board / module BOM item (DISP1, TP1, CAM1, FP1, BT1)",
+        "", "Off-board / module BOM item (DISP1, TP1, CAM1, BT1, B2, L_NFC1)",
         [], [], width=20.32
     ))
     blocks.append(make_custom_sym(
-        "Batt_Pads_2P", "J", "LiPo_Batt_400mAh", "charm:Charm_Pad_2P_Batt",
-        "", "Battery wire solder landing pads (+VBAT, GND) for 502530 350-400mAh LiPo",
-        [("+", "1", "passive"), ("-", "2", "power_in")], [], width=15.24
+        "HCTL_HC-1.0-2PLT", "J", "HC-1.0-2PLT", "charm:HCTL_HC-1.0-2PLT",
+        "https://datasheet.lcsc.com/datasheet/pdf/5a59185390111d7685f8c4fdd9885988.pdf?productCode=C2845370",
+        "HCTL HC-1.0-2PLT JST-SH 1.0mm 2P Vertical SMD Battery Header (C2845370, Pin 2 LEFT=GND, Pin 1 RIGHT=+VBAT pins-UP)",
+        [("+", "1", "passive"), ("-", "2", "power_in")], [("MP", "MP", "power_in")], width=17.78
     ))
     blocks.append(make_custom_sym(
-        "NFC_Loop_2P", "L", "1462360111", "charm:Charm_NFC_Loop_2P",
-        "https://wmsc.lcsc.com/ftps/wm/product/detail?productCode=C17350773",
-        "Molex 1462360111 27.3x23.0x0.27mm Ferrite-Backed 13.56MHz NFC FPC Coil (C17350773)",
-        [("AC0", "1", "passive"), ("AC1", "2", "passive")], [], width=15.24
+        "NFC_Pogo_1P", "J", "YTC1P-6030-01", "charm:YIYUAN_YTC1P-6030-01_Pogo",
+        "https://datasheet.lcsc.com/datasheet/pdf/463d33d6e2f9c02c90bffbcde6f8fb06.pdf?productCode=C5221285",
+        "YIYUAN YTC1P-6030-01 D2.0mm 7.50mm Working-H SMD Pogo Pin (C5221285, mates rear-lid Molex 1462360111)",
+        [("1", "1", "passive")], [], width=12.70
     ))
     blocks.append(make_custom_sym(
         "Boot_TestPad", "TP", "BOOT_PAD", "charm:Charm_TestPad_1P",

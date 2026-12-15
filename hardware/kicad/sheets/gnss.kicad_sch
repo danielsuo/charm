@@ -8,7 +8,7 @@
 		(title "Sheet 7: G1 Standalone GNSS (TA0757A SAW, MAX2659ELT+T LNA, AT6558R-5N32, HXC 1T026000VX 3.3V TCXO)")
 		(date "2026-12-09")
 		(rev "v6-RevA-Krypton")
-		(company "Charm Hardware — 37.6x47.3x12.85mm Stacked Rev A + G1")
+		(company "Charm Hardware — 37.6x47.3x13.35mm Stacked Rev A + G1 (8L 1.00mm JLC08101H-3313)")
 	)
 	(lib_symbols
 		(symbol "charm:+3V3"

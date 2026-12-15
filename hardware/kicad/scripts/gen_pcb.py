@@ -1,25 +1,28 @@
 #!/usr/bin/env python3
-"""Generate 6-layer routed KiCad 10 PCB (charm.kicad_pcb) for Charm v6 1.78" Stacked W1 (37.6x47.3x12.85mm).
+"""Generate 8-layer routed KiCad 10 PCB (charm.kicad_pcb) for Charm v6 1.78" Stacked W1-ZS-290 (37.6x47.3x13.35mm).
 
-Architecture:
-  - 35.1 x 44.8 mm 6-layer PCB (0.80 mm JLCPCB Proto Special) inside 37.6 x 47.3 mm watch shell
+Architecture (v25 Option 2E 8L JLC08101H-3313 1.00mm ENIG):
+  - 35.1 x 44.8 mm 8-layer PCB (1.00 mm JLCPCB JLC08101H-3313 ENIG) inside 37.6 x 47.3 mm watch shell
     (X in [1.25, 36.35], Y in [1.25, 46.05], 1,455.6 mm^2 net FR4).
-  - Edge.Cuts outer contour + zero BT1 PCB cutout (502530 350-400mAh LiPo stacked in Tier 3 behind B.Cu)
+  - Edge.Cuts outer contour + zero BT1 PCB cutout (TinyCircuits TY552325 290mAh LiPo stacked in Tier 3 behind B.Cu, mating J_BT1 C2845370 zero-solder)
     + bottom-right J1 USB-C mid-mount notch (24.87..34.13, 39.75..46.05)
     + top-left 9.0 x 9.0 mm OV5640-FF CAM1 through-PCB pocket (2.05..11.05, 2.05..11.05), all R >= 0.80 mm.
   - RF keepout rule_area zone: ANT2 2.4 GHz (28.35..36.35, 1.25..6.40 = 8.00 x 5.15 mm, 0.0 mm^2 DO0180FMST08 overlap).
   - Exact netlist import from charm.kicad_sch via kicad-cli (100% ERC/BOM sync).
-  - Collision-verified F.Cu (<= 0.90 mm thin) and B.Cu (<= 2.40 mm under BT1; SPK1 top-center above BT1; MK1+U7/U8 on B.Cu).
-  - 6-layer routing:
-      L1 (F.Cu)  : Thin ICs + passives + RF/signal traces + GND copper pour
-      L2 (In1.Cu): Solid GND reference plane
+  - Collision-verified F.Cu (<= 0.90 mm thin under DISP1; ESD_SIM1 on B.Cu beside J8) and B.Cu (<= 2.40 mm under BT1; SPK1 top-center above BT1; J_BT1/M1/J_NFC1..2 zero-solder).
+  - 8-layer routing (JLC08101H-3313 1.00mm ENIG):
+      L1 (F.Cu)  : Thin ICs + passives + 50-ohm CPWG RF (0.115mm) + local fanout + GND pour
+      L2 (In1.Cu): 100% Pure monolithic GND reference plane (0.000mm non-GND)
       L3 (In2.Cu): High-speed signal & bus routing (QSPI, DVP, SDMMC, SPI, I2C, UART)
-      L4 (In3.Cu): Power & signal routing (+3V3, +VSYS, MODEM_VBAT, +VBAT)
-      L5 (In4.Cu): Solid GND shield plane
-      L6 (B.Cu)  : Tall parts, edge switches, FPCs, bulk caps, inductors + GND copper pour
+      L4 (In3.Cu): Orthogonal signal + local PDN routing
+      L5 (In4.Cu): Signal + PDN5 copper routing
+      L6 (In5.Cu): Low-impedance PDN5 islands (+VBAT, MODEM_3V8_PRE) + sparse signal routing
+      L7 (In6.Cu): 100% Pure monolithic GND reference plane (0.000mm non-GND)
+      L8 (B.Cu)  : Tall parts (U3, J8, ESD_SIM1, J_BT1, M1, J_NFC1/2, J1, J6, SW1-4) + GND pour
 """
 
 import heapq
+import json
 import math
 import os
 import re
@@ -74,7 +77,7 @@ def point_in_pcb(x, y, margin=0.0):
     ]:
         dx_c = (x - cx) * sx_o
         dy_c = (y - cy) * sy_o
-        if dx_c > 0 and dy_c > 0 and math.hypot(dx_c, dy_c) > (r_fillet - margin):
+        if 0 < dx_c <= r_fillet and 0 < dy_c <= r_fillet and math.hypot(dx_c, dy_c) > (r_fillet - margin):
             return False
     # CAM1 through-PCB pocket
     if (CAM1_RECT[0] - margin) < x < (CAM1_RECT[2] + margin) and (CAM1_RECT[1] - margin) < y < (CAM1_RECT[3] + margin):
@@ -198,14 +201,20 @@ def parse_netlist():
     for ref, val, fp_name, body in comp_blocks:
         if fp_name.split(":")[1] == "Charm_Assembly_Only":
             continue
-        lcsc_m = re.search(r'\(field \(name "LCSC"\) "([^"]+)"\)', body)
-        mpn_m = re.search(r'\(field \(name "MPN"\) "([^"]+)"\)', body)
+        def _prop(k):
+            m = re.search(rf'\(property\s+\(name "{k}"\)\s+\(value "([^"]*)"\)\)', body)
+            if m:
+                return m.group(1)
+            m = re.search(rf'\(field\s+\(name "{k}"\)\s+"([^"]*)"\)', body)
+            return m.group(1) if m else ""
         comps.append({
             "ref": ref,
             "val": val,
             "fp": fp_name.split(":")[1],
-            "lcsc": lcsc_m.group(1) if lcsc_m else "",
-            "mpn": mpn_m.group(1) if mpn_m else val,
+            "lcsc": _prop("LCSC"),
+            "mpn": _prop("MPN") or val,
+            "mfr": _prop("Manufacturer"),
+            "bom_type": _prop("BOM_Type"),
         })
 
     nets_sec = txt[txt.find("\t(nets\n"):]
@@ -216,16 +225,21 @@ def parse_netlist():
     )
     nets = {}
     pin_net = {}
+    unconn_nets = {}
     for _code, name, body in net_blocks:
-        if name.startswith("unconnected-"):
-            continue
         nodes = re.findall(r"\(ref \"([^\"]+)\"\)\s+\(pin \"([^\"]+)\"", body)
+        if name.startswith("unconnected-"):
+            if nodes:
+                unconn_nets[name] = nodes
+                for r, p in nodes:
+                    pin_net[(r, p)] = name
+            continue
         if len(nodes) < 2:
             continue
         nets[name] = nodes
         for r, p in nodes:
             pin_net[(r, p)] = name
-    return comps, nets, pin_net
+    return comps, nets, pin_net, unconn_nets
 
 # ---------------------------------------------------------------------------
 # ---------------------------------------------------------------------------
@@ -242,32 +256,33 @@ FIXED_PLACEMENTS = {
     "SW2":      (34.57, 15.60, "B", 270.0),   # Right-edge SNAP button (rot=270: actuator OUTWARD +X east to 37.45mm)
     "SW4":      (34.57, 21.70, "B", 270.0),   # Right-edge POWER button (rot=270: actuator OUTWARD +X east to 37.45mm; clears SW3 +-5.30 tabs)
     "SW3":      (34.55, 30.85, "B", 270.0),   # Right-edge PRIVACY SP3T slide (K3-1311S-F1: +-3.0/+-1.5 leads, +-5.30 tabs, 2x 0.90mm NPTH)
-    "SPK1":     (19.30,  7.55, "B",   0.0),   # HDK-150808ZA-8P (+-6.875mm opposite-end spring pads; Y=3.30..11.80 clears MK1 port @ Y=2.59 & U3 @ Y=11.97 & BT1 @ Y=12.05)
+    "SPK1":     (19.30,  7.55, "B",   0.0),   # HDK-150808ZA-8P (+-6.875mm opposite-end spring pads; 100% frozen at 1a7a96b)
     "J6":       ( 4.15, 19.95, "B", 270.0),   # XUNPU FPC-05F-24PH15 24P OV5640-FF bottom-contact DVP FPC (k->25-k remap)
     "U3":       (18.20, 21.00, "B",   0.0),   # EG800Q-NA 15.8x17.7x2.40mm (Y=12.15..29.85)
-    "J8":       ( 8.33, 38.10, "B",   0.0),   # XUNPU SMN-305-ARP7 4FF Nano-SIM (13.1x14.2x1.40mm, clears SW corner arc & Y2 +0.83mm)
-    "M1":       ( 4.30, 29.82, "B",   0.0),   # C0820B006F flying-lead nopaste solder pads (3.60x2.10mm between J6 & J8)
+    "J8":       ( 8.33, 38.45, "B",   0.0),   # XUNPU SMN-305-ARP7 4FF Nano-SIM (13.1x14.2x1.40mm; +0.35mm S to fit 4x CBULK west of U3)
+    "M1":       (29.10, 26.65, "B", 270.0),   # KOTL Z3OC1T8219731 JLCPCB-SMT ERM (C2894731, 3.60mm H, +1.65mm E of BT1; clears C52 RF_LTE 100% frozen!)
     "J3":       (30.00,  9.12, "B",   0.0),   # U.FL populated for B2 BW4GFNX39-15B1 (C496569) (strictly south of ANT2 Y=6.40 keepout!)
-    "Q1":       (28.31, 22.91, "B",  90.0),   # AO3401A SOT-23 mic switch (open B.Cu bay E of U3, W of FID5/SW4, >14mm clear of J1!)
-    "U12":      (29.10, 27.90, "B",  90.0),   # DRV2605LDGST TSSOP-10 (1.10mm max on B.Cu, clears U3 +1.05mm & SW3 +0.80mm!)
-    "U21":      (17.45, 40.25, "B",   0.0),   # RT9013-30GB(Z00) SOT-23-5 (+3V0_CAM DOVDD+AVDD, between L1 & CBULK2)
-    "U27":      (30.05, 34.95, "B",  90.0),   # RT9013-15GB SOT-23-5 (clears SW3, U8, C15, and J1 pads by +1.85mm!)
+    "U27":      (30.05, 36.01, "B", 270.0),   # RT9013-15GB SOT-23-5 (+1V5_CAM, rot=270, exact 1a7a96b Y=36.01 clears USB_D_P via @ 28.62,38.05!)
+    "C62":      (27.63, 33.53, "B",  90.0),   # +1V5_CAM output cap (B.Cu right beside U27, clears U8/C14/C15!)
+    "J_BT1":    (17.45, 43.47, "B", 180.0),   # HCTL HC-1.0-2PLT JST-SH 1.0mm 2P vertical SMD battery header (C2845370, 4.40mm H; rot=180 on B.Cu: Pin2 LEFT=GND @17.95,42.02 Pin1 RIGHT=+VBAT @16.95,42.02 pins-UP inside +VBAT PDN5!)
+    "J_NFC1":   (16.20, 39.88, "B",   0.0),   # YIYUAN YTC1P-6030-01 SMD pogo pin #1 (C5221285, 7.50-7.83mm working H, 2.50mm exact Molex pitch w/ J_NFC2 -> rear-lid L_NFC1!)
+    "J_NFC2":   (18.70, 39.88, "B",   0.0),   # YIYUAN YTC1P-6030-01 SMD pogo pin #2 (C5221285, 7.50-7.83mm working H, 2.50mm exact Molex pitch w/ J_NFC1 -> rear-lid L_NFC1!)
     "U7":       (17.35, 32.75, "B", 180.0),   # TPS63020DSJR 3.3V (rot=180: SW1=SW, SW2=SE facing L1 for 1.2mm 0-via 0.85mm SW bars!)
     "L1":       (17.35, 36.80, "B",   0.0),   # YSMC0320H-1R5MB 3.3V inductor (pad 1=SW1 W, pad 2=SW2 E facing U7!)
     "U8":       (24.90, 32.35, "B", 180.0),   # TPS63020DSJR 3.8V (rot=180: SW1=SW, SW2=SE facing L2 for 1.2mm 0-via 0.90mm SW bars!)
     "L2":       (24.90, 36.50, "B",   0.0),   # YSMC0320H-1R5MB 3.8V inductor (pad 1=SW1 W, pad 2=SW2 E; clears J1 pads +0.80mm & notch +1.50mm!)
     "C8":       (21.15, 31.10, "B",   0.0),   # 22uF 0805 +3V3 out cap 1 (<1.5mm from U7.4/5 on B.Cu!)
     "C9":       (21.15, 32.90, "B",   0.0),   # 22uF 0805 +3V3 out cap 2 (<1.4mm from U7.4/5 on B.Cu!)
-    "C14":      (29.10, 32.60, "B",   0.0),   # 22uF 0805 MODEM_3V8_PRE out cap 1 (faces U8.4/5 @ 32.60 on B.Cu; opens U8.3 FB_3V8 corridor!)
-    "C15":      (27.55, 35.30, "B", 270.0),   # 22uF 0805 MODEM_3V8_PRE out cap 2 (pad 1 N facing U8.4/5 + MODEM_3V8_PRE pour, pad 2 S GND!)
-    "C62":      (31.45, 37.35, "B",   0.0),   # +1V5_CAM decap beside U27 (clears J1 USB_D_N +0.35mm & FID5 +1.25mm!)
-    "ESD_USB1": (21.55, 40.82, "B",  90.0),   # USBLC6-2SC6 flow-through beside J1 (clears J1 S1 slot +0.58mm & CBULK2 & FID6!)
-    "ESD_SIM1": ( 8.38, 29.85, "B",   0.0),   # ESDALC6V1W5 right above J8 SIM pins C1..C7
-    "CBULK1":   (21.15, 36.45, "B",  90.0),   # 100uF 10V T520B polymer bulk cap (between L1 & L2)
-    "CBULK2":   (17.45, 43.52, "B",   0.0),   # 100uF 10V T520B polymer bulk cap (between J8 & ESD_USB1/FID6, clears Y2 +0.86mm)
-    "CBULK4":   ( 8.38, 15.92, "B",  90.0),   # 100uF 10V T520B polymer bulk cap (west of U3, clears FID4)
-    "CBULK3":   ( 8.38, 20.92, "B",  90.0),   # 100uF 10V T520B polymer bulk cap (west of U3)
-    "CBULK5":   ( 8.38, 25.92, "B",  90.0),   # 100uF 10V T520B polymer bulk cap (west of U3)
+    "C14":      (29.85, 33.15, "B",   0.0),   # 22uF 0805 MODEM_3V8_PRE out cap 1 (inside MODEM_3V8_PRE PDN5 pour, clears M1 & U27!)
+    "C15":      (27.59, 36.25, "B", 270.0),   # 22uF 0805 MODEM_3V8_PRE out cap 2 (frozen at 1a7a96b!)
+    "ESD_USB1": (21.55, 40.82, "B",  90.0),   # USBLC6-2SC6 flow-through beside J1 (clears J1 S1 slot +0.58mm & J_BT1 & FID6!)
+    "ESD_SIM1": ( 5.20, 30.00, "B",   0.0),   # ESDALC6V1W5 (C703691, SOT-353-5 1.10mm H; B.Cu beside J8 -> eliminates DISP1 0.90mm F.Cu Z hazard!)
+    "ESD_SIM2": ( 4.50, 26.80, "F",  90.0),   # USIM_DET ESD diode (0402 <=0.55mm H) right beside J8!
+    "CBULK1":   (21.15, 36.25, "B",  90.0),   # 100uF 10V T520B polymer bulk cap (between L1 & L2; clears C9 & J_NFC2 & ESD_USB1!)
+    "CBULK4":   ( 8.38, 13.70, "B",  90.0),   # 100uF 10V T520B polymer bulk cap (west of U3 MODEM_VBAT, clears CAM1!)
+    "CBULK3":   ( 8.38, 18.70, "B",  90.0),   # 100uF 10V T520B polymer bulk cap (west of U3 MODEM_VBAT)
+    "CBULK5":   ( 8.38, 23.70, "B",  90.0),   # 100uF 10V T520B polymer bulk cap (west of U3 MODEM_VBAT)
+    "CBULK2":   ( 8.38, 28.70, "B",  90.0),   # 100uF 10V T520B polymer bulk cap (4th cap right on U3 MODEM_VBAT west edge, clears J8!)
     # 50-ohm LTE + GNSS SPDT RF spine + SAW/LNA bay right below J3.1 on B.Cu (100% 0-via on B.Cu over unbroken In4.Cu GND!)
     "L5":       (28.30, 12.15, "B",   0.0),   # 27nH +-8kV IEC RF ESD shunt inductor between J3.1 & C76 (pad 1 W on RF line, pad 2 E GND)
     "C76":      (28.20, 13.45, "B",  90.0),   # J3.1 -> U31.5 DC block (pad 2 N = RF_LTE_J3, pad 1 S = RF_SW_COM)
@@ -275,7 +290,7 @@ FIXED_PLACEMENTS = {
     "C54":      (27.15, 15.85, "B", 180.0),   # LTE pi shunt 2 (DNP, nopaste)
     "L4":       (27.15, 17.25, "B",  90.0),   # LTE pi series (0R)
     "C53":      (27.15, 18.65, "B", 180.0),   # LTE pi shunt 1 (DNP, nopaste)
-    "C52":      (27.15, 20.20, "B",  90.0),   # LTE DC block from U3.35 (straight B.Cu 50-ohm CPWG, 0 vias!)
+    "C52":      (27.15, 20.20, "B",  90.0),   # LTE DC block from U3.35 (100% frozen at 1a7a96b, 0-via 50-ohm CPWG!)
     "C77":      (29.85, 14.80, "B", 180.0),   # U31.1 -> F1.C DC block (0-via B.Cu)
     "F1":       (30.55, 13.10, "B",   0.0),   # TA0757A 1575.42MHz SAW filter (top-view fixed: C=IN W, A=OUT SE, B/D/E=GND)
     "C78":      (32.02, 14.60, "B", 270.0),   # F1.A -> L7 DC block (0-via B.Cu, clears F1 & SW2 32.84)
@@ -285,22 +300,25 @@ FIXED_PLACEMENTS = {
     "C79":      (30.45, 19.65, "B",   0.0),   # MAX2659 output DC block (0-via from U30.6; 1 twin-GND-stitched via straight to L8/U29.40!)
     "C93":      (27.36, 13.45, "B", 270.0),   # RF_SW_GNSS bypass cap (pin 1 @ 27.36,12.97 wide-open north, 0 nudge, 0 placement DRC!)
 
-    # --- F.Cu (<= 0.90 mm Thin Side Under DO0180FMST08; MK1 in Y<5.10mm Clear Top Acoustic Border) ---
-    "MK1":      (15.50,  3.30, "F", 270.0),   # ICS-43434 DS-000069 in top F.Cu border (CrtYd Y=1.35..5.25 inside PCB_Y1=1.25, Fab 1.55..5.05 < 5.10 CG); 0.80mm port @ (15.50, 2.59) exits B.Cu north of SPK1
-    "U32":      (19.70,  2.95, "F",   0.0),   # TXU0102DCUR 0.90mm H I_off mic SCK/WS isolator right beside MK1
+    # --- F.Cu (<= 0.90 mm Thin Side Under DISP1 Shield Y>=6.50; Top Clear Band Y=1.25..5.45 holds MK1 0.98 + U12 1.10 + U21/U27 1.15mm!) ---
+    "MK1":      (12.62,  3.30, "F", 270.0),   # ICS-43434 DS-000069 in top F.Cu clear band (Fab 1.55..5.05 < 5.10 CG); 0.80mm port @ (12.62, 2.59) exits B.Cu north of SPK1
+    "U12":      (17.34,  3.20, "F",   0.0),   # DRV2605LDGST TSSOP-10 (1.10mm H in top F.Cu clear band Y=1.42..4.98 < 5.10 CG, 0.00mm^2 DISP1 overlap!)
+    "U21":      (22.10,  3.45, "F", 270.0),   # RT9013-30GB(Z00) SOT-23-5 (+3V0_CAM, 1.15mm H in top clear band, rot=270 pin5 S into board!)
+    "Q1":       (25.27,  3.45, "F", 270.0),   # AO3401A SOT-23 mic power switch (1.00mm H in top clear band right beside MK1, frees U27 back to 1a7a96b B.Cu!)
+    "U32":      ( 6.05, 13.85, "F",  90.0),   # TXU0102DCUR 0.90mm H I_off mic SCK/WS isolator (F.Cu west bay <=0.90mm under DISP1)
     "ANT2":     (32.35,  3.00, "F",   0.0),   # Johanson 2450AT42A100E 2.4GHz antenna (inside 28.35..36.35 x 1.25..6.40 6L keepout)
-    "C40":      (27.30,  3.00, "F",  90.0),   # 2.4 GHz pi-match shunt feeding ANT2.1 (0-via 0.160mm 50-ohm F.Cu CPWG over solid In1.Cu GND)
-    "L3":       (27.55,  4.85, "F",  90.0),   # 2.4 GHz pi-match series (0-via F.Cu CPWG)
+    "C40":      (27.30,  3.00, "F",  90.0),   # 2.4 GHz pi-match shunt feeding ANT2.1 (100% frozen at 1a7a96b, 0-via 0.160mm 50-ohm F.Cu CPWG)
+    "L3":       (27.55,  4.85, "F",  90.0),   # 2.4 GHz pi-match series (100% frozen at 1a7a96b, 0-via F.Cu CPWG)
     "C39":      (29.85,  9.30, "F",   0.0),   # 2.4 GHz pi-match shunt near U1.1 (0-via F.Cu CPWG)
     "U_EMMC1":  (18.20, 11.45, "F",  90.0),   # 32GB eMMC LFBGA-153 (clears MK1 5.39, U32 4.22, CAM1 11.05, U1 24.98, J4 18.12!)
     "TP_BOOT1": (29.95,  8.85, "F",   0.0),   # BOOT pad 1.8mm straight N of U1.5 GPIO0 (0-via direct F.Cu strap!)
     "C38":      (25.85,  7.35, "F",   0.0),   # CHIP_PU RC cap near U1.56
     "U1":       (29.00, 14.90, "F", 270.0),   # ESP32-S3FN8 QFN-56
-    "Y1":       (34.65, 12.95, "F",  90.0),   # S201640M9PF10PPM 40MHz +-10ppm XTAL (<2.0mm from U1.53/54, 0 vias on F.Cu!)
+    "Y1":       (34.65, 12.35, "F",  90.0),   # S201640M9PF10PPM 40MHz +-10ppm XTAL (<2.0mm from U1.53/54, 0 vias on F.Cu; +0.60mm N relief for U1.51!)
     "XTAL_L1":  (34.25, 11.15, "F",   0.0),   # 40MHz 24nH series filter (<1.6mm from U1.54 & Y1.3, 0 vias on F.Cu!)
-    "C68":      (33.90, 14.35, "F", 180.0),   # Y1 XTAL_N 12pF load cap (0 nudge! pin 1 @ 34.38,14.35 — 1.0mm 0-via to Y1.1 & U1.48!)
+    "C68":      (34.80, 14.80, "F", 180.0),   # Y1 XTAL_N 12pF load cap (right S of Y1.1, 0.8mm 0-via planar!)
     "C82":      (26.15, 25.95, "F", -90.0),   # U29.7 +3V3_GNSS 100nF bypass (pin 1 N facing U29.7, 1.2mm clear corridor for U29.6/7!)
-    "C69":      (35.30, 10.50, "F",   0.0),   # Y1 XTAL_P_FLT 12pF load cap (clears SW1 NPTH +0.34mm, 0 vias on F.Cu!)
+    "C69":      (35.35, 10.50, "F",   0.0),   # Y1 XTAL_P_FLT 12pF load cap (clears SW1 NPTH & FID2 @ 7.75, 0 vias on F.Cu!)
     "U_PSRAM1": (24.55, 20.55, "F",   0.0),   # APS6404L-3SQR-ZR USON-8 (<3.2mm from U1.28..35!)
     "R55":      (21.65, 20.55, "F",  90.0),   # PSRAM_CS_N pullup right by U_PSRAM1.1
     # Co-located G1 AT6558R-5N32 GNSS cluster directly under U30 LNA (<3.8mm post-LNA, 1 twin-GND-stitched via, 0-via L8->U29.40!)
@@ -326,18 +344,49 @@ FIXED_PLACEMENTS = {
     "U6":       (10.80, 36.20, "F", 180.0),   # MAX17048G+T10 fuel gauge right beside U5 & J_BT1
     "U13":      (22.10, 34.00, "F",   0.0),   # TPS22965DSGR MODEM_VBAT load switch (right between U8.4/5 & U3.42/43!)
     "C17":      (21.10, 36.15, "F", 270.0),   # U13_CT 10nF soft-start cap (<1.5mm from U13)
-    "U18":      (27.55, 36.00, "F",   0.0),   # TPS22916BYFPR +3V3_CAM load switch right over U27
+    "U18":      (27.55, 36.00, "F",   0.0),   # TPS22916BYFPR +3V3_CAM load switch (0.50mm H <= DISP1 limit; 1a7a96b exact spot, keeps U1 north/TP_BOOT1 unclogged!)
     "U9":       (31.80, 32.00, "F",  90.0),   # MAX98357AETE+T Class-D amp (0.80mm H)
-    "U11":      (31.55, 35.05, "F",   0.0),   # ST25DV04KC-JF6L3 WLCSP-10 (0.20mm Y-pitch, clean escape + 0-via NFC_AC0/1 to C97/L_NFC1!)
-    "C97":      (33.25, 34.95, "F", 270.0),   # 15pF C0G 13.57MHz NFC resonance cap right E of U11.B4/D4 (100% planar 0-crossing 0-via!)
-    "L_NFC1":   (32.55, 37.68, "F",   0.0),   # Molex 1462360111 NFC flex coil nopaste pads (L_NFC1.1 x1=30.40 clears J1.A6 via +0.55mm!)
-    "U26":      (13.60, 41.80, "F",   0.0),   # PCA9535AHF,128 #2 @ 0x21
+    "R33":      (28.35, 33.84, "F",   0.0),   # 1a7a96b exact — keeps U9 west escape channel x=29.21..29.77 100% open!
+    "R16":      (22.50, 40.05, "F",  90.0),   # 1a7a96b exact — prevents spiral-placement into U9 west channel!
+    "R20":      (31.50,  8.30, "F",   0.0),   # BOOT_PAD pullup right beside TP_BOOT1 (29.99,8.14) & U1.5 (-16mm HPWL!)
+    "R23":      (34.00, 17.00, "F",  90.0),   # SW4_PWR_N pullup beside SW4/ESD_SW4 (-20mm HPWL!)
+    "R56":      (34.45, 16.05, "F",   0.0),   # STRAP_GPIO45 10k pulldown 1.9mm E of U1.51 on F.Cu (clears C68 @ 14.80!)
+    "R65":      (31.20, 19.95, "F",   0.0),   # GNSS_UART_TX/MCU_RXD 22R inline between U1 & U29 (-14mm HPWL!)
+    "C16":      (23.80, 33.00, "F",   0.0),   # U8 FB_3V8 feedforward cap right S of R12/R13 (clears +VSYS via @ 23.00,30.30!)
+    "R1":       (31.20, 38.98, "F",   0.0),   # USB_CC1 5.1k pulldown on F.Cu beside ESD_CC2 & over J1.A5 (clears J1.S1 slot!)
+    "R64":      (25.55, 33.40, "F",   0.0),   # GNSS_PWR_EN pulldown right beside U28.B2!
+    "R32":      (20.50, 18.50, "F",  90.0),   # EMMC_RSTN pullup beside U_EMMC1 (-14mm HPWL!)
+    "C48":      ( 6.00, 28.50, "F",   0.0),   # +1V8_CELL decap beside U23 (-28mm HPWL!)
+    # 16x 1a7a96b exact non-colliding passives locked back (saves -260mm bogus HPWL & ~900mm extra copper!)
+    "C26":      (23.90, 38.05, "F",  90.0),
+    "C30":      (27.46, 37.74, "F",   0.0),
+    "C42":      (12.75,  2.63, "B",   0.0),
+    "C51":      ( 5.16, 44.55, "F",   0.0),
+    "C57":      (10.70, 29.60, "F",  90.0),
+    "C59":      (15.19,  2.20, "B",   0.0),   # DRV_REG 1uF cap directly under U12.1 (15.19,2.20 F.Cu -> 0.5mm wire!)
+    "C28":      (33.20, 37.35, "B",   0.0),   # +3V3_CAM decap beside U27 (-26.5mm +3V3_CAM HPWL!)
+    "C60":      ( 7.90, 14.71, "F",  90.0),
+    "R39":      (34.80, 30.30, "F",  90.0),
+    "R44":      ( 7.65, 28.20, "F",  90.0),
+    "R45":      ( 9.20, 29.20, "F",   0.0),
+    "R46":      ( 9.35, 26.70, "F",  90.0),
+    "R47":      ( 5.15, 32.20, "F",  90.0),
+    "R51":      (27.84,  5.71, "B",  90.0),
+    "R52":      ( 2.48, 32.25, "F",   0.0),
+    "R53":      ( 9.85, 25.15, "F",   0.0),
+    "R54":      ( 8.35, 26.35, "F",  90.0),
+    # Keep R77/R78/R79 local beside U32 (6.05, 13.85) instead of Y=30 (-50mm MIC_WS/MIC_BCLK HPWL!)
+    "R77":      ( 3.40, 15.00, "F",   0.0),
+    "R78":      ( 3.40, 16.00, "F",   0.0),
+    "R79":      ( 3.40, 17.00, "F",   0.0),
+    "U11":      (19.15, 41.35, "F",   0.0),   # ST25DV04KC-JF6L3 WLCSP-10 beside J_NFC2 (clears J_BT1 pads at x<=17.95, -37mm NFC_AC0/1!)
+    "C97":      (20.85, 41.35, "F", 270.0),   # 15pF C0G 13.57MHz NFC resonance cap right E of U11.B4/D4
+    "U26":      (13.20, 41.80, "F",   0.0),   # PCA9535AHF,128 #2 @ 0x21 (clears J_BT1 +VBAT vias @ 16.20,42.00 by +0.75mm!)
     "U10":      ( 6.60, 40.40, "F",  90.0),   # BMI270 6-axis IMU (clean quiet SW F.Cu bay)
     "Q3":       (22.50, 37.80, "F",  90.0),   # 2N7002KN MODEM_PWRKEY driver
     "Q4":       (25.20, 37.80, "F", 180.0),   # 2N7002KN MODEM_RESET driver
-    "J_BT1":    (19.60, 41.80, "F",   0.0),   # 502530 LiPo nopaste solder pads (<5mm from U5.2/3 +VBAT!)
-    "TP_NTC1":  (21.10, 44.06, "F",   0.0),   # Optional 3-wire LiPo pack NTC nopaste pad near J_BT1 & R7
-    "ESD_CC1":  (23.85, 36.15, "F",  90.0),   # USB_CC1 ESD diode north of Q3/Q4 (0 silk_overlap, clear of pre-routed USB_D_P/N!)
+    "TP_NTC1":  (21.10, 44.06, "F",   0.0),   # Optional 3-wire LiPo pack NTC nopaste pad near R7
+    "ESD_CC1":  (35.20, 42.25, "F", 270.0),   # USB_CC1 ESD diode east of J1 (1a7a96b exact, 0 PDN5/USB locked collision!)
     "ESD_CC2":  (27.80, 38.98, "F",   0.0),   # USB_CC2 ESD diode over J1 (clears J1_NOTCH silk +0.30mm & frees J1 north via escape field!)
     "R42":      (25.25, 39.00, "F",   0.0),   # MODEM_RST_CTL pulldown (<1.0mm from Q4.1, eliminates cross-bay span!)
     "R34":      (10.30, 26.80, "F", 270.0),   # I2C_SCL_HAP pullup (pin 1 +3V3 north in open air, pin 2 south toward U25!)
@@ -348,12 +397,11 @@ FIXED_PLACEMENTS = {
     "R13":      (23.80, 32.05, "F",   0.0),   # U8 FB_3V8 bottom resistor (<1.5mm from U8.3)
     "FB1":      ( 8.20, 20.10, "F",   0.0),   # BLM15AG121SN1D 120R@100MHz CAM_AVDD_FLT ferrite bead near J6.14/21
     # 6x JLCPCB Global Optical Fiducials (3x F.Cu + 3x B.Cu wide asymmetric triangles, 1.0mm ENIG Cu / 2.0mm mask opening, 0 paste)
-    "FID1":     (12.50,  2.55, "F",   0.0),
+    "FID1":     ( 3.55, 12.60, "F",   0.0),   # NW F.Cu fiducial (frees top clear band!)
     "FID2":     (34.90,  7.75, "F",   0.0),
     "FID3":     ( 3.00, 43.90, "F",   0.0),
-    "FID4":     ( 8.38, 12.25, "B",   0.0),   # NW B.Cu fiducial (clears CAM1 +0.03mm CrtYd / +0.70mm Cu, CBULK4, U3)
-    "FID5":     (31.55, 22.35, "B",   0.0),   # East B.Cu fiducial (wide asymmetric 305mm^2 triangle w/ FID4/FID6; clears SW4 +1.29mm!)
-    "FID6":     (21.40, 44.02, "B",   0.0),   # SW-center B.Cu fiducial (wide asymmetric 305mm^2 triangle w/ FID4/FID5; clears J1 S1 +1.48mm & Y2 +1.53mm!)
+    "FID4":     ( 2.50, 29.98, "B",   0.0),   # West-outer B.Cu fiducial (diagonal 23.5mm baseline with FID6; clears Edge.Cuts, J6, J8, ESD_SIM1!)
+    "FID6":     (21.40, 44.02, "B",   0.0),   # South-center B.Cu fiducial (1a7a96b exact, clears J_BT1, ESD_USB1, J1!)
 }
 
 def place_fp(fp, x, y, side, ang):
@@ -582,17 +630,17 @@ def record_tht_holes(ref, fp, tht_holes):
             tht_holes.append((ref, px, py, r, p.GetNetname(), is_npth))
 
 def main():
-    comps, nets, pin_net = parse_netlist()
+    comps, nets, pin_net, unconn_nets = parse_netlist()
     comp_map = {c["ref"]: c for c in comps}
 
     board = pcbnew.BOARD()
 
-    # Configure 6 copper layers, 0.80 mm stackup (JLCPCB JLC06081H-3313 6L ENIG)
-    board.SetCopperLayerCount(6)
+    # Configure 8 copper layers, 1.00 mm stackup (JLCPCB JLC08101H-3313 8L ENIG)
+    board.SetCopperLayerCount(8)
     ds = board.GetDesignSettings()
-    ds.SetBoardThickness(int(round(0.80 * MM)))
-    ds.m_TrackMinWidth = int(round(0.09 * MM))      # JLCPCB 6L standard free-tier >=0.09mm (3.5 mil)
-    ds.m_ViasMinSize = int(round(0.35 * MM))        # JLCPCB 6L JLC06081H-3313 $0 free-tier IPC-4761 Type VII POFV+tented 0.35/0.20mm (0.075mm annular!)
+    ds.SetBoardThickness(int(round(1.00 * MM)))
+    ds.m_TrackMinWidth = int(round(0.09 * MM))      # JLCPCB 8L standard free-tier >=0.09mm (3.5 mil)
+    ds.m_ViasMinSize = int(round(0.35 * MM))        # JLCPCB 8L JLC08101H-3313 $0 free-tier IPC-4761 Type VII POFV+tented 0.35/0.20mm (0.075mm annular!)
     ds.m_ViasMinDrill = int(round(0.20 * MM))
     ds.m_MinThroughDrill = int(round(0.20 * MM))
     ds.m_ViasMinAnnularWidth = int(round(0.075 * MM))
@@ -602,9 +650,9 @@ def main():
     ds.m_MinClearance = int(round(0.09 * MM))
     ds.m_SilkClearance = int(round(0.15 * MM))
 
-    # Populate nets on board
+    # Populate nets on board (include schematic unconnected-* single-pin nets for 0-error --schematic-parity!)
     net_objs = {}
-    for net_name in sorted(nets.keys()):
+    for net_name in sorted(set(nets.keys()) | set(unconn_nets.keys())):
         ni = pcbnew.NETINFO_ITEM(board, net_name)
         board.Add(ni)
         net_objs[net_name] = ni
@@ -712,17 +760,28 @@ def main():
         fp = pcbnew.FootprintLoad(LIB_DIR, c["fp"])
         if fp is None:
             raise RuntimeError(f"Missing footprint {c['fp']} for {ref}")
+        fp.SetFPID(pcbnew.LIB_ID("charm", c["fp"]))
         fp.SetReference(ref)
         fp.SetValue(c["val"])
+        if ref in ("C53", "C54") or "DNP" in c["val"]:
+            fp.SetDNP(True)
+        if ref in ("TP_NTC1", "TP_BOOT1") or ref.startswith("FID"):
+            fp.SetExcludedFromBOM(True)
         fp.Reference().SetVisible(False)
         fp.Value().SetVisible(False)
+        for _fk, _fv in (("LCSC", c["lcsc"]), ("MPN", c["mpn"]), ("Manufacturer", c["mfr"]), ("BOM_Type", c["bom_type"])):
+            if _fv:
+                fp.SetField(_fk, _fv)
+                _fld = fp.GetField(_fk)
+                if _fld is not None:
+                    _fld.SetVisible(False)
         board.Add(fp)
         emmc_nc_omit = {"A8","A10","B1","B7","B9","C8","F1","G2","H3","L12","M7","M8","M11","M13","N7","N8","N12","N14","P7","P8","P13"}
         for p in list(fp.Pads()):
             pnum = p.GetNumber()
             if pnum:
                 nname = pin_net.get((ref, pnum))
-                if ref == "U_EMMC1" and not nname and pnum in emmc_nc_omit:
+                if ref == "U_EMMC1" and (not nname or nname.startswith("unconnected-")) and pnum in emmc_nc_omit:
                     fp.Remove(p)
                     continue
                 if nname and nname in net_objs:
@@ -744,7 +803,7 @@ def main():
         placed_pos[ref] = (sx, sy, side, ang)
 
     # 4. Place remaining FIXED_PLACEMENTS (lock U3, U1, J6, SPK1, J8, M1, U_EMMC, U29 first!)
-    priority_fixed = ["U3", "U1", "J6", "SPK1", "J3", "L5", "C76", "U31", "C54", "L4", "C53", "C52", "C77", "F1", "C78", "L7", "U30", "C80", "C79", "C93", "C40", "L3", "C39", "J8", "M1", "U_EMMC1", "L8", "U29", "Y2", "C91", "C82", "Y3", "C74", "C75", "U_PSRAM1", "Y1", "XTAL_L1", "C68", "C69", "U26", "J4", "J_BT1", "MK1", "U32", "U15", "U25", "U28", "U9", "U7", "U8", "U17", "U21", "U27", "Q1", "U5", "U6", "U13", "U11", "C97", "L_NFC1", "U10", "L1", "L2", "U12", "ESD_USB1", "CBULK1", "CBULK2", "CBULK3", "CBULK4", "CBULK5", "C8", "C9", "C14", "C15", "R42", "R34", "ESD_CC1", "ESD_CC2", "ESD_SIM1", "FID1", "FID2", "FID3", "FID4", "FID5", "FID6"]
+    priority_fixed = ["U3", "U1", "J6", "SPK1", "J3", "L5", "C76", "U31", "C54", "L4", "C53", "C52", "C77", "F1", "C78", "L7", "U30", "C80", "C79", "C93", "C40", "L3", "C39", "J8", "M1", "U_EMMC1", "L8", "U29", "Y2", "C91", "C82", "Y3", "C74", "C75", "U_PSRAM1", "Y1", "XTAL_L1", "FID2", "C68", "C69", "U26", "J4", "J_BT1", "J_NFC1", "J_NFC2", "MK1", "U12", "U21", "U27", "U32", "U15", "U25", "U28", "U9", "U7", "U8", "U17", "Q1", "U5", "U6", "U13", "U11", "C97", "R20", "R56", "R65", "C16", "R1", "R64", "U10", "L1", "L2", "ESD_USB1", "CBULK1", "CBULK4", "CBULK3", "CBULK5", "CBULK2", "C8", "C9", "C14", "C15", "R42", "R34", "ESD_CC1", "ESD_CC2", "ESD_SIM1", "FID1", "FID3", "FID4", "FID6"]
     rem_fixed = [r for r in FIXED_PLACEMENTS if r not in EDGE_PARTS and r in fps]
     rem_fixed.sort(key=lambda r: (
         0 if r in priority_fixed else 1,
@@ -770,9 +829,26 @@ def main():
         if math.hypot(x - sx, y - sy) > 0.02 or a != ang:
             print(f"  [nudge] {ref:8s}: ({sx:.2f},{sy:.2f},{side},{ang:.0f}) -> ({x:.2f},{y:.2f},{s},{a:.0f})")
         place_fp(fp, x, y, s, a)
-        placed_boxes[s].append((ref, box))
-        moat = 0.06
-        fixed_moat_boxes[s].append((ref, (box[0] - moat, box[1] - moat, box[2] + moat, box[3] + moat)))
+        if ref == "M1" and s == "B" and (abs(a - 270.0) < 1.0 or abs(a - 90.0) < 1.0):
+            # Contoured T-shaped courtyard: 4.90x7.00mm body + 3.70x3.90mm spinning eccentric weight
+            if abs(a - 270.0) < 1.0:
+                m1_sub = [
+                    (x - 2.46, y - 5.31, x + 2.46, y + 1.71),
+                    (x - 1.86, y + 1.71, x + 1.86, y + 5.61),
+                ]
+            else:
+                m1_sub = [
+                    (x - 1.86, y - 5.61, x + 1.86, y - 1.71),
+                    (x - 2.46, y - 1.71, x + 2.46, y + 5.31),
+                ]
+            for sb in m1_sub:
+                placed_boxes[s].append((ref, sb))
+                moat = 0.06
+                fixed_moat_boxes[s].append((ref, (sb[0] - moat, sb[1] - moat, sb[2] + moat, sb[3] + moat)))
+        else:
+            placed_boxes[s].append((ref, box))
+            moat = 0.06
+            fixed_moat_boxes[s].append((ref, (box[0] - moat, box[1] - moat, box[2] + moat, box[3] + moat)))
         record_tht_holes(ref, fp, tht_holes)
         placed_pos[ref] = (x, y, s, a)
 
@@ -822,13 +898,34 @@ def main():
     for fk_ref in ("J6",):
         if fk_ref in fps:
             soft_f_keepouts.append((f"{fk_ref}_PASSIVE_KO", get_fp_box(fps[fk_ref], pad_margin=0.45)))
+    # Keep greedily-placed passives clear of pre-routed PDN5 & USB 90-ohm locked vias/segments (zero act=1 trapped pins!)
+    locked_ko_f = []
+    locked_ko_b = []
+    _lk_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pdn_usb_locked.json")
+    if os.path.exists(_lk_path):
+        _lk = json.loads(open(_lk_path).read())
+        for _vi, _v in enumerate(_lk.get("pdn_vias", []) + _lk.get("usb_vias", [])):
+            _vx, _vy = float(_v[1]), float(_v[2])
+            _vb = (_vx - 0.36, _vy - 0.36, _vx + 0.36, _vy + 0.36)
+            locked_ko_f.append((f"LK_V{_vi}", _vb))
+            locked_ko_b.append((f"LK_V{_vi}", _vb))
+        for _si, _s in enumerate(_lk.get("pdn_segs", []) + _lk.get("usb_segs", [])):
+            _sl, _x1, _y1, _x2, _y2, _w = _s[1], float(_s[2]), float(_s[3]), float(_s[4]), float(_s[5]), float(_s[6])
+            if _sl not in ("F.Cu", "B.Cu"):
+                continue
+            _pad = _w * 0.5 + 0.16
+            _sb = (min(_x1, _x2) - _pad, min(_y1, _y2) - _pad, max(_x1, _x2) + _pad, max(_y1, _y2) + _pad)
+            if _sl == "F.Cu":
+                locked_ko_f.append((f"LK_S{_si}", _sb))
+            else:
+                locked_ko_b.append((f"LK_S{_si}", _sb))
     placed_boxes_passives = {
-        "F": placed_boxes["F"] + fanout_moat_f + rf_corridor_f + soft_f_keepouts,
-        "B": placed_boxes["B"] + soft_b_keepouts + fanout_moat_b + se_neck_b,
+        "F": placed_boxes["F"] + fanout_moat_f + rf_corridor_f + soft_f_keepouts + locked_ko_f,
+        "B": placed_boxes["B"] + soft_b_keepouts + fanout_moat_b + se_neck_b + locked_ko_b,
     }
     placed_boxes_pofv_only = {
-        "F": placed_boxes["F"] + core_moat_f + rf_corridor_f + soft_f_keepouts,
-        "B": placed_boxes["B"] + soft_b_keepouts + core_moat_b + se_neck_b,
+        "F": placed_boxes["F"] + core_moat_f + rf_corridor_f + soft_f_keepouts + locked_ko_f,
+        "B": placed_boxes["B"] + soft_b_keepouts + core_moat_b + se_neck_b + locked_ko_b,
     }
 
     passives = [c["ref"] for c in comps if c["ref"] not in FIXED_PLACEMENTS]
@@ -914,9 +1011,9 @@ def main():
         "C35": (25.8, 19.2, "F"), "C36": (33.8, 18.4, "F"),
         "C41": (13.6, 14.2, "F"), "C42": (13.6, 12.6, "F"), "C64": (14.2,  5.0, "F"),
         "C65": (17.2,  5.0, "F"), "C66": (22.4,  5.0, "F"), "C71": (18.0,  4.8, "F"),
-        "C94": (22.8,  3.2, "F"), "C92": (31.8, 16.2, "B"),
-        # Camera LDOs (U21, U27, U18) + J6
-        "C30": (28.8, 35.8, "F"), "C26": (26.4, 35.8, "F"), "C57": (33.5, 32.0, "F"), "C28": (26.8, 34.4, "F"), "R64": (27.2, 33.4, "F"), "C56": (19.6, 39.2, "B"),
+        "C94": ( 6.5, 11.5, "F"), "C92": (31.8, 16.2, "B"),
+        # Camera LDOs (U21, U27, U18) co-located in north bay + J6 (frees SE corner completely!)
+        "C30": (25.5,  6.2, "F"), "C26": (23.2,  6.2, "F"), "C57": (33.5, 32.0, "F"), "C28": (24.5,  7.6, "F"), "R64": (23.2,  7.6, "F"), "C56": (21.5,  5.8, "F"),
         "R6": (16.4, 32.8, "F"), "C84": (26.4, 24.2, "F"), "R53": (11.1, 27.9, "F"), "R54": (11.1, 27.1, "F"), "R56": (34.4, 15.8, "F"),
         # Display (+3V3_DISP near U24 & J4) + Modem (U3) + Audio (U9/U32) + IMU/NFC/Haptics
         "C21": ( 7.5, 22.0, "F"), "C22": ( 9.5, 22.0, "F"), "C23": (11.0, 22.0, "F"),
@@ -924,9 +1021,9 @@ def main():
         "C29": (19.6, 22.0, "F"), "C67": (21.2, 23.4, "F"), "C25": (21.6, 24.4, "F"),
         "C20": (34.2, 32.0, "F"), "C46": (13.8, 25.0, "F"), "C47": (14.2, 30.8, "F"),
         "C48": (27.8,  9.2, "F"), "C49": (27.8, 10.2, "F"), "C85": (26.8, 21.6, "F"), "C96": ( 9.5, 29.8, "F"),
-        # USIM ESD + damping right at ESD_SIM1 (8.38, 29.80, B) & J8/U3
-        "ESD_SIM2": ( 6.4, 30.2, "B"),
-        "R44": ( 7.4, 28.2, "B"), "R45": ( 9.2, 28.2, "B"), "R46": (10.6, 29.2, "B"), "R47": ( 7.4, 31.2, "B"),
+        # USIM ESD + damping co-located with ESD_SIM1 (19.60, 41.60, F) & J8/U3
+        "ESD_SIM2": (17.8, 41.6, "F"),
+        "R44": (17.8, 40.2, "F"), "R45": (19.6, 40.0, "F"), "R46": (21.4, 40.8, "F"), "R47": (18.4, 43.2, "F"),
         # Co-locate U15/U25 pull-ups/pull-downs within <1.2mm of their pins (eliminates 6 south-bay spans!)
         "R37": (24.9, 28.5, "F"), "R38": (24.9, 27.6, "F"), "R69": (22.6, 30.9, "F"),
         "R34": (10.8, 26.8, "F"), "R35": (10.8, 27.7, "F"),
@@ -945,6 +1042,66 @@ def main():
         else:
             tier = 4
         return (tier, -round(area, 2), r)
+
+    # Preserve battle-tested 1a7a96b coordinates for unchanged passives (keeps J1/U1/U29 escape corridors open)
+    preserved_1a7a96b = {
+        'C1': (23.215, 42.955, 'F', 0.0), 'C10': (19.567, 44.205, 'F', 90.0), 'C12': (27.355, 30.595, 'F', 0.0), 'C13': (11.295, 33.962, 'F', 0.0),
+        'C16': (19.75, 38.5, 'F', 0.0), 'C18': (23.215, 41.8, 'F', 0.0), 'C19': (21.2, 37.995, 'F', 90.0), 'C2': (8.47, 36.2, 'F', 90.0),
+        'C20': (35.355, 37.07, 'F', 90.0), 'C21': (9.07, 13.69, 'F', 90.0), 'C22': (3.785, 29.9, 'F', 0.0), 'C23': (8.75, 21.5, 'F', 90.0),
+        'C24': (4.205, 32.1, 'F', 90.0), 'C25': (29.26, 30.735, 'F', 90.0), 'C27': (9.65, 39.155, 'F', 0.0), 'C3': (7.105, 36.3, 'F', 90.0),
+        'C32': (25.85, 2.635, 'B', 0.0), 'C33': (27.84, 3.87, 'B', 90.0), 'C34': (22.7, 4.905, 'F', 0.0), 'C35': (19.3, 2.845, 'B', 0.0),
+        'C36': (23.745, 2.96, 'F', 0.0), 'C37': (21.65, 18.805, 'F', 90.0), 'C4': (4.585, 36.2, 'F', 90.0), 'C41': (10.85, 14.2, 'F', 90.0),
+        'C42': (12.75, 2.635, 'B', 0.0), 'C43': (7.9, 12.86, 'F', 90.0), 'C44': (3.85, 38.85, 'F', 90.0), 'C45': (2.65, 38.85, 'F', 90.0),
+        'C46': (8.695, 18.805, 'F', 90.0), 'C47': (13.112, 37.745, 'F', 90.0), 'C48': (23.845, 2.015, 'F', 0.0), 'C49': (23.495, 2.635, 'B', 0.0),
+        'C5': (5.74, 36.2, 'F', 90.0), 'C50': (3.85, 41.25, 'F', 90.0), 'C55': (2.65, 36.45, 'F', 90.0), 'C56': (11.717, 38.295, 'F', 0.0),
+        'C58': (2.65, 41.25, 'F', 90.0), 'C6': (5.15, 33.805, 'F', 0.0), 'C61': (7.617, 22.15, 'F', 90.0), 'C66': (21.65, 2.75, 'B', 0.0),
+        'C67': (10.95, 12.355, 'F', 90.0), 'C7': (9.872, 38.195, 'F', 0.0), 'C70': (25.15, 29.195, 'F', 90.0), 'C71': (17.25, 2.8, 'B', 0.0),
+        'C83': (34.55, 23.35, 'F', 0.0), 'C84': (21.75, 23.3, 'F', 0.0), 'C85': (35.05, 20.5, 'F', 0.0), 'C86': (30.5, 22.2, 'B', 270.0),
+        'C87': (34.81, 27.055, 'F', 0.0), 'C88': (2.3, 33.665, 'F', 90.0), 'C89': (5.295, 43.25, 'F', 0.0), 'C90': (17.535, 23.343, 'F', 0.0),
+        'C92': (19.4, 1.9, 'B', 0.0), 'C94': (9.3, 11.7, 'F', 0.0), 'C95': (1.88, 30.04, 'F', 90.0), 'C96': (3.245, 33.665, 'F', 90.0),
+        'ESD_SW4': (35.41, 18.1, 'F', 90.0), 'R1': (35.04, 37.35, 'B', 0.0), 'R14': (19.85, 39.445, 'F', 0.0), 'R15': (15.69, 23.443, 'F', 0.0),
+        'R19': (25.84, 5.75, 'F', 90.0), 'R2': (29.5, 36.05, 'F', 90.0), 'R20': (25.49, 4.355, 'F', 0.0), 'R21': (9.65, 40.55, 'F', 90.0),
+        'R22': (9.65, 42.55, 'F', 90.0), 'R23': (24.095, 4.355, 'F', 90.0), 'R24': (13.7, 23.25, 'F', 0.0), 'R26': (18.1, 26.65, 'F', 90.0),
+        'R28': (18.0, 28.495, 'F', 90.0), 'R29': (14.3, 31.1, 'F', 0.0), 'R3': (19.387, 34.65, 'F', 90.0), 'R30': (32.28, 9.725, 'B', 90.0),
+        'R31': (32.38, 7.88, 'B', 90.0), 'R32': (12.145, 4.85, 'F', 0.0), 'R35': (9.8, 28.2, 'F', 0.0), 'R36': (11.631, 23.475, 'F', 0.0),
+        'R37': (21.6, 31.42, 'F', 0.0), 'R38': (24.705, 33.845, 'F', 90.0), 'R4': (15.45, 32.212, 'F', 0.0), 'R40': (2.27, 27.85, 'F', 90.0),
+        'R41': (9.15, 44.05, 'F', 0.0), 'R48': (10.85, 16.045, 'F', 90.0), 'R49': (26.1, 33.845, 'F', 0.0), 'R5': (13.2, 33.962, 'F', 90.0),
+        'R50': (34.8, 34.938, 'F', 90.0), 'R56': (31.86, 23.955, 'B', 0.0), 'R57': (7.75, 18.805, 'F', 90.0), 'R58': (7.755, 43.7, 'F', 90.0),
+        'R59': (6.81, 43.7, 'F', 90.0), 'R6': (13.4, 32.3, 'F', 0.0), 'R61': (9.905, 16.045, 'F', 90.0), 'R62': (9.745, 23.05, 'F', 0.0),
+        'R63': (9.745, 23.995, 'F', 0.0), 'R64': (25.7, 35.4, 'F', 90.0), 'R65': (25.725, 2.52, 'F', 0.0), 'R66': (23.05, 17.9, 'F', 0.0),
+        'R67': (35.25, 32.0, 'F', 0.0), 'R68': (17.42, 44.325, 'F', 90.0), 'R69': (19.805, 36.6, 'F', 0.0), 'R7': (13.012, 35.9, 'F', 90.0),
+        'R70': (8.96, 16.045, 'F', 90.0), 'R71': (6.1, 32.05, 'F', 90.0), 'R72': (25.05, 27.35, 'F', 90.0), 'R73': (8.35, 23.995, 'F', 90.0),
+        'R74': (8.0, 16.55, 'F', 90.0), 'R75': (7.515, 34.05, 'F', 0.0), 'R76': (18.365, 44.225, 'F', 90.0), 'R8': (19.65, 37.555, 'F', 0.0),
+        'R9': (17.65, 39.294, 'F', 90.0),
+    }
+    # Guard J1 locked USB D+/D- via field on F.Cu so no spiral-placed passive drops onto USB vias (ESD_CC2 already placed!)
+    _j1_usb_guard = ("J1_USB_VIAS", (26.5, 37.5, 32.5, 40.3))
+    placed_boxes["F"].append(_j1_usb_guard)
+    placed_boxes_passives["F"].append(_j1_usb_guard)
+    placed_boxes_pofv_only["F"].append(_j1_usb_guard)
+
+    _preserved_cnt = 0
+    _rem_passives = []
+    for ref in sorted(passives):
+        if ref in preserved_1a7a96b:
+            fp = fps[ref]
+            px, py, ps, pa = preserved_1a7a96b[ref]
+            res = spiral_search(ref, fp, px, py, ps, [pa], placed_boxes, tht_holes, max_r=0.01, step=0.25)
+            if res is not None:
+                x, y, s, a, box = res
+                place_fp(fp, x, y, s, a)
+                if ref[0] in ("R", "C") and max(box[2] - box[0], box[3] - box[1]) < 2.3:
+                    fp.Reference().SetVisible(False)
+                placed_boxes[s].append((ref, box))
+                pbox = (box[0] - 0.10, box[1] - 0.10, box[2] + 0.10, box[3] + 0.10)
+                placed_boxes_passives[s].append((ref, pbox))
+                placed_boxes_pofv_only[s].append((ref, pbox))
+                placed_pos[ref] = (x, y, s, a)
+                _preserved_cnt += 1
+                continue
+        _rem_passives.append(ref)
+    print(f"Preserved {_preserved_cnt}/{len(passives)} unchanged passives at exact 1a7a96b coordinates ({len(_rem_passives)} to spiral-place).")
+    passives = _rem_passives
 
     passives.sort(key=passive_priority)
     for ref in passives:
@@ -986,13 +1143,15 @@ def main():
         placed_pos[ref] = (x, y, s, a)
 
     print(f"Successfully placed ALL {len(placed_pos)}/{len(comps)} footprints! (F.Cu={len(placed_boxes['F'])}, B.Cu={len(placed_boxes['B'])})")
-    # Hard F.Cu <= 0.90 mm height guard under OLED shield
+    # Hard F.Cu <= 0.90 mm height guard under OLED shield (DISP1 CG starts at Y=5.10, OLED shield at Y=6.50; Y<=5.45 clear band has >=2.10mm Z)
     for fp in board.GetFootprints():
         if fp.GetLayer() == pcbnew.F_Cu:
             fpn = str(fp.GetFPID().GetLibItemName())
-            assert not any(k in fpn for k in ("0805", "1206", "2012", "TSSOP", "SOIC")), (
-                f"F.Cu OLED-cavity height violation: {fp.GetReference()} ({fpn}) must be on B.Cu!"
-            )
+            _, _, _, cy2 = get_fp_box(fp, 0.0)
+            if cy2 > 5.45:
+                assert not any(k in fpn for k in ("0805", "1206", "2012", "TSSOP", "SOIC", "SOT-23")), (
+                    f"F.Cu OLED-cavity height violation: {fp.GetReference()} ({fpn}) extends to Y={cy2:.2f} under DISP1!"
+                )
     # Remove colliding 2-pin passive silkscreen body bars that overlap adjacent footprint silkscreen (keeps all RefDes & IC pin-1 marks)
     silk_items = []
     for fp in board.GetFootprints():
@@ -1057,21 +1216,25 @@ def main():
 
     tb.SetRevision("Rev A")
     board.Save(PCB_PATH)
-    # Inject JLCPCB JLC06081H-3313 6L 0.80mm ENIG stackup into (setup ...)
+    # Inject JLCPCB JLC08101H-3313 8L 1.00mm ENIG stackup into (setup ...)
     stackup_sexpr = """\t\t(stackup
 \t\t\t(layer "F.SilkS" (type "Top Silk Screen"))
 \t\t\t(layer "F.Paste" (type "Top Solder Paste"))
 \t\t\t(layer "F.Mask" (type "Top Solder Mask") (color "Green") (thickness 0.01))
 \t\t\t(layer "F.Cu" (type "copper") (thickness 0.035))
-\t\t\t(layer "dielectric 1" (type "prepreg") (thickness 0.0994) (material "FR4") (epsilon_r 4.05) (loss_tangent 0.02))
+\t\t\t(layer "dielectric 1" (type "prepreg") (thickness 0.0784) (material "FR4") (epsilon_r 4.05) (loss_tangent 0.02))
 \t\t\t(layer "In1.Cu" (type "copper") (thickness 0.0175))
-\t\t\t(layer "dielectric 2" (type "core") (thickness 0.15) (material "FR4") (epsilon_r 4.6) (loss_tangent 0.02))
+\t\t\t(layer "dielectric 2" (type "core") (thickness 0.13) (material "FR4") (epsilon_r 4.6) (loss_tangent 0.02))
 \t\t\t(layer "In2.Cu" (type "copper") (thickness 0.0175))
-\t\t\t(layer "dielectric 3" (type "prepreg") (thickness 0.15) (material "FR4") (epsilon_r 4.05) (loss_tangent 0.02))
+\t\t\t(layer "dielectric 3" (type "prepreg") (thickness 0.10) (material "FR4") (epsilon_r 4.05) (loss_tangent 0.02))
 \t\t\t(layer "In3.Cu" (type "copper") (thickness 0.0175))
 \t\t\t(layer "dielectric 4" (type "core") (thickness 0.15) (material "FR4") (epsilon_r 4.6) (loss_tangent 0.02))
 \t\t\t(layer "In4.Cu" (type "copper") (thickness 0.0175))
-\t\t\t(layer "dielectric 5" (type "prepreg") (thickness 0.0994) (material "FR4") (epsilon_r 4.05) (loss_tangent 0.02))
+\t\t\t(layer "dielectric 5" (type "prepreg") (thickness 0.10) (material "FR4") (epsilon_r 4.05) (loss_tangent 0.02))
+\t\t\t(layer "In5.Cu" (type "copper") (thickness 0.0175))
+\t\t\t(layer "dielectric 6" (type "core") (thickness 0.13) (material "FR4") (epsilon_r 4.6) (loss_tangent 0.02))
+\t\t\t(layer "In6.Cu" (type "copper") (thickness 0.0175))
+\t\t\t(layer "dielectric 7" (type "prepreg") (thickness 0.0784) (material "FR4") (epsilon_r 4.05) (loss_tangent 0.02))
 \t\t\t(layer "B.Cu" (type "copper") (thickness 0.035))
 \t\t\t(layer "B.Mask" (type "Bottom Solder Mask") (color "Green") (thickness 0.01))
 \t\t\t(layer "B.Paste" (type "Bottom Solder Paste"))
