@@ -1,8 +1,9 @@
 # Charm Rev A — Bucket 5 Enclosure & Mechanical BOM (`Concept A: Bronto Pebble`)
 
 - **Baseline PCB Commit:** `3e5bef3dd4c3659680793743b24144c301748ff5` (Gate-A-GREEN 8-Layer `JLC08101H-3313` `1.00 mm`, `35.1 × 44.8 mm`, `W1-ZS-290` Zero-Solder)
+- **Live-Verified US Shopping List:** See `aux://kn-025825` (synced Dec 15, 2026 PT — live US vendor SKUs, stock, and prices below).
 - **Enclosure Envelope:** `37.60 × 47.30 × 14.20 mm` core (`41.20 × 50.50 × 14.20 mm` including crest & tail lanyard/screw lugs; fits full **`5.50 mm` `TY552325`** + `HW-04`/`HW-08` + `L_NFC1` + `1.15 mm` solid rear wall)
-- **Environmental Sealing Policy (`post-091515`):** **NO IP54/55 waterproofing consumables.** Zero perimeter O-rings, zero RTV silicone, zero ePTFE acoustic membranes (`MK1` and `SPK1` are open acoustic ports), zero USB-C rubber plugs, and zero conformal coating.
+- **Environmental Scope (`post-091515`):** Dry indoor-pocketable consumer gadget — **zero** environmental sealing or waterproofing consumables (`MK1` and `SPK1` are open acoustic ports).
 - **Total Printed Mass:** **`5.71 g`** neat ASA (`1.07 g/cm³`) / **`5.40 g`** MJF PA12 (`1.01 g/cm³`) — plus **`~3.29 g`** mechanical hardware/adhesives/lanyard (`~9.00 g` total enclosure assembly).
 
 ---
@@ -18,18 +19,18 @@
 
 ---
 
-## 2. Bambu Lab X1C + 4-Slot AMS Filament Palette (CIEDE2000 Audited)
+## 2. Bambu Lab X1C + 4-Slot AMS Filament Palette (Live-Verified US Stock, Dec 15 2026)
 
-Computed directly against the **Concept A — Bronto Pebble** Dinobot color targets in CIE $L^*a^*b^*$ (`D65/2°`):
+Matched against the **Concept A — Bronto Pebble** Dinobot color targets in CIE $L^*a^*b^*$ (`D65/2°`) using 100% neat, unfilled, RF-transparent ASA (`0%` CF / `0%` GF):
 
-| AMS Slot | Role | Parts | Target Hex | Target CIE $L^*a^*b^*$ | Primary Neat ASA SKU (RF-Safe, 0% CF) | Actual Hex | $\Delta E_{00}$ | Fallback SKU |
-| :---: | :--- | :--- | :---: | :---: | :--- | :---: | :---: | :--- |
-| **1** | **Terracotta Primary** | `01_front_shell`, `02_rear_shell`, `08_btn_sw2`, `09_btn_sw4` | `#DE7036` | `(59.3, 39.0, 50.3)` | **Polymaker PolyLite ASA Orange/Terracotta (`PA01016`)** | `#E06E35` | **0.77** | Bambu Lab ASA Orange (`45300`, $\Delta E_{00}=2.28$) |
-| **2** | **Apricot Cream Accent** | `03_rear_belly_inlay`, `05_cam_trim_ring`, `07_btn_sw1_talk` | `#F5CBA0` | `(84.3, 9.0, 27.0)` | **Polymaker PolyLite ASA Natural / Warm Cream** | `#F0CFA6` | **2.70** | Polymaker PolyLite ASA Almond / Bambu ASA Warm White |
-| **3** | **Burnt Sienna Detail** | `04_rear_dorsal_spots`, `10_slider_sw3_privacy` | `#A6481D` | `(42.5, 36.3, 42.7)` | **Polymaker PolyLite ASA Brown / Rust (`PA01021`)** | `#9E4722` | **2.04** | Bambu Lab ASA Red-Brown ($\Delta E_{00}=3.09$) |
-| **4** | **Matte Black Optics** | `06_cam_inner_baffle` | `#1E1E22` | `(11.4, 1.0, -2.7)` | **Bambu Lab ASA Black (`45101`)** | `#1B1B1E` | **1.18** | Polymaker PolyLite ASA Black (`PA01001`) |
+| AMS Slot | Role | Parts | Target Hex | Target CIE $L^*a^*b^*$ | Primary Neat ASA SKU (West3D Oregon, Free US Ship) | Live US Alt (Polymaker US, Free Ship > `$49`) |
+| :---: | :--- | :--- | :---: | :---: | :--- | :--- |
+| **1** | **Terracotta Primary** | `01_front_shell`, `02_rear_shell`, `08_btn_sw2`, `09_btn_sw4` | `#DE7036` | `(59.3, 39.0, 50.3)` | **West3D Ambrosia ASA `KB-3D Orange` (`AMB1498`, `$22.99`, In Stock)** | Polymaker ASA `Orange` (`PF01007`, `#F37716`, `$26.99`, In Stock) |
+| **2** | **Apricot Cream Accent** | `03_rear_belly_inlay`, `05_cam_trim_ring`, `07_btn_sw1_talk` | `#F5CBA0` | `(84.3, 9.0, 27.0)` | **West3D Ambrosia ASA `Skin (Light)` (`AMB3767SKI`, `$22.99`, In Stock)** | Polymaker ASA `Natural` (`PF01006`, `#DFD3C3`, `$26.99`, In Stock) |
+| **3** | **Burnt Sienna Detail** | `04_rear_dorsal_spots`, `10_slider_sw3_privacy` | `#A6481D` | `(42.5, 36.3, 42.7)` | **West3D Ambrosia ASA `Milk Chocolate Brown` (`AMB5532MIL`, `$22.99`, In Stock)** | Polymaker ASA `Army Brown` (`PF01032`, `#624234`, `$26.99`, In Stock) |
+| **4** | **Matte Black Optics** | `06_cam_inner_baffle` | `#1E1E22` | `(11.4, 1.0, -2.7)` | **West3D Ambrosia ASA `Black` (`AMB1492`, `$22.99`, In Stock)** | Polymaker ASA `Black` (`PF01001`, `#17161A`, `$24.99`, In Stock) |
 
-> **All 4 primary filament matches achieve $\Delta E_{00} \le 2.70$** (near-imperceptible visual match) using 100% neat, RF-transparent ASA with **zero** metallic/CF additives!
+> **All 4 slots ship in 1 consolidated US cart** (`West3D` `$91.96` list / `$87.36` w/ 4+ spool 5% discount, or `Polymaker US` `$105.96`), using 100% neat, RF-transparent ASA with **zero** metallic/CF additives. *(Note: Bambu Lab US ASA Black `45101` is out of stock as of Dec 15, 2026 and Bambu does not offer Orange/Sienna ASA.)*
 
 ---
 
@@ -51,21 +52,21 @@ Computed directly against the **Concept A — Bronto Pebble** Dinobot color targ
 
 ---
 
-## 4. Non-Printed Mechanical Hardware, Spacers & Adhesives (Zero IP54/55)
+## 4. Non-Printed Mechanical Hardware, Spacers & Adhesives (Live-Verified US SKUs, Dry Scope)
 
-| ID | Component | Spec / MPN | Qty | Function / Z-Placement | Cost @ `n=1` | Cost @ `n=10` | Cost @ `n=100` |
+| ID | Component | Spec / Live-Verified US SKU | Qty | Function / Z-Placement | Cost @ `n=1` | Cost @ `n=10` | Cost @ `n=100` |
 | :--- | :--- | :--- | :---: | :--- | :---: | :---: | :---: |
-| `HW-01A` | Axial Fasteners | **M1.4 × 6.0 mm** 304 SS Pan-Head (McMaster `96817A707`) | 2 | Crest `(6.80,-0.55)` & Tail `(-0.35,40.30)`; exact `6.00 mm` shank, `2.20 mm` engagement | $0.22 | $0.14 | $0.07 |
-| `HW-01B` | Radial Fasteners | **M1.4 × 3.0 mm** 304 SS Pan-Head (McMaster `96817A702`) | 2 | East side-locks (`Y=12.68/38.20, Z=10.55`); exact `3.00 mm` shank, `2.55 mm` engagement, `0` coax breach | $0.22 | $0.14 | $0.07 |
-| `HW-02` | Optical Window | **Ø7.96 × 1.00 mm** AR-coated quartz/borosilicate glass disc | 1 | `CAM1` lens protection (`Z=13.20..14.20`) in stepped `ENC-05` rebate | $0.85 | $0.60 | $0.35 |
-| `HW-03` | **`F-05` Spacer** | **0.15 mm** Rogers Poron 4701-30 / Kapton frame (`29.6 × 37.4 mm`) | 1 | Behind `DISP1` shield (`Z=2.53..2.68`); frames `J4` (`0.80 mm`) over `0.90 mm` `F.Cu` ICs | $0.35 | $0.20 | $0.10 |
-| `HW-04` | `BT1` Dielectric | **0.07 mm (1-mil)** Kapton PI film (`23.0 × 25.0 mm`, 3M 5413) | 1 | Insulates `BT1` & `HW-08` from `U3` (`EG800Q-NA`) shield (`Z=7.01..7.08`) | $0.15 | $0.08 | $0.04 |
-| `HW-05` | `CAM1` Cushion | **4.88 mm** open-cell Poron block (`7.9 × 7.9 mm`) | 1 | `Z=2.75..7.63`; gently seats `OV5640` into rear baffle | $0.20 | $0.12 | $0.06 |
-| `HW-06` | `SPK1` Preload | **0.45 mm** Poron foam pad (`14.2 × 7.2 mm`) | 1 | `Z=7.25..7.70`; gently preloads `SPK1` onto `B.Cu` springs | $0.15 | $0.08 | $0.04 |
-| `HW-07` | `DISP1` PSA | **3M 467MP** 2 mil perimeter frame (`1.2 mm` wide) | 1 | Bonds `1.78"` `DISP1` cover glass (`33.6×41.2 mm`) into `ENC-01` | $0.25 | $0.15 | $0.07 |
-| `HW-08` | `BT1` Pull-Tab | **3M 300LSE** / stretch-release strip (`10 × 22 × 0.15 mm`) | 1 | Modeled at `Z=7.09..7.24`; serviceable `5.50 mm` `TY552325` retention | $0.20 | $0.12 | $0.05 |
-| `HW-09` | Lanyard (Opt.) | Ø1.8 mm braided charm cord w/ breakaway clasp | 1 | Tail hip `Ø2.2 mm` lanyard bore `(-1.75, 43.30)` | $0.75 | $0.45 | $0.25 |
-| — | *IP54/55 Items* | *Gaskets, O-rings, ePTFE membranes, USB-C boot, RTV* | **0** | **Explicitly omitted per `post-091515`** | **$0.00** | **$0.00** | **$0.00** |
+| `HW-01A` | Axial Fasteners | **M1.4 × 6.0 mm** 18-8/304 SS Pan-Head (McMaster `96817A787` / Amazon `B0G6Y1DBM4`) | 2 | Crest `(6.80,-0.55)` & Tail `(-0.35,40.30)`; exact `6.00 mm` shank, `2.20 mm` engagement | $0.22 | $0.14 | $0.07 |
+| `HW-01B` | Radial Fasteners | **M1.4 × 3.0 mm** 18-8/304 SS Pan-Head (McMaster `96817A780` / Amazon `B0G6Y1DBM4`) | 2 | East side-locks (`Y=12.68/38.20, Z=10.55`); exact `3.00 mm` shank, `2.55 mm` engagement, `0` coax breach | $0.22 | $0.14 | $0.07 |
+| `HW-02` | Optical Window | **Ø8.0 × 1.00 mm** fused quartz optical disc (Amazon `B0HCLZ74CK`, 5 pcs) | 1 | `CAM1` lens protection (`Z=13.20..14.20`) in stepped `ENC-05` rebate | $0.85 | $0.60 | $0.35 |
+| `HW-03` | **`F-05` Spacer** | **0.15 mm** Rogers Poron / 2× 1-mil Kapton frame (`29.6 × 37.4 mm`, Amazon `B006ZFNB2I`) | 1 | Behind `DISP1` shield (`Z=2.53..2.68`); frames `J4` (`0.80 mm`) over `0.90 mm` `F.Cu` ICs | $0.35 | $0.20 | $0.10 |
+| `HW-04` | `BT1` Dielectric | **0.07 mm (1-mil)** Kapton PI film (`23.0 × 25.0 mm`, Amazon `B006ZFNB2I` / 3M 5413 `B007Y7I9BE`) | 1 | Insulates `BT1` & `HW-08` from `U3` (`EG800Q-NA`) shield (`Z=7.01..7.08`) | $0.15 | $0.08 | $0.04 |
+| `HW-05` | `CAM1` Cushion | **4.88 mm** compliant foam block (`7.9 × 7.9 mm`, Amazon `B0BFQZ6HBL` 5 mm EVA / Poron) | 1 | `Z=2.75..7.63`; gently seats `OV5640` into rear baffle | $0.20 | $0.12 | $0.06 |
+| `HW-06` | `SPK1` Preload | **0.45 mm** Poron foam pad (`14.2 × 7.2 mm`, Amazon `B0BRC2CX72` DUROCK 0.5 mm Poron) | 1 | `Z=7.25..7.70`; gently preloads `SPK1` onto `B.Cu` springs | $0.15 | $0.08 | $0.04 |
+| `HW-07` | `DISP1` PSA | **3M 467MP** 2 mil perimeter frame (`1.2 mm` wide, Amazon `B007Y7CU6E` 4" × 5 yd) | 1 | Bonds `1.78"` `DISP1` cover glass (`33.6×41.2 mm`) into `ENC-01` | $0.25 | $0.15 | $0.07 |
+| `HW-08` | `BT1` Pull-Tab | **Stretch-release strip** (`10 × 22 × 0.15 mm`, Amazon `B0CWQM6SL7`, 10 pcs) | 1 | Modeled at `Z=7.09..7.24`; serviceable `5.50 mm` `TY552325` retention | $0.20 | $0.12 | $0.05 |
+| `HW-09` | Lanyard (Opt.) | Ø1.8 mm nylon charm lanyard (Amazon `B0GXWN8C3M` / SURPHY `B0CMLSM2Q5`) | 1 | Tail hip `Ø2.2 mm` lanyard bore `(-1.75, 43.30)` | $0.75 | $0.45 | $0.25 |
+| — | *Waterproofing* | *None — dry consumer-gadget scope (`post-091515`)* | **0** | **Zero sealing consumables required** | **$0.00** | **$0.00** | **$0.00** |
 
 ---
 
