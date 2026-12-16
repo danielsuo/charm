@@ -1,0 +1,205 @@
+{
+  "concept": "Concept A - Bronto Pebble (W1-ZS-290 8L 1.00mm, No IP54/55)",
+  "pcb_source_commit": "3e5bef3dd4c3659680793743b24144c301748ff5",
+  "dfm": {
+    "core_xy_mm": [
+      37.6,
+      47.3
+    ],
+    "outer_z_mm": 14.2,
+    "theoretical_spec_z_mm": 13.35,
+    "inner_rear_z_mm": 13.05,
+    "rear_wall_solid_mm": 1.15,
+    "rear_wall_behind_inlay_mm": 0.9,
+    "west_wall_behind_b2_mm": 0.9,
+    "envelope_with_lugs_mm": [
+      41.2,
+      50.5,
+      14.2
+    ],
+    "snap_lip_clearance_mm": 0.15,
+    "button_slot_clearance_mm": 0.15,
+    "fasteners": "2x M1.4x6.0 mm axial (crest/tail, 2.20 mm engagement) + 2x M1.4x3.0 mm radial (east side-locks, 2.55 mm engagement) + 4x perimeter snap-lip",
+    "fastener_audit": {
+      "m14_axial_crest": {
+        "bom_sku": "HW-01A M1.4x6.0mm",
+        "shank_mm": 6.0,
+        "engagement_mm": 2.2
+      },
+      "m14_axial_tail": {
+        "bom_sku": "HW-01A M1.4x6.0mm",
+        "shank_mm": 6.0,
+        "engagement_mm": 2.2
+      },
+      "m14_radial_east_3": {
+        "bom_sku": "HW-01B M1.4x3.0mm",
+        "shank_mm": 3.0,
+        "engagement_mm": 2.55,
+        "blind_bottom_wall_mm": 0.2,
+        "axis_y_z_mm": [
+          12.68,
+          10.55
+        ]
+      },
+      "m14_radial_east_4": {
+        "bom_sku": "HW-01B M1.4x3.0mm",
+        "shank_mm": 3.0,
+        "engagement_mm": 2.55,
+        "blind_bottom_wall_mm": 0.2,
+        "axis_y_z_mm": [
+          38.2,
+          10.55
+        ]
+      }
+    },
+    "ip54_55_consumables": 0
+  },
+  "harness_metrics": {
+    "disp1_fpc_bend_r_mm": 45.23,
+    "j_nfc_pitch_mm": 2.5,
+    "j_nfc_compressed_gap_mm": 8.18,
+    "j_nfc_stroke_mm": 0.82,
+    "cam1_fpc_bend_r_mm": 0.57,
+    "bt1_wire_red_bend_r_mm": 2.4,
+    "bt1_wire_blk_bend_r_mm": 2.64,
+    "b2_coax_bend_r_mm": 5.04,
+    "b2_coax_length_mm": 58.2
+  },
+  "collisions": {
+    "pairs_checked": 1318,
+    "shell_vs_internals": [],
+    "shell_vs_shell": [],
+    "harness_vs_all": [],
+    "j8_sim_swing_90deg": [],
+    "max_shell_overlap_mm3": 0.0
+  },
+  "printed_parts": {
+    "01_front_shell_terracotta": {
+      "stl": "cad/stl/01_front_shell_terracotta.stl",
+      "ams_slot": 1,
+      "color": "terracotta",
+      "solids": 1,
+      "triangles": 5096,
+      "watertight": true,
+      "open_edges": 0,
+      "volume_mm3": 1384.63,
+      "mass_asa_g": 1.48,
+      "mass_pa12_g": 1.4
+    },
+    "02_rear_shell_terracotta": {
+      "stl": "cad/stl/02_rear_shell_terracotta.stl",
+      "ams_slot": 1,
+      "color": "terracotta",
+      "solids": 1,
+      "triangles": 15044,
+      "watertight": true,
+      "open_edges": 0,
+      "volume_mm3": 3838.55,
+      "mass_asa_g": 4.11,
+      "mass_pa12_g": 3.88
+    },
+    "03_rear_belly_inlay_cream": {
+      "stl": "cad/stl/03_rear_belly_inlay_cream.stl",
+      "ams_slot": 2,
+      "color": "cream",
+      "solids": 1,
+      "triangles": 104,
+      "watertight": true,
+      "open_edges": 0,
+      "volume_mm3": 28.07,
+      "mass_asa_g": 0.03,
+      "mass_pa12_g": 0.03
+    },
+    "04_rear_dorsal_spots_sienna": {
+      "stl": "cad/stl/04_rear_dorsal_spots_sienna.stl",
+      "ams_slot": 3,
+      "color": "sienna",
+      "solids": 5,
+      "triangles": 1304,
+      "watertight": true,
+      "open_edges": 0,
+      "volume_mm3": 12.41,
+      "mass_asa_g": 0.01,
+      "mass_pa12_g": 0.01
+    },
+    "05_cam_trim_ring_cream": {
+      "stl": "cad/stl/05_cam_trim_ring_cream.stl",
+      "ams_slot": 2,
+      "color": "cream",
+      "solids": 1,
+      "triangles": 612,
+      "watertight": true,
+      "open_edges": 0,
+      "volume_mm3": 28.86,
+      "mass_asa_g": 0.03,
+      "mass_pa12_g": 0.03
+    },
+    "06_cam_inner_baffle_black": {
+      "stl": "cad/stl/06_cam_inner_baffle_black.stl",
+      "ams_slot": 4,
+      "color": "obsidian",
+      "solids": 1,
+      "triangles": 408,
+      "watertight": true,
+      "open_edges": 0,
+      "volume_mm3": 7.46,
+      "mass_asa_g": 0.01,
+      "mass_pa12_g": 0.01
+    },
+    "07_btn_sw1_talk_cream": {
+      "stl": "cad/stl/07_btn_sw1_talk_cream.stl",
+      "ams_slot": 2,
+      "color": "cream",
+      "solids": 1,
+      "triangles": 236,
+      "watertight": true,
+      "open_edges": 0,
+      "volume_mm3": 11.38,
+      "mass_asa_g": 0.01,
+      "mass_pa12_g": 0.01
+    },
+    "08_btn_sw2_snap_terracotta": {
+      "stl": "cad/stl/08_btn_sw2_snap_terracotta.stl",
+      "ams_slot": 1,
+      "color": "terracotta",
+      "solids": 1,
+      "triangles": 236,
+      "watertight": true,
+      "open_edges": 0,
+      "volume_mm3": 9.83,
+      "mass_asa_g": 0.01,
+      "mass_pa12_g": 0.01
+    },
+    "09_btn_sw4_pwr_terracotta": {
+      "stl": "cad/stl/09_btn_sw4_pwr_terracotta.stl",
+      "ams_slot": 1,
+      "color": "terracotta",
+      "solids": 1,
+      "triangles": 236,
+      "watertight": true,
+      "open_edges": 0,
+      "volume_mm3": 9.83,
+      "mass_asa_g": 0.01,
+      "mass_pa12_g": 0.01
+    },
+    "10_slider_sw3_privacy_sienna": {
+      "stl": "cad/stl/10_slider_sw3_privacy_sienna.stl",
+      "ams_slot": 3,
+      "color": "sienna",
+      "solids": 1,
+      "triangles": 236,
+      "watertight": true,
+      "open_edges": 0,
+      "volume_mm3": 5.05,
+      "mass_asa_g": 0.01,
+      "mass_pa12_g": 0.01
+    }
+  },
+  "total_mass_asa_g": 5.71,
+  "total_mass_pa12_g": 5.4,
+  "artifacts": {
+    "dfm_step": "cad/charm_bronto_pebble_dfm.step",
+    "assembly_step": "cad/charm_bronto_pebble_assembly.step",
+    "assembly_glb": "cad/charm_bronto_pebble_assembly.glb"
+  }
+}
