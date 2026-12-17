@@ -8,6 +8,8 @@ A standalone, watch-sized Muse thin client (**`37.60 × 47.30 × 14.20 mm`** cor
   - [**US Shopping List & JLCPCB Checkout Guide (`docs/SHOPPING_LIST.md`)**](docs/SHOPPING_LIST.md) — `3` core carts (JLCPCB + LCSC, TinyCircuits US, Amazon US FBA) + optional 4-slot ASA / JLC3DP print (`39` verified links, `85/85` LCSC SKUs live in stock).
   - [**Complete Bill of Materials (`docs/BOM.md`)**](docs/BOM.md) — browsable `81`-feeder SMT PCBA BOM + `3` loose LCSC modules + `4` off-board electronics + `20` Bucket 5 enclosure/mechanical items ([`hardware/bom.csv`](hardware/bom.csv)).
   - [**Bambu Lab X1C + 4-Slot AMS Print Plate (`.3mf`)**](hardware/enclosure/cad/charm_bronto_pebble_x1c_ams.3mf) — `10/10` watertight STLs seated flush at `Z = 0.00 mm`, neat RF-safe ASA (`0%` CF/GF), `5.71 g` printed mass.
+  - [**1:1 Dry-Fit Dummy PCB (`.3mf` + STLs, `hardware/enclosure/exports/`)**](hardware/enclosure/exports/) — [`charm_rev_a_dummy_pcb_x1c.3mf`](hardware/enclosure/exports/charm_rev_a_dummy_pcb_x1c.3mf) (standalone X1C plate), [`charm_rev_a_dryfit_x1c_ams.3mf`](hardware/enclosure/exports/charm_rev_a_dryfit_x1c_ams.3mf) (combined Concept A shell + Dummy PCB), and [`charm_rev_a_dummy_pcb.stl`](hardware/enclosure/exports/charm_rev_a_dummy_pcb.stl) (`35.10 × 44.80 × 1.00 mm`, `45` component envelopes, `0` B-Rep collisions) for caliper & physical dry-fit before ordering PCBA.
+  - [**Human-Reviewable Electrical Pack (`docs/review/`)**](docs/review/README.md) — full 7-sheet [**Schematic PDF**](docs/review/charm_rev_a_schematic.pdf), 10-page [**8-Layer PCB Vector Plots PDF**](docs/review/charm_rev_a_pcb_8layer_plots.pdf), [**Top**](docs/review/charm_rev_a_assembly_top.pdf) & [**Bottom**](docs/review/charm_rev_a_assembly_bottom.pdf) Assembly/Fab PDFs, and `10` high-DPI per-layer PNGs.
   - [**8-Layer PCB Manufacturing Pack (`hardware/kicad/fab/`)**](hardware/kicad/fab/) — [`charm_rev_a_gerbers.zip`](hardware/kicad/fab/charm_rev_a_gerbers.zip), [`charm_jlcpcb_bom.csv`](hardware/kicad/fab/charm_jlcpcb_bom.csv), [`charm_jlcpcb_cpl.csv`](hardware/kicad/fab/charm_jlcpcb_cpl.csv), and [`charm_rev_a.step`](hardware/kicad/fab/charm_rev_a.step).
   - [**Assembly & Printing SOP (`hardware/enclosure/ASSEMBLY.md`)**](hardware/enclosure/ASSEMBLY.md) · [**Gate A Audit (`docs/GATE_A_AUDIT.md`)**](docs/GATE_A_AUDIT.md).
 - **8-Layer Zero-Solder PCB (`hardware/kicad/`):** Locked **`35.10 × 44.80 × 1.00 mm`** 8-layer **`JLC08101H-3313`** `ENIG-RoHS` + `$0` Epoxy POFV + `±10%` controlled impedance PCB with dual monolithic GND planes (`In1.Cu` & `In6.Cu`, `0.00 mm` non-GND), **`0` ERC errors**, **`0` DRC violations**, **`0` unconnected items**, **`81` SMT feeders (`23` Basic + `58` Extended) / `234` placements (`177` Top + `57` Bottom) / `1,155` joints / `0` consignment parts**.
@@ -25,6 +27,10 @@ A standalone, watch-sized Muse thin client (**`37.60 × 47.30 × 14.20 mm`** cor
 | Exact B-Rep 2D Cross-Sections & DFM Clearances | Bambu Lab X1C + 4-Slot AMS Print Plate (`.3mf`, All Parts `Z = 0.00 mm`) |
 |---|---|
 | ![Concept A 2D Cross-Sections & DFM](hardware/enclosure/renders/03_cross_sections_and_dfm_2d.png) | ![Bambu X1C 4-Slot AMS Plate Preview](hardware/enclosure/renders/04_bambu_x1c_ams_plate_preview.png) |
+
+### 1:1 Printable Dummy PCB & Concept A Dry-Fit Verification
+
+![Charm Rev A 1:1 Dummy PCB and Bambu X1C Dry-Fit Plate](hardware/enclosure/renders/05_dummy_pcb_and_dryfit_plate.png)
 
 ---
 
@@ -65,7 +71,18 @@ A standalone, watch-sized Muse thin client (**`37.60 × 47.30 × 14.20 mm`** cor
   - Slot 3 — Burnt Sienna (`#A6481D`): [`04_rear_dorsal_spots_sienna.stl`](hardware/enclosure/cad/stl/04_rear_dorsal_spots_sienna.stl) · [`10_slider_sw3_privacy_sienna.stl`](hardware/enclosure/cad/stl/10_slider_sw3_privacy_sienna.stl)
   - Slot 4 — Matte Black (`#1E1E22`): [`06_cam_inner_baffle_black.stl`](hardware/enclosure/cad/stl/06_cam_inner_baffle_black.stl)
 
-### 8-Layer PCB Fabrication Pack (`hardware/kicad/fab/`)
+### 1:1 Printable Dummy PCB & Dry-Fit Pack (`hardware/enclosure/exports/`)
+- **Bambu Lab X1C `.3mf` Projects (All Meshes Watertight & Flush at `Z = 0.000 mm`):**
+  - **Standalone Dummy PCB Plate:** [`charm_rev_a_dummy_pcb_x1c.3mf`](hardware/enclosure/exports/charm_rev_a_dummy_pcb_x1c.3mf) — `0.12 mm` Arachne, single-spool PLA/PETG/ASA, includes full 2-sided populated Dummy PCB + support-free `B.Cu`-up dry-fit PCB + `1.00 mm` bare shim.
+  - **Combined Concept A + Dummy PCB Dry-Fit Plate (4-Slot AMS):** [`charm_rev_a_dryfit_x1c_ams.3mf`](hardware/enclosure/exports/charm_rev_a_dryfit_x1c_ams.3mf) — all `10` Concept A shell parts + all `3` Dummy PCB gauges (`13` watertight meshes) on one `256 × 256 mm` X1C bed.
+- **Individual Watertight STLs & Verification Manifest (`0` B-Rep Collisions vs. `14` Shell Solids & `15` Off-Board Modules):**
+  - [`charm_rev_a_dummy_pcb.stl`](hardware/enclosure/exports/charm_rev_a_dummy_pcb.stl) — full 2-sided 1:1 Dummy PCB (`35.10 × 44.80 × 1.00 mm` substrate + `45` component/connector envelopes derived directly from `charm.kicad_pcb` & `charm_rev_a.step`; recessed `SPK1` pad seats and open `MK1` acoustic port so real off-board parts drop straight in).
+  - [`charm_rev_a_dummy_pcb_bcu_flat.stl`](hardware/enclosure/exports/charm_rev_a_dummy_pcb_bcu_flat.stl) — 100% support-free flat-`F.Cu` rear-cavity / USB-C / switch / battery / pogo dry-fit PCB.
+  - [`charm_rev_a_dummy_pcb_bare_shim.stl`](hardware/enclosure/exports/charm_rev_a_dummy_pcb_bare_shim.stl) — 100% support-free `1.00 mm` outline, `CAM1` cutout, `J1` notch, and NPTH hole gauge.
+  - [`charm_rev_a_dummy_pcb.step`](hardware/enclosure/exports/charm_rev_a_dummy_pcb.step) · [`dummy_pcb_manifest.json`](hardware/enclosure/exports/dummy_pcb_manifest.json) · [`build_dummy_pcb.py`](hardware/enclosure/scripts/build_dummy_pcb.py) · [`render_dummy_pcb_views.py`](hardware/enclosure/scripts/render_dummy_pcb_views.py).
+
+### 8-Layer PCB Fabrication & Electrical Review Pack (`hardware/kicad/fab/` & `docs/review/`)
+- **Human-Reviewable Schematic & 8-Layer PCB Plots ([`docs/review/README.md`](docs/review/README.md)):** [`charm_rev_a_schematic.pdf`](docs/review/charm_rev_a_schematic.pdf) (all `7` sheets) · [`charm_rev_a_pcb_8layer_plots.pdf`](docs/review/charm_rev_a_pcb_8layer_plots.pdf) (`F.Cu`, `In1`–`In6.Cu`, `B.Cu`, `F`/`B.Silkscreen`) · [`charm_rev_a_assembly_top.pdf`](docs/review/charm_rev_a_assembly_top.pdf) · [`charm_rev_a_assembly_bottom.pdf`](docs/review/charm_rev_a_assembly_bottom.pdf) · `10` high-DPI PNGs in [`docs/review/layers/`](docs/review/layers/) · [`export_review_pack.py`](hardware/kicad/scripts/export_review_pack.py).
 - **Gerbers & Drill Files (8L `JLC08101H-3313`, `1.00 mm`, ENIG, `$0` Epoxy POFV, `±10%` Impedance):** [`charm_rev_a_gerbers.zip`](hardware/kicad/fab/charm_rev_a_gerbers.zip) + raw files in [`hardware/kicad/fab/gerbers/`](hardware/kicad/fab/gerbers/) (`20` Gerber/drill/job files).
 - **JLCPCB Turnkey PCBA Files:** [`charm_jlcpcb_bom.csv`](hardware/kicad/fab/charm_jlcpcb_bom.csv) (`81` feeders, `0` consignment) · [`charm_jlcpcb_cpl.csv`](hardware/kicad/fab/charm_jlcpcb_cpl.csv) (`234` placements — verify Pin-1 rotations in JLCPCB 2D/3D preview per [`docs/GATE_A_AUDIT.md`](docs/GATE_A_AUDIT.md) `F-03`) · [`charm_rev_a_dnp_assembly.csv`](hardware/kicad/fab/charm_rev_a_dnp_assembly.csv).
 - **3D PCB STEP & Verification Reports:** [`charm_rev_a.step`](hardware/kicad/fab/charm_rev_a.step) · [`erc_report.json`](hardware/kicad/fab/erc_report.json) (`0` errors / `0` warnings) · [`drc_report.json`](hardware/kicad/fab/drc_report.json) (`0` violations).
@@ -127,6 +144,7 @@ Official smartwatch specs from [Apple Watch Compare](https://www.apple.com/watch
    ctest --test-dir build-host --output-on-failure -V
    python3 firmware/tests/test_board_spec_sync.py
    python3 firmware/tests/test_enclosure_gate_b.py
+   python3 firmware/tests/test_dummy_pcb_and_review_pack.py
    ```
 2. **ESP-IDF `v6.0.3` Target Build (`esp32s3`):**
    ```bash
@@ -143,6 +161,7 @@ Official smartwatch specs from [Apple Watch Compare](https://www.apple.com/watch
 - [`docs/SHOPPING_LIST.md`](docs/SHOPPING_LIST.md) — final live-verified US Shopping List v3 (3 core carts + optional ASA/JLC3DP) & JLCPCB checkout guide.
 - [`docs/BOM.md`](docs/BOM.md) — complete browsable electronics (`85` LCSC SKUs + `4` off-board) & Bucket 5 mechanical BOM.
 - [`docs/GATE_A_AUDIT.md`](docs/GATE_A_AUDIT.md) — exhaustive Gate A pin/pad/edge/net, primary datasheet, and live 8L JLCPCB/LCSC audit + `3e5bef3` resolution receipts.
+- [`docs/review/`](docs/review/README.md) — human-reviewable 7-sheet Schematic PDF, 10-page 8-layer PCB vector PDF, Top/Bottom Assembly/Fab PDFs, and `10` high-DPI per-layer PNGs.
 - [`docs/board-spec.md`](docs/board-spec.md) & [`docs/board-spec-v6-square.md`](docs/board-spec-v6-square.md) — locked Rev A (`W1-ZS-290`) mechanical, electrical, pinout, and 8L PCB specification.
 - [`docs/firmware-architecture.md`](docs/firmware-architecture.md) & [`docs/firmware-v6-delta.md`](docs/firmware-v6-delta.md) — non-forking `muse-gadget-sdk` integration, `board_charm_v6.h` pin contract, `partitions_charm.csv`, radio/GNSS arbitration, and `3×3` pattern + privacy lock.
 - [`docs/quotes-v6.md`](docs/quotes-v6.md) & [`hardware/quotes-v6.csv`](hardware/quotes-v6.csv) — live JLCPCB + US bench module quotes (`Q5`–`Q50`) and historical architecture comparisons.
