@@ -2,7 +2,7 @@
 
 - **Target PCB:** Gate-A-GREEN `3e5bef3dd4c3659680793743b24144c301748ff5` — 8-Layer `JLC08101H-3313` (`1.00 mm` FR-4, `35.10 × 44.80 mm`, `W1-ZS-290` Zero-Solder)
 - **Outer Envelope:** `37.60 × 47.30 × 14.20 mm` core (`41.20 × 50.50 × 14.20 mm` with crest & tail lanyard/screw lugs)
-- **Environmental Scope:** Dry / indoor-pocketable consumer gadget (**NO IP54/55** gaskets, O-rings, ePTFE membranes, RTV, or USB-C plugs per `post-091515`).
+- **Environmental Scope:** Dry / indoor-pocketable consumer gadget (**NO IP54/55** gaskets, O-rings, ePTFE membranes, RTV, or USB-C plugs).
 - **CAD & Verification Proof:** **`0 / 1,318`** OpenCASCADE B-Rep solid interferences (`0.000000 mm³` overlap across shell-vs-internals, shell-vs-shell, harness-vs-all, and true `0° → 90°` swept quarter-cylinder `J8` Nano-SIM arc), **`10 / 10`** watertight STLs (`0` open edges), all 10 `.3mf` meshes verified flush at `Z = 0.00 ± 0.001 mm` on the PEI build plate, and all 5 flex/wire/coax bend radii verified above IPC-2223 / manufacturer minimums.
 
 ---

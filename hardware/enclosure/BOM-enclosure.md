@@ -1,9 +1,9 @@
 # Charm Rev A — Bucket 5 Enclosure & Mechanical BOM (`Concept A: Bronto Pebble`)
 
 - **Baseline PCB Commit:** `3e5bef3dd4c3659680793743b24144c301748ff5` (Gate-A-GREEN 8-Layer `JLC08101H-3313` `1.00 mm`, `35.1 × 44.8 mm`, `W1-ZS-290` Zero-Solder)
-- **Live-Verified US Shopping List:** See `aux://kn-025825` (synced Dec 15, 2026 PT — live US vendor SKUs, stock, and prices below).
+- **Live-Verified US Shopping List:** See [`docs/SHOPPING_LIST.md`](../../docs/SHOPPING_LIST.md) (synced Dec 15, 2026 PT — live US vendor SKUs, stock, and prices below).
 - **Enclosure Envelope:** `37.60 × 47.30 × 14.20 mm` core (`41.20 × 50.50 × 14.20 mm` including crest & tail lanyard/screw lugs; fits full **`5.50 mm` `TY552325`** + `HW-04`/`HW-08` + `L_NFC1` + `1.15 mm` solid rear wall)
-- **Environmental Scope (`post-091515`):** Dry indoor-pocketable consumer gadget — **zero** environmental sealing or waterproofing consumables (`MK1` and `SPK1` are open acoustic ports).
+- **Environmental Scope:** Dry indoor-pocketable consumer gadget — **zero** environmental sealing or waterproofing consumables (`MK1` and `SPK1` are open acoustic ports).
 - **Total Printed Mass:** **`5.71 g`** neat ASA (`1.07 g/cm³`) / **`5.40 g`** MJF PA12 (`1.01 g/cm³`) — plus **`~3.29 g`** mechanical hardware/adhesives/lanyard (`~9.00 g` total enclosure assembly).
 
 ---
@@ -66,7 +66,7 @@ Matched against the **Concept A — Bronto Pebble** Dinobot color targets in CIE
 | `HW-07` | `DISP1` PSA | **3M 467MP** 2 mil perimeter frame (`1.2 mm` wide, Amazon `B007Y7CU6E` 4" × 5 yd) | 1 | Bonds `1.78"` `DISP1` cover glass (`33.6×41.2 mm`) into `ENC-01` | $0.25 | $0.15 | $0.07 |
 | `HW-08` | `BT1` Pull-Tab | **Stretch-release strip** (`10 × 22 × 0.15 mm`, Amazon `B0CWQM6SL7`, 10 pcs) | 1 | Modeled at `Z=7.09..7.24`; serviceable `5.50 mm` `TY552325` retention | $0.20 | $0.12 | $0.05 |
 | `HW-09` | Lanyard (Opt.) | Ø1.8 mm nylon charm lanyard (Amazon `B0GXWN8C3M` / SURPHY `B0CMLSM2Q5`) | 1 | Tail hip `Ø2.2 mm` lanyard bore `(-1.75, 43.30)` | $0.75 | $0.45 | $0.25 |
-| — | *Waterproofing* | *None — dry consumer-gadget scope (`post-091515`)* | **0** | **Zero sealing consumables required** | **$0.00** | **$0.00** | **$0.00** |
+| — | *Waterproofing* | *None — dry consumer-gadget scope* | **0** | **Zero sealing consumables required** | **$0.00** | **$0.00** | **$0.00** |
 
 ---
 
