@@ -4574,7 +4574,7 @@
 		(uuid "ee86af60-0dd4-5a71-ac6e-899fef6ef90a")
 	)
 	(symbol
-		(lib_id "charm:+3V3")
+		(lib_id "charm:+3V3_DISP")
 		(at 236.220 53.340 0)
 		(unit 1)
 		(exclude_from_sim no)
@@ -4582,7 +4582,7 @@
 		(on_board yes)
 		(uuid "e5feab64-95b0-5da8-9e64-5b4311a2840e")
 		(property "Reference" "#PWR3035" (at 236.22 53.34 0) (effects (font (size 1.016 1.016)) (hide yes)))
-		(property "Value" "+3V3" (at 236.22 50.80 0) (effects (font (size 1.016 1.016))))
+		(property "Value" "+3V3_DISP" (at 236.22 50.80 0) (effects (font (size 1.016 1.016))))
 		(property "Footprint" "" (at 236.22 53.34 0) (effects (font (size 1.016 1.016)) (hide yes)))
 		(property "Datasheet" "" (at 236.22 53.34 0) (effects (font (size 1.016 1.016)) (hide yes)))
 		(pin "1" (uuid "398f6305-bd98-58ab-8081-a0e7a2bc4ab5"))

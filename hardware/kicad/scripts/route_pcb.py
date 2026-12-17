@@ -243,7 +243,7 @@ def add_copper_zones(board, net_objs):
     # Keeps In2.Cu/In3.Cu open for signal routing while flooding continuously around tracks/vias (<18 mOhm U8->U13->U3!)
     if "+VBAT" in net_objs:
         make_rect_zone(board, pcbnew.F_Cu, net_objs["+VBAT"], [(4.4, 33.2), (15.3, 33.2), (15.3, 39.2), (19.3, 39.2), (19.3, 42.6), (12.8, 42.6), (12.8, 37.2), (4.4, 37.2)], priority=12, clearance_mm=0.105, min_thick_mm=0.12, thermal=False)
-        make_rect_zone(board, pcbnew.B_Cu, net_objs["+VBAT"], [(15.6, 41.2), (18.4, 41.2), (18.4, 42.9), (15.6, 42.9)], priority=14, clearance_mm=0.105, min_thick_mm=0.12, thermal=False)
+        make_rect_zone(board, pcbnew.B_Cu, net_objs["+VBAT"], [(17.5, 41.2), (19.3, 41.2), (19.3, 42.9), (17.5, 42.9)], priority=14, clearance_mm=0.105, min_thick_mm=0.12, thermal=False)
         make_rect_zone(board, pcbnew.In2_Cu, net_objs["+VBAT"], [(12.6, 34.2), (19.5, 34.2), (19.5, 42.6), (12.6, 42.6)], priority=13, clearance_mm=0.105, min_thick_mm=0.12, thermal=False)
     if "+VSYS" in net_objs:
         make_rect_zone(board, pcbnew.F_Cu, net_objs["+VSYS"], [(1.7, 30.2), (26.9, 30.2), (26.9, 33.2), (19.0, 33.2), (19.0, 37.5), (1.7, 37.5)], priority=10, clearance_mm=0.105, min_thick_mm=0.12, thermal=False)
@@ -446,7 +446,7 @@ def main():
         if nn in rf_nets:
             return 0.150  # 2D-Laplace Z0 = 49.4 ohm (-1.2%) CPWG (g=0.200mm) on JLC06081H-3313 3313 99.4um er=4.05 1oz
         if nn in sw_nets:
-            return 0.500
+            return 0.750  # F-03: 4 A peak TPS63020 switch nodes (U7<->L1, U8<->L2) >= 0.75mm (0.60mm floor)
         if nn in high_curr_pwr:
             return 0.160  # Agile escape width; auto-widened post-route up to 0.60mm + In2/In3/F/B PDN planes!
         if nn in med_curr_pwr:
@@ -676,11 +676,13 @@ def main():
         rb = next((x for x in pads_by_ref.get(bref, []) if x["num"] == p_keep), None)
         if ra and rb and ra["net"] == rb["net"] and ra["net"]:
             blid = pcbnew.F_Cu if (ra["lmask"] & 1) else pcbnew.B_Cu
-            bw = 0.50 if bref in {"U3", "U13"} else (0.28 if bref in {"U5", "U6", "U7", "U8"} else (0.20 if bref == "U1" else 0.12))
-            stubs_to_draw.append((blid, ra["net"], ra["px"], ra["py"], rb["px"], rb["py"], bw))
+            bw = 0.65 if ra["net"] in sw_nets else (0.50 if bref in {"U3", "U13"} else (0.28 if bref in {"U5", "U6", "U7", "U8"} else (0.20 if bref == "U1" else 0.12)))
+            # Offset 0.65mm SW stub cap 0.125mm toward outer pad (matching charm.kicad_pcb) to preserve 0.160mm clearance to U7/U8 pins 5 & 10
+            ra_py = (ra["py"] + (0.125 if rb["py"] > ra["py"] else -0.125)) if ra["net"] in sw_nets else ra["py"]
+            stubs_to_draw.append((blid, ra["net"], ra["px"], ra_py, rb["px"], rb["py"], bw))
             merged_ports_skip.add((bref, p_skip))
 
-    # Direct 0-via 0.65mm-wide buck-boost switch-node bars (<1.3mm edge-to-edge, <1.0 mOhm!) for U7<->L1 & U8<->L2 on B.Cu
+    # Direct 0-via 0.65-0.75mm-wide buck-boost switch-node bars (<1.3mm edge-to-edge, <1.0 mOhm, F-03 4A rated) for U7<->L1 & U8<->L2 on B.Cu
     for u_ref, u_psouth, l_ref, l_pin in (
         ("U7", "8", "L1", "1"),
         ("U7", "7", "L1", "2"),
@@ -690,10 +692,12 @@ def main():
         ru_s = next((x for x in pads_by_ref.get(u_ref, []) if x["num"] == u_psouth), None)
         rl = next((x for x in pads_by_ref.get(l_ref, []) if x["num"] == l_pin), None)
         if ru_s and rl and ru_s["net"] == rl["net"]:
-            stubs_to_draw.append((pcbnew.B_Cu, rl["net"], ru_s["px"], ru_s["py"], rl["px"], ru_s["py"] + 0.55, 0.35))
-            stubs_to_draw.append((pcbnew.B_Cu, rl["net"], rl["px"], ru_s["py"] + 0.55, rl["px"], rl["py"], 0.65))
+            stubs_to_draw.append((pcbnew.B_Cu, rl["net"], ru_s["px"], ru_s["py"], ru_s["px"], ru_s["py"] + 0.15, 0.75))
+            stubs_to_draw.append((pcbnew.B_Cu, rl["net"], ru_s["px"], ru_s["py"] + 0.15, rl["px"], ru_s["py"] + 0.78, 0.75))
+            stubs_to_draw.append((pcbnew.B_Cu, rl["net"], rl["px"], ru_s["py"] + 0.78, rl["px"], rl["py"], 0.75))
             merged_ports_skip.add((u_ref, u_psouth))
             merged_ports_skip.add((l_ref, l_pin))
+    # F-03: lock switch-node net routing width >= 0.75mm so post-route passes never replace bars with 0.14mm traces.
 
     # Pre-route locked edge-coupled 90-ohm USB_D_P/USB_D_N stripline (J1 <-> ESD_USB1 <-> U1:
     # Leg A In2.Cu + inline zero-stub ESD_USB1 B.Cu + Leg B In3.Cu, w=0.105/s=0.165mm, median sep 0.292mm, |dL|=0.165mm)

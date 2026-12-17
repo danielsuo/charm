@@ -199,19 +199,21 @@ def gen_all_footprints():
     b += pad_smd("",  3.20, 1.125, 0.40, 0.95)
     write_fp("Hirose_FH35C-19S-0.3SHW", b)
 
-    # 2a-bis. CHIN-BAN GY071S034 (C49451423) / Panasonic AXE534127 (C6863072) 34P 0.40mm B2B Socket (H=0.77mm, 0.80mm mated)
-    # Verified gy071s034.pdf & axe534127.pdf p.8: 34 signal pads (0.22x0.50mm, 0.40mm pitch, Y=+-1.20mm) + 4 shield tabs (0.90x0.92mm @ X=+-4.20, Y=+-0.99)
-    b = fp_header("CHIN-BAN_GY071S034_B2B-34P", "CHIN-BAN GY071S034 34P 0.40mm B2B Socket H=0.77mm (C49451423, AXE534127 drop-in)", "b2b 0.4mm axe534124 gy071s034")
+    # 2a-bis. CHIN-BAN GY071S034 (C49451423) / Panasonic AXE534124 & AXE534127 (C6863072) 34P 0.40mm B2B Socket (H=0.77mm, 0.80mm mated)
+    # Dual-compatible land pattern (F-09, GY071S034 + Panasonic A4S AXE534124/AXE534127 C6863072):
+    #   34 signal pads: 0.22x0.70mm @ 0.40mm pitch, Y=+-1.10mm (|Y|=0.75..1.45mm, +0.20mm inner heel for AXE534124/127)
+    #   4 retention/GND heel tabs 35..38: 1.00x0.94mm @ X=+-4.15, Y=+-1.01 (|X|=3.65..4.65, |Y|=0.54..1.48mm; exact union of AXE534124 +-4.10/+-1.03 0.90x0.90 & GY071S034 +-4.20/+-0.99 0.90x0.92)
+    b = fp_header("CHIN-BAN_GY071S034_B2B-34P", "CHIN-BAN GY071S034 / Panasonic AXE534124 34P 0.40mm B2B Socket (C49451423, AXE534127 C6863072 dual-heel)", "b2b 0.4mm axe534124 axe534127 gy071s034")
     b += rect_lines(-4.85, -1.65, 4.85, 1.65, "F.CrtYd", 0.05)
     b += rect_lines(-4.65, -1.25, 4.65, 1.25, "F.Fab", 0.1)
     for k in range(17):
         x = (k - 8) * 0.40
-        b += pad_smd(str(2 * k + 1), x,  1.20, 0.22, 0.50)
-        b += pad_smd(str(2 * k + 2), x, -1.20, 0.22, 0.50)
-    b += pad_smd("35", -4.20,  0.99, 0.90, 0.92)
-    b += pad_smd("36", -4.20, -0.99, 0.90, 0.92)
-    b += pad_smd("37",  4.20,  0.99, 0.90, 0.92)
-    b += pad_smd("38",  4.20, -0.99, 0.90, 0.92)
+        b += pad_smd(str(2 * k + 1), x,  1.10, 0.22, 0.70)
+        b += pad_smd(str(2 * k + 2), x, -1.10, 0.22, 0.70)
+    b += pad_smd("35", -4.15,  1.01, 1.00, 0.94)
+    b += pad_smd("36", -4.15, -1.01, 1.00, 0.94)
+    b += pad_smd("37",  4.15,  1.01, 1.00, 0.94)
+    b += pad_smd("38",  4.15, -1.01, 1.00, 0.94)
     write_fp("CHIN-BAN_GY071S034_B2B-34P", b)
 
     # 2b. XUNPU FPC-05F-24PH15 (C2856821) & FPC-05F-8PH15 (C2856815) 0.50mm H=1.50mm ZIF
@@ -294,18 +296,18 @@ def gen_all_footprints():
         b += pad_smd("GND", gx, gy, 1.10, 2.10)
     write_fp("ShouHan_NANO_SIM_7P_H1.37", b)
 
-    # 3b. XUNPU SMN-305-ARP7 Hinged 4FF Nano-SIM (13.00 x 14.10 x 1.40mm, C720512, verified C720512.pdf)
-    # 4.10mm from C1..C7 top edge (-7.05) -> upper GND tabs at Y=-2.95, +8.80mm -> lower SW/GND tabs at Y=+5.85
+    # 3b. XUNPU SMN-305-ARP7 Hinged 4FF Nano-SIM (13.00 x 14.10 x 1.40mm, C720512, verified C720512.pdf p.1 & EasyEDA C720512)
+    # 4.10mm from C1..C7 centerline (Y=-6.45) -> upper GND shield tabs at Y=-2.35; +8.80mm -> lower SW/GND tabs at Y=+6.45 (F-07)
     b = fp_header("XUNPU_SMN-305-ARP7", "XUNPU SMN-305-ARP7 Hinged Nano SIM 13.0x14.1x1.4mm (C720512)", "nano sim smn305")
-    b += rect_lines(-6.55, -7.10, 6.55, 7.10, "F.CrtYd", 0.05)
+    b += rect_lines(-6.55, -7.10, 6.55, 7.40, "F.CrtYd", 0.05)
     b += rect_lines(-5.60, -6.75, 5.60, 6.90, "F.Fab", 0.1)
     b += silk_dot(-4.10, -6.45)
     for nm, x in [("C1", -3.175), ("C5", -1.905), ("C2", -0.635), ("C6", 0.635), ("C3", 1.905), ("C7", 3.175)]:
         b += pad_smd(nm, x, -6.45, 0.90, 1.20)
-    b += pad_smd("GND", -5.85, -2.95, 1.30, 1.80)
-    b += pad_smd("GND",  5.85, -2.95, 1.30, 1.80)
-    b += pad_smd("SW",  -5.85,  5.85, 1.30, 1.80)  # Bottom-left card detect switch (WITH CARD: closes to C5 GND = active-LOW)
-    b += pad_smd("GND",  5.85,  5.85, 1.30, 1.80)
+    b += pad_smd("GND", -5.85, -2.35, 1.30, 1.80)
+    b += pad_smd("GND",  5.85, -2.35, 1.30, 1.80)
+    b += pad_smd("SW",  -5.85,  6.45, 1.30, 1.80)  # Bottom-left card detect switch (WITH CARD: closes to C5 GND = active-LOW)
+    b += pad_smd("GND",  5.85,  6.45, 1.30, 1.80)
     write_fp("XUNPU_SMN-305-ARP7", b)
 
     # 4. Ignion NN03-310 (nn03_p-4.png, 30.0 x 3.0mm)
@@ -318,12 +320,12 @@ def gen_all_footprints():
     b += pad_smd("4", 13.50, 0.0, 3.00, 2.50)    # Right anchor pad
     write_fp("Ignion_NN03-310", b)
 
-    # 5. Johanson 2450AT42A100E (ant2.pdf, 5.0 x 2.0mm)
-    b = fp_header("Johanson_2450AT42A100E", "Johanson 2450AT42A100E 2.4GHz ceramic antenna (C2917719)", "antenna 2.4g")
-    b += rect_lines(-2.9, -1.4, 2.9, 1.4, "F.CrtYd", 0.05)
+    # 5. Johanson 2450AT42A100E (datasheet p.1, 5.00+-0.20 x 2.00mm body, 3.90mm inner pad gap, +-2.95mm outer toe fillet; F-07)
+    b = fp_header("Johanson_2450AT42A100E", "Johanson 2450AT42A100E 2.4GHz ceramic antenna (C2917719, 3.90mm gap)", "antenna 2.4g")
+    b += rect_lines(-3.2, -1.4, 3.2, 1.4, "F.CrtYd", 0.05)
     b += rect_lines(-2.5, -1.0, 2.5, 1.0, "F.Fab", 0.1)
-    b += pad_smd("1", -2.00, 0.0, 1.00, 1.80)    # Feed
-    b += pad_smd("2", 2.00, 0.0, 1.00, 1.80)     # NC/Anchor
+    b += pad_smd("1", -2.45, 0.0, 1.00, 1.80)    # Feed ([-2.95, -1.95], 3.90mm inner gap to pad 2)
+    b += pad_smd("2",  2.45, 0.0, 1.00, 1.80)    # NC/Anchor ([+1.95, +2.95], east outer 35.30mm = 1.05mm inside 36.35mm edge)
     write_fp("Johanson_2450AT42A100E", b)
 
     # 6. Himax HX6538-A WLCSP-65 (2.3 x 5.6mm, 5x13 grid @ 0.40mm pitch)
@@ -505,18 +507,24 @@ def gen_all_footprints():
     b += rect_lines(-1.0, -1.0, 1.0, 1.0, "F.Fab", 0.1)
     write_fp("Charm_Assembly_Only", b)
 
-    # 21. HCTL HC-1.0-2PLT JST-SH 1.0mm 2P Vertical SMD Battery Header (C2845370 PDF p.1 + JST eSH C160404 p.2 + TY552325 + RobotZero.brd J2)
-    # Top-view PCB LAYOUT (pins UP -Y 1.71mm, anchor tabs DOWN +Y 2.50mm, total Y=4.62mm [-2.31..+2.31]):
-    #   Pin 2 (LEFT, x=-0.50) = GND (-, Black) | Pin 1 (RIGHT, x=+0.50) = +VBAT (+, Red)
+    # 21. HCTL HC-1.0-2PLT JST-SH 1.0mm 2P Vertical SMD Battery Header (C2845370 PDF p.1 + JST SH SHR-02V-S-B + TinyCircuits ASR00007 Rev 1 p.1 + ASL2112/ASM2021.brd; F-01)
+    # Top-view PCB LAYOUT (pins UP -Y 1.71mm, MP anchor tabs + key slots DOWN +Y 2.50mm, total Y=4.62mm [-2.31..+2.31]):
+    #   Pin 2 (x=-0.50; B.Cu rot=180 -> X=17.950 EAST, left in bottom view)  = +VBAT (+, ASR00007 Red)
+    #   Pin 1 (x=+0.50; B.Cu rot=180 -> X=16.950 WEST, right in bottom view) = GND   (-, ASR00007 Black / JST Pin 1 triangle)
     #   Anchor tabs MP at x=+-1.61 (1.11mm outside outer pin center), y=+1.06, size 1.20x2.50mm.
-    b = fp_header("HCTL_HC-1.0-2PLT", "HCTL HC-1.0-2PLT JST-SH 1.0mm 2P vertical SMD header (C2845370, Pin2 LEFT=GND Pin1 RIGHT=+VBAT pins-UP)", "jst sh 1.0mm battery C2845370", ref_y=-2.9, val_y=2.9)
+    b = fp_header("HCTL_HC-1.0-2PLT", "HCTL HC-1.0-2PLT JST-SH 1.0mm 2P vertical SMD header (C2845370, JST Pin1=GND Black -, Pin2=+VBAT Red + for ASR00007)", "jst sh 1.0mm battery C2845370", ref_y=-2.9, val_y=2.9)
     b += rect_lines(-2.30, -2.41, 2.30, 2.41, "F.CrtYd", 0.05)
     b += rect_lines(-2.15, -1.21, 2.15, 1.94, "F.Fab", 0.1)    # 4.30 x 3.15 mm housing
-    b += silk_dot(0.50, -0.35, 0.12)                           # Pin 1 (+VBAT, RIGHT) polarity dot inside courtyard
-    b += pad_smd("2", -0.5000, -1.4550, 0.70, 1.71)            # Pin 2 LEFT = GND (Black)
-    b += pad_smd("1",  0.5000, -1.4550, 0.70, 1.71)            # Pin 1 RIGHT = +VBAT (Red)
-    b += pad_smd("MP", -1.6100,  1.0600, 1.20, 2.50)           # Left anchor tab (DOWN)
-    b += pad_smd("MP",  1.6100,  1.0600, 1.20, 2.50)           # Right anchor tab (DOWN)
+    b += silk_dot(-0.50, -0.35, 0.12)                          # Pin 2 (+VBAT, east on B.Cu rot=180) polarity dot inside courtyard
+    # Bold '+' (Pin 2 = +VBAT, x=-1.55 -> B.Cu X=19.00 east) and '-' (Pin 1 = GND, x=+1.55 -> B.Cu X=15.90 west) on SilkS & Fab
+    for pol_lyr in ("F.SilkS", "F.Fab"):
+        b += f'\t(fp_line (start 1.150 -1.450) (end 1.950 -1.450) (stroke (width 0.220) (type solid)) (layer "{pol_lyr}"))\n'
+        b += f'\t(fp_line (start -1.950 -1.450) (end -1.150 -1.450) (stroke (width 0.220) (type solid)) (layer "{pol_lyr}"))\n'
+        b += f'\t(fp_line (start -1.550 -1.850) (end -1.550 -1.050) (stroke (width 0.220) (type solid)) (layer "{pol_lyr}"))\n'
+    b += pad_smd("2", -0.5000, -1.4550, 0.70, 1.71)            # JST Pin 2 = +VBAT (+, Red; B.Cu rot=180 -> X=17.950 east)
+    b += pad_smd("1",  0.5000, -1.4550, 0.70, 1.71)            # JST Pin 1 = GND   (-, Black; B.Cu rot=180 -> X=16.950 west)
+    b += pad_smd("MP", -1.6100,  1.0600, 1.20, 2.50)           # Anchor tab (key-slot wall)
+    b += pad_smd("MP",  1.6100,  1.0600, 1.20, 2.50)           # Anchor tab (key-slot wall)
     write_fp("HCTL_HC-1.0-2PLT", b)
 
     # 22. YIYUAN YTC1P-6030-01 Vertical SMD Pogo Pin (C5221285: D=2.00mm base, 9.0mm free / 7.50mm working H, 100gf)
@@ -1347,8 +1355,8 @@ def gen_symbol_lib():
     blocks.append(make_custom_sym(
         "HCTL_HC-1.0-2PLT", "J", "HC-1.0-2PLT", "charm:HCTL_HC-1.0-2PLT",
         "https://datasheet.lcsc.com/datasheet/pdf/5a59185390111d7685f8c4fdd9885988.pdf?productCode=C2845370",
-        "HCTL HC-1.0-2PLT JST-SH 1.0mm 2P Vertical SMD Battery Header (C2845370, Pin 2 LEFT=GND, Pin 1 RIGHT=+VBAT pins-UP)",
-        [("+", "1", "passive"), ("-", "2", "power_in")], [("MP", "MP", "power_in")], width=17.78
+        "HCTL HC-1.0-2PLT JST-SH 1.0mm 2P Vertical SMD Battery Header (C2845370, JST Pin 1=GND Black -, Pin 2=+VBAT Red + matching TinyCircuits ASR00007)",
+        [("+", "2", "passive"), ("-", "1", "power_in")], [("MP", "MP", "power_in")], width=17.78
     ))
     blocks.append(make_custom_sym(
         "NFC_Pogo_1P", "J", "YTC1P-6030-01", "charm:YIYUAN_YTC1P-6030-01_Pogo",

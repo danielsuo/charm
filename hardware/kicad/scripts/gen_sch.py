@@ -493,9 +493,9 @@ def main():
     esd_usb = s2.add_sym("USBLC6-2SC6", "ESD_USB1", "USBLC6-2SC6", 95, 55, fp="charm:SOT-23-6", lcsc="C7519", mpn="USBLC6-2SC6", mfr="STMicroelectronics")
     s2.bind_all(esd_usb, {"1": "USB_D_N", "6": "USB_D_N", "3": "USB_D_P", "4": "USB_D_P", "5": "+VBUS", "2": "GND"})
 
-    # W1-ZS-290 Battery JST-SH 1.0mm SMD Header (HCTL HC-1.0-2PLT C2845370: Pin 2 LEFT=GND, Pin 1 RIGHT=+VBAT pins-UP/tabs-DOWN) + optional pack NTC pad
+    # W1-ZS-290 Battery JST-SH 1.0mm SMD Header (HCTL HC-1.0-2PLT C2845370, F-01: JST Pin 1=GND Black '-' @ X=16.950 west, Pin 2=+VBAT Red '+' @ X=17.950 east matching TinyCircuits ASR00007) + optional pack NTC pad
     j_bt = s2.add_sym("HCTL_HC-1.0-2PLT", "J_BT1", "HC-1.0-2PLT", 95, 92, lcsc="C2845370", mpn="HC-1.0-2PLT", mfr="HCTL", bom="SMT")
-    s2.bind_all(j_bt, {"1": "+VBAT", "2": "GND", "MP": "GND"})
+    s2.bind_all(j_bt, {"1": "GND", "2": "+VBAT", "MP": "GND"})
     tp_ntc = s2.add_sym("Boot_TestPad", "TP_NTC1", "PACK_NTC_PAD", 108, 118, lcsc="PAD", mpn="TP_NTC1", bom="Assembly")
     s2.bind_all(tp_ntc, {"1": "BQ_TS"})
 
@@ -558,9 +558,9 @@ def main():
     s2.place_two_pin_vert("R", "R13", "150k", 210, 212, "FB_3V8", "GND", "charm:R_0402_1005Metric", lcsc="C25755", mpn="0402WGF1503TCE", mfr="UNI-ROYAL")
     s2.place_two_pin_vert("C", "C16", "10pF", 224, 195, "MODEM_3V8_PRE", "FB_3V8", "charm:C_0402_1005Metric", lcsc="C32949", mpn="CL05C100JB5NNNC", mfr="Samsung")
 
-    # U13 TPS22965DSGR (C17=10nF -> ~18ms slew, ~100mA benign inrush) + 5x 100uF 10V 70mOhm KEMET T520 polymer tant -> MODEM_VBAT
+    # U13 TPS22965DSGR (F-04: VBIAS pin 4 = MODEM_3V8_PRE == VIN = 3.833V per SLVSBJ0 VIN<=VBIAS; C17=10nF -> ~14ms slew, 0uA off-state VBIAS) + 5x 100uF 10V 70mOhm KEMET T520 -> MODEM_VBAT
     u13 = s2.add_sym("TPS22965DSGR", "U13", "TPS22965DSGR", 280, 165, lcsc="C122837", mpn="TPS22965DSGR", mfr="TI")
-    s2.bind_all(u13, {"1": "MODEM_3V8_PRE", "2": "MODEM_3V8_PRE", "3": "MODEM_EN", "4": "+3V3", "6": "U13_CT", "5": "GND", "9": "GND", "7": "MODEM_VBAT", "8": "MODEM_VBAT"})
+    s2.bind_all(u13, {"1": "MODEM_3V8_PRE", "2": "MODEM_3V8_PRE", "3": "MODEM_EN", "4": "MODEM_3V8_PRE", "6": "U13_CT", "5": "GND", "9": "GND", "7": "MODEM_VBAT", "8": "MODEM_VBAT"})
     s2.place_two_pin_vert("C", "C17", "10nF", 312, 185, "U13_CT", "GND", "charm:C_0402_1005Metric", lcsc="C15195", mpn="CL05B103KB5NNNC", mfr="Samsung Electro-Mechanics")
     for idx in range(5):
         s2.place_two_pin_vert("C_Polarized", f"CBULK{idx+1}", "100uF_10V", 330 + idx * 14, 165, "MODEM_VBAT", "GND", "charm:CP_EIA-3528-21_Kemet-B", lcsc="C600583", mpn="T520B107M010ATE070", mfr="KEMET")
@@ -677,7 +677,9 @@ def main():
         ("R32", "10k", "EMMC_RSTN"),
     ]
     for i, (rn, rv, net) in enumerate(pu_nets):
-        s3.place_two_pin_vert("R", rn, rv, 180 + (i % 7) * 14, 60 + (i // 7) * 24, "+3V3", net, "charm:R_0402_1005Metric", lcsc="C25744" if rv == "10k" else "C25900")
+        # F-06: R24 (OLED_CS_N) pulls up to gated +3V3_DISP (0uA sleep leakage into SH8601 when DISP_PWR_EN=0)
+        pu_rail = "+3V3_DISP" if rn == "R24" else "+3V3"
+        s3.place_two_pin_vert("R", rn, rv, 180 + (i % 7) * 14, 60 + (i // 7) * 24, pu_rail, net, "charm:R_0402_1005Metric", lcsc="C25744" if rv == "10k" else "C25900")
     # Boot strapping pull-downs: GPIO45 (STRAP_GPIO45, VDD_SPI=3.3V) & GPIO46 (CAM_D7, Boot=0)
     s3.place_two_pin_vert("R", "R56", "10k", 278, 60, "STRAP_GPIO45", "GND", "charm:R_0402_1005Metric", lcsc="C25744")
     s3.place_two_pin_vert("R", "R57", "10k", 291, 60, "CAM_D7", "GND", "charm:R_0402_1005Metric", lcsc="C25744")

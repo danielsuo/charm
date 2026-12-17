@@ -245,8 +245,15 @@ for fp_name, ep_num, min_panes in (
 i2c0_c = (ROOT / "firmware/components/board_charm_v6/i2c0_devices.c").read_text()
 assert '#include "freertos/task.h"' in i2c0_c, "i2c0_devices.c uses vTaskDelay and must include freertos/task.h"
 assert "(at -6.8750 3.0000)" in (PRETTY / "Dragonstate_HDK-150808ZA-8P.kicad_mod").read_text()
-assert '(pad "GND" smd roundrect (at -5.8500 -2.9500)' in (PRETTY / "XUNPU_SMN-305-ARP7.kicad_mod").read_text()
-assert '(pad "SW" smd roundrect (at -5.8500 5.8500)' in (PRETTY / "XUNPU_SMN-305-ARP7.kicad_mod").read_text()
+# F-07: XUNPU SMN-305-ARP7 (C720512) exact 4.10 mm (C-row -6.45 -> -2.35) + 8.80 mm (-2.35 -> +6.45) shield/SW spacing
+assert '(pad "GND" smd roundrect (at -5.8500 -2.3500)' in (PRETTY / "XUNPU_SMN-305-ARP7.kicad_mod").read_text()
+assert '(pad "SW" smd roundrect (at -5.8500 6.4500)' in (PRETTY / "XUNPU_SMN-305-ARP7.kicad_mod").read_text()
+# F-07: Johanson 2450AT42A100E (C2917719) exact 3.90 mm inner gap (1.00x1.80 mm pads @ +-2.45 mm)
+assert '(pad "1" smd roundrect (at -2.4500 0.0000) (size 1.0000 1.8000)' in (PRETTY / "Johanson_2450AT42A100E.kicad_mod").read_text()
+assert '(pad "2" smd roundrect (at 2.4500 0.0000) (size 1.0000 1.8000)' in (PRETTY / "Johanson_2450AT42A100E.kicad_mod").read_text()
+# F-09: J4 34P B2B 4-tab retention heel (35..38) dual-compatible with Panasonic AXE534124/127 (C6863072) & GY071S034 (C49451423)
+for _j4_tab, _tx, _ty in (("35", "-4.1500", "1.0100"), ("36", "-4.1500", "-1.0100"), ("37", "4.1500", "1.0100"), ("38", "4.1500", "-1.0100")):
+    assert f'(pad "{_j4_tab}" smd roundrect (at {_tx} {_ty}) (size 1.0000 0.9400)' in (PRETTY / "CHIN-BAN_GY071S034_B2B-34P.kicad_mod").read_text()
 assert (PRETTY / "Charm_Fiducial_1mm_Mask2mm.kicad_mod").exists()
 assert (PRETTY / "D_SOD-882.kicad_mod").exists()
 assert "F.SilkS" in (PRETTY / "CP_EIA-3528-21_Kemet-B.kicad_mod").read_text()
@@ -333,8 +340,12 @@ if shutil.which("kicad-cli"):
     assert pnet[("C76", "1")] == "RF_SW_COM" and pnet[("C76", "2")] == "RF_LTE_J3"
     assert pnet[("U27", "1")] == "+3V3_CAM" and pnet[("U21", "5")] == "+3V0_CAM"
     assert pnet[("FB1", "1")] == "+3V0_CAM" and pnet[("FB1", "2")] == "CAM_AVDD_FLT"
-    # W1-ZS-290 Zero-Solder netlist polarity & mating locks
-    assert pnet[("J_BT1", "1")] == "+VBAT" and pnet[("J_BT1", "2")] == "GND" and pnet[("J_BT1", "MP")] == "GND"
+    # W1-ZS-290 Zero-Solder netlist polarity & mating locks (F-01: genuine JST Pin 1 = GND west, Pin 2 = +VBAT east for ASR00007)
+    assert pnet[("J_BT1", "1")] == "GND" and pnet[("J_BT1", "2")] == "+VBAT" and pnet[("J_BT1", "MP")] == "GND"
+    # F-04: U13 (TPS22965DSGR) VBIAS (pin 4) == VIN (pins 1, 2) == MODEM_3V8_PRE (3.833 V >= VIN, never +3V3)
+    assert pnet[("U13", "4")] == "MODEM_3V8_PRE" and pnet[("U13", "1")] == "MODEM_3V8_PRE" and pnet[("U13", "2")] == "MODEM_3V8_PRE"
+    # F-06: R24 (10k OLED_CS_N pull-up) tied to gated +3V3_DISP (zero ~270 uA sleep back-drive leak)
+    assert pnet[("R24", "1")] == "+3V3_DISP" and pnet[("R24", "2")] == "OLED_CS_N"
     assert pnet[("M1", "1")] == "HAP_OUT_P" and pnet[("M1", "2")] == "HAP_OUT_N" and pnet[("M1", "MP")] == "GND"
     assert pnet[("J_NFC1", "1")] == "NFC_AC0" and pnet[("J_NFC2", "1")] == "NFC_AC1"
 
@@ -647,7 +658,8 @@ def _pdn_r_eff(netname, src_xy, dst_xy):
     I_tot = sum(g * (1.0 - V[v]) for s in s_set for v, g in G[s].items() if v not in s_set)
     return (1.0 / I_tot) if I_tot > 1e-9 else 999.0
 
-r_vbat = _pdn_r_eff("+VBAT", [("B.Cu", 16.95, 42.02)], [("F.Cu", 14.76, 35.15), ("F.Cu", 14.76, 35.65)])
+# F-01: +VBAT feeds from genuine JST Pin 2 at east pad (17.95, 42.02); west Pin 1 (16.95, 42.02) is GND!
+r_vbat = _pdn_r_eff("+VBAT", [("B.Cu", 17.95, 42.02)], [("F.Cu", 14.76, 35.15), ("F.Cu", 14.76, 35.65)])
 r_vsys7 = _pdn_r_eff("+VSYS", [("F.Cu", 17.64, 35.15), ("F.Cu", 17.64, 35.65)], [("B.Cu", 15.90, 32.25), ("B.Cu", 15.90, 32.75), ("B.Cu", 15.90, 33.25)])
 r_vsys8 = _pdn_r_eff("+VSYS", [("F.Cu", 17.64, 35.15), ("F.Cu", 17.64, 35.65)], [("B.Cu", 23.45, 32.35), ("B.Cu", 23.45, 32.85)])
 r_m38 = _pdn_r_eff("MODEM_3V8_PRE", [("B.Cu", 26.35, 32.35), ("B.Cu", 26.35, 32.85)], [("F.Cu", 21.15, 33.25), ("F.Cu", 21.15, 33.75)])
@@ -728,5 +740,345 @@ assert _c57_mk1_dist <= 4.0, f"C57 (+3V3_AUDIO bypass) at {_c57_xy} is {_c57_mk1
 _qrows = list(csv.DictReader((ROOT / "hardware/quotes-v6.csv").open()))
 assert "JLC08101H-3313" in _qrows[0]["SKU_or_Code"], f"quotes-v6.csv primary PCB must use 8L JLC08101H-3313, got {_qrows[0]['SKU_or_Code']}"
 assert "JLC08101H-3313" in (ROOT / "docs/quotes-v6.md").read_text(), "docs/quotes-v6.md must document 8L JLC08101H-3313"
+
+# §8g: Phase 0 pre-order board-side fix regression guards (F-01, F-02, F-03, F-04, F-06, F-07, F-09)
+import json as _j8g
+_FAB = ROOT / "hardware/kicad/fab"
+
+# 0. Fresh ERC (0/0) + DRC (0/0/0, 0 exclusions) + dual pure GND planes (In1.Cu=0, In6.Cu=0)
+_erc8g = _j8g.loads((_FAB / "erc_report.json").read_text())
+assert sum(len(s.get("violations", [])) for s in _erc8g.get("sheets", [])) == 0, "ERC report has violations"
+_drc8g = _j8g.loads((_FAB / "drc_report.json").read_text())
+assert (
+    len(_drc8g.get("violations", [])) == 0
+    and len(_drc8g.get("unconnected_items", [])) == 0
+    and len(_drc8g.get("schematic_parity", [])) == 0
+    and len(_drc8g.get("excluded_violations", [])) == 0
+), "DRC report must be 0 violations / 0 unconnected / 0 schematic_parity / 0 exclusions"
+_seg_ly_re = lambda _ly: rf'\(segment\s(?:(?!\n\t\)).)*?\(layer\s+"{re.escape(_ly)}"\)'
+assert re.search(_seg_ly_re("F.Cu"), PCB_TEXT, re.S), "segment layer regex must match F.Cu (non-vacuous guard)"
+for _gnd_ly in ("In1.Cu", "In6.Cu"):
+    assert not re.search(_seg_ly_re(_gnd_ly), PCB_TEXT, re.S), f"{_gnd_ly} must have 0 signal segments"
+
+
+def _fp_block(ref: str) -> str:
+    _m = re.search(
+        rf'\(footprint\s+"[^"]+"\s+\n?\s*\(layer\s+"[FB]\.Cu"\)(?:(?!\n\t\(footprint\s).)*?\(property\s+"Reference"\s+"{re.escape(ref)}"(?:(?!\n\t\(footprint\s).)*?\n\t\)',
+        PCB_TEXT, re.S,
+    )
+    assert _m, f"Footprint block {ref} not found in charm.kicad_pcb"
+    return _m.group(0)
+
+
+def _fp_pads(ref: str) -> dict[str, list[tuple[float, float, float, float, str]]]:
+    _blk = _fp_block(ref)
+    _out: dict[str, list[tuple[float, float, float, float, str]]] = {}
+    for _pm in re.finditer(
+        r'\(pad\s+"([^"]*)"\s+smd\s+\w+\s*\n\s*\(at\s+([0-9.-]+)\s+([0-9.-]+)(?:\s+[0-9.-]+)?\)\s*\n\s*\(size\s+([0-9.-]+)\s+([0-9.-]+)\)(?:(?!\n\t\t\(pad\s).)*?\n\t\t\)',
+        _blk, re.S,
+    ):
+        _pnum, _px, _py, _sw, _sh = _pm.group(1), float(_pm.group(2)), float(_pm.group(3)), float(_pm.group(4)), float(_pm.group(5))
+        _nm = re.search(r'\(net\s+(?:\d+\s+)?"([^"]*)"\)', _pm.group(0))
+        _out.setdefault(_pnum, []).append((_px, _py, _sw, _sh, _nm.group(1) if _nm else ""))
+    return _out
+
+
+# F-01 (P0): J_BT1 (C2845370) genuine JST Pin 1 (west, X=16.950) = GND, Pin 2 (east, X=17.950) = +VBAT,
+# bold '-' (west) and '+' (east) polarity marks on B.SilkS & B.Fab, and SHOPPING_LIST.md synced.
+_jbt_blk = _fp_block("J_BT1")
+_jbt_xy = _fp_at("J_BT1")
+_jbt_pads = _fp_pads("J_BT1")
+assert abs(_jbt_xy[0] - 17.45) < 1e-3 and abs(_jbt_xy[1] - 43.47) < 1e-3
+assert _jbt_pads["1"][0][4] == "GND" and abs((_jbt_xy[0] - _jbt_pads["1"][0][0]) - 16.95) < 1e-3, f"J_BT1.1 must be west GND: {_jbt_pads['1']}"
+assert _jbt_pads["2"][0][4] == "+VBAT" and abs((_jbt_xy[0] - _jbt_pads["2"][0][0]) - 17.95) < 1e-3, f"J_BT1.2 must be east +VBAT: {_jbt_pads['2']}"
+assert all(p[4] == "GND" for p in _jbt_pads["MP"])
+for _pol_ly in ("B.SilkS", "B.Fab"):
+    _ly_alt = "B.Silkscreen" if _pol_ly == "B.SilkS" else "B.Fab"
+    _lines = re.findall(
+        rf'\(fp_line\s*\n?\s*\(start\s+([0-9.-]+)\s+([0-9.-]+)\)\s*\n?\s*\(end\s+([0-9.-]+)\s+([0-9.-]+)\)(?:(?!\n\t\t\().)*?\(layer\s+"(?:{_pol_ly}|{_ly_alt})"\)',
+        _jbt_blk,
+        re.S,
+    )
+    # Local +X -> west ('-', 1 horizontal stroke), local -X -> east ('+', 1 horizontal + 1 vertical stroke)
+    assert sum(1 for x1, y1, x2, y2 in _lines if min(float(x1), float(x2)) > 1.0 and abs(float(y1) - float(y2)) < 1e-3) >= 1, f"J_BT1 missing west '-' on {_pol_ly}"
+    assert sum(1 for x1, y1, x2, y2 in _lines if max(float(x1), float(x2)) < -1.0 and abs(float(y1) - float(y2)) < 1e-3) >= 1, f"J_BT1 missing east '+' horiz on {_pol_ly}"
+    assert sum(1 for x1, y1, x2, y2 in _lines if max(float(x1), float(x2)) < -1.0 and abs(float(x1) - float(x2)) < 1e-3) >= 1, f"J_BT1 missing east '+' vert on {_pol_ly}"
+_shop_txt = (ROOT / "docs/SHOPPING_LIST.md").read_text()
+assert "Pin 1 = GND Black (-)" in _shop_txt and "Pin 2 = +VBAT Red (+)" in _shop_txt
+for _pol_doc in (
+    "docs/SHOPPING_LIST.md", "docs/BOM.md", "docs/GATE_A_AUDIT.md",
+    "docs/board-spec.md", "docs/board-spec-v6-square.md",
+    "hardware/bom.csv", "hardware/bom-v6-square.csv", "hardware/quotes-v6.csv",
+):
+    _ptxt = (ROOT / _pol_doc).read_text()
+    for _bad_pol in ("Pin 1 RIGHT=+VBAT", "Pin 2 LEFT=GND", "Pin 1 = +VBAT", "Pin 1=+VBAT"):
+        assert _bad_pol not in _ptxt, f"Stale pre-F-01 reversed J_BT1 polarity {_bad_pol!r} in {_pol_doc}"
+    for _pln in _ptxt.splitlines():
+        if "J_BT1" in _pln or "C2845370" in _pln:
+            assert "Pin 2 = GND" not in _pln and "Pin 2=GND" not in _pln, f"Stale J_BT1 Pin 2=GND in {_pol_doc}: {_pln}"
+
+# F-02 (P1): All 60 polarized/multi-pin CPL rotations + Bottom X-mirror + Y-up JLC_CENTROID_OFFSET + EasyEDA pad-overlay check
+_cpl8g = {r["Designator"]: r for r in csv.DictReader((_FAB / "charm_jlcpcb_cpl.csv").open())}
+_bom8g = list(csv.DictReader((_FAB / "charm_jlcpcb_bom.csv").open()))
+assert len(_cpl8g) == 234 and len(_bom8g) == 81
+_ref_lcsc = {ref.strip(): row["LCSC Part #"].strip() for row in _bom8g for ref in row["Designator"].split(",")}
+assert set(_ref_lcsc) == set(_cpl8g)
+_EXP_CPL_60 = {
+    "CBULK1": (270.0, None, None, "Bottom"), "CBULK2": (270.0, None, None, "Bottom"),
+    "CBULK3": (270.0, None, None, "Bottom"), "CBULK4": (270.0, None, None, "Bottom"),
+    "CBULK5": (270.0, None, None, "Bottom"), "U1": (270.0, None, None, "Top"),
+    "U3": (180.0, None, None, "Bottom"), "U5": (0.0, None, None, "Top"),
+    "U6": (180.0, None, None, "Top"), "U7": (270.0, None, None, "Bottom"),
+    "U8": (270.0, None, None, "Bottom"), "U9": (0.0, None, None, "Top"),
+    "U10": (270.0, None, None, "Top"), "U11": (0.0, None, None, "Top"),
+    "U12": (270.0, None, None, "Top"), "U13": (0.0, None, None, "Top"),
+    "U15": (0.0, None, None, "Top"), "U17": (270.0, None, None, "Top"),
+    "U18": (270.0, None, None, "Top"), "U21": (90.0, None, None, "Top"),
+    "U23": (180.0, None, None, "Top"), "U24": (270.0, None, None, "Top"),
+    "U25": (270.0, None, None, "Top"), "U26": (0.0, None, None, "Top"),
+    "U27": (90.0, None, None, "Bottom"), "U28": (270.0, None, None, "Top"),
+    "U29": (0.0, None, None, "Top"), "U30": (90.0, None, None, "Bottom"),
+    "U31": (270.0, None, None, "Bottom"), "U32": (270.0, None, None, "Top"),
+    "U_EMMC1": (90.0, None, None, "Top"), "U_PSRAM1": (270.0, None, None, "Top"),
+    "J1": (0.0, "29.5000mm", "-41.6550mm", "Bottom"),
+    "J3": (180.0, "29.2380mm", "-9.1200mm", "Bottom"),
+    "J4": (0.0, "14.9000mm", "-19.8000mm", "Top"),
+    "J6": (270.0, "3.9000mm", "-19.9500mm", "Bottom"),
+    "J8": (180.0, "8.3300mm", "-38.7000mm", "Bottom"),
+    "J_BT1": (0.0, "17.4500mm", "-43.4700mm", "Bottom"),
+    "J_NFC1": (0.0, None, None, "Bottom"), "J_NFC2": (0.0, None, None, "Bottom"),
+    "ESD_SIM1": (90.0, None, None, "Bottom"), "ESD_USB1": (0.0, None, None, "Bottom"),
+    "ESD_CC1": (270.0, None, None, "Top"), "ESD_CC2": (0.0, None, None, "Top"),
+    "ESD_SIM2": (90.0, None, None, "Top"), "ESD_SW4": (90.0, None, None, "Top"),
+    "F1": (180.0, None, None, "Bottom"), "MK1": (90.0, None, None, "Top"),
+    "M1": (90.0, "29.1000mm", "-24.0250mm", "Bottom"),
+    "ANT2": (0.0, "32.3500mm", "-3.0000mm", "Top"),
+    "Q1": (90.0, None, None, "Top"), "Q3": (180.0, None, None, "Top"),
+    "Q4": (0.0, None, None, "Top"), "SW1": (270.0, None, None, "Bottom"),
+    "SW2": (270.0, None, None, "Bottom"),
+    "SW3": (270.0, "33.5130mm", "-30.8500mm", "Bottom"),
+    "SW4": (270.0, None, None, "Bottom"), "Y1": (90.0, None, None, "Top"),
+    "Y2": (270.0, None, None, "Top"),  # 3D-CHK: C47018482 (1T026000VX) has no EasyEDA/LCEDA pkg; 270 deg assumes SMD2016-4P BL Pin-1
+    "Y3": (0.0, None, None, "Top"),
+}
+assert len(_EXP_CPL_60) == 60
+for _ref, (_erot, _emx, _emy, _elay) in _EXP_CPL_60.items():
+    _row = _cpl8g[_ref]
+    assert abs(float(_row["Rotation"]) - _erot) < 1e-3 and _row["Layer"] == _elay, f"CPL {_ref} mismatch: {_row}"
+    if _emx is not None:
+        assert _row["Mid X"] == _emx, f"CPL {_ref} Mid X {_row['Mid X']} != {_emx}"
+    if _emy is not None:
+        assert _row["Mid Y"] == _emy, f"CPL {_ref} Mid Y {_row['Mid Y']} != {_emy}"
+# Verify all remaining 174 symmetric 2-pin passives preserve exact Y-up centroid & mod-180 body axis (234/234 total)
+_pas_checked = 0
+for _pref, _prow in _cpl8g.items():
+    if _pref in _EXP_CPL_60:
+        continue
+    _pblk = _fp_block(_pref)
+    _am = re.search(r'\n\t\t\(at\s+([0-9.-]+)\s+([0-9.-]+)(?:\s+([0-9.-]+))?\)', _pblk)
+    assert _am, f"Missing (at ...) on {_pref}"
+    _px, _py, _pkrot = float(_am.group(1)), float(_am.group(2)), float(_am.group(3) or 0.0) % 360.0
+    _exp_axis = (_pkrot if _prow["Layer"] == "Top" else (180.0 - _pkrot)) % 180.0
+    assert _prow["Mid X"] == f"{_px:.4f}mm" and _prow["Mid Y"] == f"{-_py:.4f}mm", f"Passive CPL centroid mismatch {_pref}: {_prow}"
+    assert abs((float(_prow["Rotation"]) % 180.0) - _exp_axis) < 1e-3, f"Passive CPL axis mismatch {_pref}: {_prow} vs krot={_pkrot}"
+    _pas_checked += 1
+assert _pas_checked == 174, f"Expected 174 2-pin passives, checked {_pas_checked}"
+
+# Deterministic official EasyEDA 0-deg Pin-1 -> KiCad world-XY pad-overlay verification (F-02, 42/42 backed placements):
+# Maps each official EasyEDA 0-deg reference pad (x_ee, y_ee_down) via CPL (Mid X, Mid Y, Layer, Rotation)
+# directly into KiCad world coords and asserts sub-0.35 mm agreement with actual PCB pad center.
+# (Y2 C47018482 has no public EasyEDA/LCEDA package and is intentionally excluded here as mandatory Gate-2 3D-CHK.)
+_EE_PIN1_LOCAL = {
+    "J1": ("A1B12", -3.239, -2.575, 32.700, 39.075),     # C22374573 err=0.039mm
+    "M1": ("2->1", 1.525, 1.600, 27.500, 22.500),        # C2894731  err=0.000mm
+    "SW3": ("1", -3.000, -1.037, 32.475, 27.850),        # C2911497  err=0.001mm
+    "J3": ("sig", -0.763, -0.001, 28.475, 9.120),        # C88373    err=0.001mm
+    "J6": ("1", -5.750, -1.350, 2.550, 14.200),          # C2856821  err=0.000mm
+    "J8": ("SW", -5.850, 6.450, 2.480, 32.250),          # C720512   err=0.000mm
+    "J_BT1": ("east", -0.500, -1.400, 17.950, 42.015),   # C2845370  err=0.055mm
+    "CBULK1": ("1", 1.804, 0.000, 21.150, 37.790),       # C600583   err=0.264mm
+    "U1": ("1", -3.408, -2.600, 31.600, 11.450),         # C2913196  err=0.042mm
+    "U3": ("1", -7.250, -6.600, 11.100, 27.600),         # C20068931 err=0.150mm
+    "U5": ("1", -1.500, -0.750, 14.762, 34.650),         # C54313    err=0.062mm
+    "U6": ("1", -0.750, 0.938, 11.550, 35.250),          # C2682616  err=0.012mm
+    "U7": ("1", -1.500, 1.450, 18.800, 31.250),          # C15483    err=0.000mm
+    "U8": ("1", -1.500, 1.450, 26.350, 30.850),          # C15483    err=0.000mm
+    "U9": ("1", -0.748, 1.500, 31.050, 33.438),          # C910544   err=0.062mm
+    "U10": ("1", 1.170, 0.750, 5.850, 41.663),           # C2836813  err=0.093mm
+    "U11": ("A1", -0.520, -0.400, 31.280, 35.550),       # C5267457  err=0.000mm
+    "U12": ("1", -1.000, 2.350, 15.190, 2.200),          # C425927   err=0.200mm
+    "U13": ("1", -0.928, -0.750, 21.150, 33.250),        # C122837   err=0.022mm
+    "U15": ("1", -2.000, -1.250, 19.650, 26.350),        # C2669654  err=0.050mm
+    "U17": ("1", -0.600, 0.782, 25.450, 8.550),          # C779392   err=0.018mm
+    "U18": ("A1", -0.200, 0.200, 27.350, 35.800),        # C2150095  err=0.000mm
+    "U21": ("1", 1.300, 0.950, 23.050, 2.312),           # C130823   err=0.162mm
+    "U23": ("1", 1.403, 0.750, 8.100, 31.050),           # C5217871  err=0.003mm
+    "U25": ("1", -1.250, 1.942, 12.363, 26.350),         # C555456   err=0.005mm
+    "U27": ("1", 1.200, 0.951, 29.100, 34.873),          # C22435115 err=0.063mm
+    "U29": ("1", -2.500, -1.800, 27.750, 22.200),        # C500608   err=0.100mm
+    "U30": ("1", -0.500, 0.418, 29.700, 18.500),         # C28043    err=0.082mm
+    "U31": ("1", 0.200, 0.400, 28.600, 15.050),          # C3312945  err=0.000mm
+    "U_EMMC1": ("A1", -3.250, -3.250, 14.950, 14.700),   # C2803245  err=0.000mm
+    "U_PSRAM1": ("1", -0.750, 1.400, 23.275, 19.800),    # C3040877  err=0.125mm
+    "ESD_SIM1": ("1", -0.651, 1.000, 4.362, 30.650),     # C703691   err=0.162mm
+    "ESD_USB1": ("1", -0.950, 1.149, 22.500, 41.958),    # C7519     err=0.011mm
+    "F1": ("in", -0.525, 0.000, 29.962, 13.100),         # C498204   err=0.063mm
+    "MK1": ("1", -1.286, 0.900, 13.520, 4.664),          # C5656610  err=0.078mm
+    "ANT2": ("1", -2.500, 0.000, 29.900, 3.000),         # C2917719  err=0.050mm
+    "Q1": ("1", 1.150, 0.950, 26.220, 2.513),            # C15127    err=0.213mm
+    "Q3": ("1", 0.350, 0.225, 2.650, 21.775),            # C49009905 err=0.000mm
+    "Q4": ("1", 0.350, 0.225, 25.560, 37.970),           # C49009905 err=0.000mm
+    "SW1": ("1", -1.800, -0.750, 33.850, 7.650),         # C388883   err=0.058mm (plunger +Y_EE -> +X east)
+    "Y1": ("1", -0.700, 0.550, 35.175, 13.625),          # C7420784  err=0.035mm
+    "Y3": ("1", -1.250, 0.000, 27.300, 28.550),          # C32346    err=0.000mm
+}
+assert len(_EE_PIN1_LOCAL) == 42 and "Y2" not in _EE_PIN1_LOCAL
+for _ref, (_pin, _ex, _ey, _kx, _ky) in _EE_PIN1_LOCAL.items():
+    _row = _cpl8g[_ref]
+    _mx = float(_row["Mid X"].removesuffix("mm"))
+    _my = -float(_row["Mid Y"].removesuffix("mm"))
+    _rad = _math.radians(float(_row["Rotation"]))
+    _rx = _ex * _math.cos(_rad) + _ey * _math.sin(_rad)
+    _ry = -_ex * _math.sin(_rad) + _ey * _math.cos(_rad)
+    if _row["Layer"] == "Bottom":
+        _rx = -_rx
+    _err = _math.hypot((_mx + _rx) - _kx, (_my + _ry) - _ky)
+    assert _err <= 0.35, f"EasyEDA overlay {_ref}.{_pin}: CPL placed at ({_mx+_rx:.3f},{_my+_ry:.3f}) vs PCB ({_kx:.3f},{_ky:.3f}), err={_err:.3f}mm"
+
+# F-03 (P1): All 4 buck-boost switch nodes >= 0.65 mm on B.Cu with 0 vias, verified in PCB + real charm-B_Cu.gbl
+for _swn in ("SW1_3V8", "SW2_3V8", "SW1_3V3", "SW2_3V3"):
+    _segs = re.findall(
+        rf'\(segment\s(?:(?!\n\t\().)*?\(width\s+([0-9.]+)\)\s*\n\s*\(layer\s+"([^"]+)"\)\s*\n\s*\(net\s+(?:\d+\s+)?"{_swn}"\)',
+        PCB_TEXT, re.S,
+    )
+    assert len(_segs) >= 3, f"{_swn} missing segments"
+    assert all(float(_w) >= 0.65 and _ly == "B.Cu" for _w, _ly in _segs), f"{_swn} narrow/non-B.Cu segment: {_segs}"
+    assert not re.search(rf'\(via\s(?:(?!\n\t\().)*?\(net\s+(?:\d+\s+)?"{_swn}"\)', PCB_TEXT, re.S), f"{_swn} must have 0 vias"
+import zipfile as _zf8g
+_gbl_txt = (_FAB / "gerbers/charm-B_Cu.gbl").read_text()
+with _zf8g.ZipFile(_FAB / "charm_rev_a_gerbers.zip") as _z8g:
+    assert _z8g.read("charm-B_Cu.gbl").decode() == _gbl_txt, "charm_rev_a_gerbers.zip out of sync with charm-B_Cu.gbl"
+_gbl_ap = {int(m.group(1)): float(m.group(2)) for m in re.finditer(r"%ADD(\d+)C,([0-9.]+)\*%", _gbl_txt)}
+_cur_ap, _cur_net, _in_reg = None, None, False
+_sw_gbl: dict[str, list[float]] = {_n: [] for _n in ("SW1_3V8", "SW2_3V8", "SW1_3V3", "SW2_3V3")}
+for _ln in _gbl_txt.splitlines():
+    if _ln.startswith("G36*"):
+        _in_reg = True; continue
+    if _ln.startswith("G37*"):
+        _in_reg = False; continue
+    if _ln.startswith("%TO.N,") and _ln.endswith("*%"):
+        _cur_net = _ln[6:-2]; continue
+    if _ln.startswith("%TD"):
+        _cur_net = None; continue
+    _dm = re.match(r"D(\d+)\*$", _ln)
+    if _dm and int(_dm.group(1)) >= 10:
+        _cur_ap = int(_dm.group(1)); continue
+    if _ln.endswith("D01*") and not _in_reg and _cur_net in _sw_gbl:
+        assert _cur_ap in _gbl_ap, f"charm-B_Cu.gbl {_cur_net} uses non-circular draw aperture D{_cur_ap}"
+        _sw_gbl[_cur_net].append(_gbl_ap[_cur_ap])
+for _swn, _ws in _sw_gbl.items():
+    assert len(_ws) >= 3 and min(_ws) >= 0.65 and max(_ws) >= 0.75, f"charm-B_Cu.gbl {_swn} switch strokes invalid: {_ws}"
+
+# F-04 (P1) & F-06 (P2): Live PCB pad nets on U13.4 (MODEM_3V8_PRE) & R24.1 (+3V3_DISP)
+assert _fp_pads("U13")["4"][0][4] == "MODEM_3V8_PRE", "U13.4 (VBIAS) must be tied to MODEM_3V8_PRE on PCB"
+assert _fp_pads("R24")["1"][0][4] == "+3V3_DISP", "R24.1 (OLED_CS_N pull-up) must be tied to +3V3_DISP on PCB"
+
+# F-07 (P2) & F-09 (P2): Live PCB footprint sync + ANT2 copper-to-edge >=0.25 mm + 7-layer Gerber ANT2 keepout == 0
+_j8_pads = _fp_pads("J8")
+_j8_c1_y = _j8_pads["C1"][0][1]
+_j8_sw_y = _j8_pads["SW"][0][1]
+_j8_gnd_ys = sorted({round(p[1], 3) for p in _j8_pads["GND"]})
+assert abs(abs(_j8_gnd_ys[1] - _j8_c1_y) - 4.10) < 1e-3 and abs(abs(_j8_sw_y - _j8_gnd_ys[1]) - 8.80) < 1e-3, f"J8 rows {_j8_c1_y}/{_j8_gnd_ys}/{_j8_sw_y}"
+_ant2_xy = _fp_at("ANT2")
+_ant2_pads = _fp_pads("ANT2")
+_ant2_gap = (_ant2_pads["2"][0][0] - _ant2_pads["2"][0][2] / 2) - (_ant2_pads["1"][0][0] + _ant2_pads["1"][0][2] / 2)
+_ant2_east_clr = 36.35 - (_ant2_xy[0] + _ant2_pads["2"][0][0] + _ant2_pads["2"][0][2] / 2)
+assert abs(_ant2_gap - 3.90) < 1e-3 and _ant2_east_clr >= 0.25, f"ANT2 gap={_ant2_gap:.3f}mm east_clr={_ant2_east_clr:.3f}mm"
+_j4_pads = _fp_pads("J4")
+for _tn in ("35", "36", "37", "38"):
+    _tx, _ty, _tw, _th, _tnet = _j4_pads[_tn][0]
+    assert abs(abs(_tx) - 4.15) < 1e-3 and abs(abs(_ty) - 1.01) < 1e-3 and abs(_tw - 1.00) < 1e-3 and abs(_th - 0.94) < 1e-3 and _tnet == "GND"
+def _seg_hits_rect(ax: float, ay: float, bx: float, by: float, x0: float, y0: float, x1: float, y1: float) -> bool:
+    t0, t1, dx, dy = 0.0, 1.0, bx - ax, by - ay
+    for p, q in ((-dx, ax - x0), (dx, x1 - ax), (-dy, ay - y0), (dy, y1 - ay)):
+        if abs(p) < 1e-12:
+            if q < 0.0:
+                return False
+        else:
+            t = q / p
+            if p < 0.0:
+                if t > t1:
+                    return False
+                t0 = max(t0, t)
+            else:
+                if t < t0:
+                    return False
+                t1 = min(t1, t)
+    return t0 <= t1
+
+
+def _pt_in_poly(px: float, py: float, poly: list[tuple[float, float]]) -> bool:
+    inside = False
+    n = len(poly)
+    for i in range(n):
+        x1, y1 = poly[i]
+        x2, y2 = poly[(i + 1) % n]
+        if (y1 > py) != (y2 > py) and px < (x2 - x1) * (py - y1) / (y2 - y1) + x1:
+            inside = not inside
+    return inside
+
+
+_KO_X0, _KO_Y0, _KO_X1, _KO_Y1 = 28.36, 1.26, 36.34, 6.39
+_KO_PROBES = [(28.50, 1.40), (32.35, 3.00), (36.20, 1.40), (28.50, 6.25), (36.20, 6.25), (32.35, 6.25)]
+for _gfn in ("charm-In1_Cu.g1", "charm-In2_Cu.g2", "charm-In3_Cu.g3", "charm-In4_Cu.g4", "charm-In5_Cu.g5", "charm-In6_Cu.g6", "charm-B_Cu.gbl"):
+    _gx = _gy = 0.0
+    _dark, _in_reg, _poly = True, False, []
+    _polys: list[tuple[bool, list[tuple[float, float]]]] = []
+    for _ln in (_FAB / "gerbers" / _gfn).read_text().splitlines():
+        if _ln.startswith("%LPD"):
+            _dark = True; continue
+        if _ln.startswith("%LPC"):
+            _dark = False; continue
+        if _ln.startswith("G36*"):
+            _in_reg, _poly = True, []; continue
+        if _ln.startswith("G37*"):
+            if len(_poly) >= 3:
+                _polys.append((_dark, _poly))
+            _in_reg, _poly = False, []; continue
+        _cm = re.match(r"(?:X(-?\d+))?(?:Y(-?\d+))?D0([123])\*$", _ln)
+        if _cm:
+            _nx = int(_cm.group(1)) / 1e6 if _cm.group(1) else _gx
+            _ny = -int(_cm.group(2)) / 1e6 if _cm.group(2) else _gy
+            _op = int(_cm.group(3))
+            if _in_reg:
+                if _op == 2:
+                    if len(_poly) >= 3:
+                        _polys.append((_dark, _poly))
+                    _poly = [(_nx, _ny)]
+                elif _op == 1:
+                    _poly.append((_nx, _ny))
+            elif _dark:
+                if _op == 3:
+                    assert not (_KO_X0 < _nx < _KO_X1 and _KO_Y0 < _ny < _KO_Y1), f"{_gfn} flash in ANT2 keepout ({_nx},{_ny})"
+                elif _op == 1:
+                    assert not _seg_hits_rect(_gx, _gy, _nx, _ny, _KO_X0, _KO_Y0, _KO_X1, _KO_Y1), f"{_gfn} trace crosses ANT2 keepout ({_gx},{_gy})->({_nx},{_ny})"
+            _gx, _gy = _nx, _ny
+    # Verify net Gerber polarity at all keepout probes AND zero dark region edges crossing ANT2 keepout
+    for _px, _py in _KO_PROBES:
+        _lit = False
+        for _pdark, _pts in _polys:
+            if _pt_in_poly(_px, _py, _pts):
+                _lit = _pdark
+        assert not _lit, f"{_gfn} dark copper pour encloses ANT2 keepout probe ({_px},{_py})"
+    for _pdark, _pts in _polys:
+        if not _pdark:
+            continue
+        _xs, _ys = [p[0] for p in _pts], [p[1] for p in _pts]
+        if max(_xs) < _KO_X0 or min(_xs) > _KO_X1 or max(_ys) < _KO_Y0 or min(_ys) > _KO_Y1:
+            continue
+        for _i in range(len(_pts)):
+            _ax, _ay = _pts[_i]
+            _bx, _by = _pts[(_i + 1) % len(_pts)]
+            assert not _seg_hits_rect(_ax, _ay, _bx, _by, _KO_X0, _KO_Y0, _KO_X1, _KO_Y1), f"{_gfn} pour edge enters ANT2 keepout ({_ax},{_ay})->({_bx},{_by})"
 
 print(f"test_board_spec_sync: ALL PASS (8L 1.00mm stack={stack_t:.3f}mm, {_ko_seen}x 8L-KO, C57-MK1={_c57_mk1_dist:.2f}mm, ESD_SIM1=B.Cu, 5 FIDs | PDN5: +VBAT={r_vbat:.1f}, +VSYS7={r_vsys7:.1f}, +VSYS8={r_vsys8:.1f}, M3V8={r_m38:.1f}, MVBAT={r_mvbat:.1f}, U8->U3={r_m38+r_mvbat:.1f}mOhm/{(r_m38+r_mvbat)*2.8:.1f}mV, +VBUS={r_vbus:.1f}mOhm | USB med_sep={usb_med_sep:.3f}mm skew={abs(usb_lens['USB_D_P']-usb_lens['USB_D_N']):.2f}mm)")

@@ -111,7 +111,7 @@ Upload [`hardware/kicad/fab/charm_jlcpcb_bom.csv`](../hardware/kicad/fab/charm_j
 | 76 | `C78` | 1 | `0402CG471J500NT` | 0402 | [`C75274`](https://www.lcsc.com/product-detail/C75274.html) | 470pF 0402 SMD Capacitor (FH (Guangdong Fenghua Advanced Tech)) |
 | 77 | `L7` | 1 | `LQW15AN6N8G00D` | 0402 | [`C82919`](https://www.lcsc.com/product-detail/C82919.html) | 6.8nH 0402 SMD Inductor (Murata Electronics) |
 | 78 | `L9` | 1 | `MPL1608S2R2MHT` | 0603 | [`C98327`](https://www.lcsc.com/product-detail/C98327.html) | 2.2uH 0603 SMD Inductor (Sunlord) |
-| 79 | `J_BT1` | 1 | `HC-1.0-2PLT` | SMD 4.30x3.15x4.40mm vertical | [`C2845370`](https://www.lcsc.com/product-detail/C2845370.html) | Vertical JST-SH 1.0mm 2P SMD LiPo battery header (Pin 2 LEFT=GND, Pin 1 RIGHT=+VBAT pins-UP/tabs-DOWN) |
+| 79 | `J_BT1` | 1 | `HC-1.0-2PLT` | SMD 4.30x3.15x4.40mm vertical | [`C2845370`](https://www.lcsc.com/product-detail/C2845370.html) | Vertical JST-SH 1.0mm 2P SMD LiPo battery header (JST Pin 1=GND Black `-` west X=16.950, Pin 2=+VBAT Red `+` east X=17.950 on B.Cu rot=180 matching TinyCircuits ASR00007) |
 | 80 | `M1` | 1 | `Z3OC1T8219731` | SMD 11.0x4.6x3.60mm ERM | [`C2894731`](https://www.lcsc.com/product-detail/C2894731.html) | JLCPCB-SMT reflowable cylindrical ERM vibration motor (11.0x4.6x3.60mm, east B.Cu bay +1.65mm E of BT1) |
 | 81 | `J_NFC1 J_NFC2` | 2 | `YTC1P-6030-01` | SMD D2.0x7.50mm working-H pogo | [`C5221285`](https://www.lcsc.com/product-detail/C5221285.html) | Vertical SMD pogo spring contacts (2x at 2.50mm pitch, 9.0mm free / 7.50mm working H, 100gf) for rear-lid L_NFC1 |
 

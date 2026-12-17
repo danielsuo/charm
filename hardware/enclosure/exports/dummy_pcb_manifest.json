@@ -414,9 +414,9 @@
       "side": "B.Cu",
       "xy_mm": [
         2.73,
-        31.55,
+        31.8,
         13.93,
-        45.2
+        45.45
       ],
       "height_mm": 1.4
     },
@@ -450,7 +450,7 @@
       "side": "B.Cu",
       "xy_mm": [
         15.3,
-        42.26,
+        41.62,
         19.6,
         45.41
       ],
@@ -589,9 +589,9 @@
         45.2,
         10.33
       ],
-      "volume_mm3": 3482.29,
-      "mass_pla_g": 4.32,
-      "mass_asa_g": 3.73
+      "volume_mm3": 3494.4,
+      "mass_pla_g": 4.33,
+      "mass_asa_g": 3.74
     },
     "charm_rev_a_dummy_pcb_bcu_flat": {
       "file": "hardware/enclosure/exports/charm_rev_a_dummy_pcb_bcu_flat.stl",
@@ -620,9 +620,9 @@
         45.2,
         9.18
       ],
-      "volume_mm3": 3170.35,
-      "mass_pla_g": 3.93,
-      "mass_asa_g": 3.39
+      "volume_mm3": 3182.45,
+      "mass_pla_g": 3.95,
+      "mass_asa_g": 3.41
     },
     "charm_rev_a_dummy_pcb_bare_shim": {
       "file": "hardware/enclosure/exports/charm_rev_a_dummy_pcb_bare_shim.stl",
@@ -659,7 +659,7 @@
   "projects_3mf": {
     "standalone_x1c": {
       "file": "hardware/enclosure/exports/charm_rev_a_dummy_pcb_x1c.3mf",
-      "size_bytes": 175593,
+      "size_bytes": 175586,
       "mesh_count": 3,
       "all_watertight": true,
       "max_abs_z_min_mm": 0.0,
@@ -692,7 +692,7 @@
     },
     "combined_dryfit_x1c_ams": {
       "file": "hardware/enclosure/exports/charm_rev_a_dryfit_x1c_ams.3mf",
-      "size_bytes": 406580,
+      "size_bytes": 406590,
       "mesh_count": 13,
       "all_watertight": true,
       "max_abs_z_min_mm": 0.0,
