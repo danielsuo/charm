@@ -13,7 +13,7 @@ use std::io::{BufRead, BufReader, BufWriter, Write};
 const NL: usize = 6; // 0=F.Cu, 1=In1.Cu(GND), 2=In2.Cu, 3=In3.Cu, 4=In4.Cu(GND), 5=B.Cu
 const SCALE: f64 = 15.0; // 0.06667 mm grid
 const NX: usize = 576;
-const NY: usize = 720;
+const NY: usize = 820;
 const NXY: usize = NX * NY;
 const VIA_DIA: f64 = 0.35;
 const VIA_DRL: f64 = 0.20;
@@ -678,8 +678,8 @@ fn route_task(
         exp += 1;
         if exp > max_exp { break; }
         let (ax, ay) = (gx as f64 / SCALE, gy as f64 / SCALE);
-        // Higher step cost on In1.Cu (2x) keeps In1.Cu >95%-solid monolithic GND (and allow_in1=false always runs first!)
-        let l_mult = if l == 1 { 2 } else { 1 };
+        // Higher step cost on In4.Cu (2x by default; 1x when CLOSE_IN1_EXTRA==0 for final 3-pin detour around PDN islands)
+        let l_mult = if l == 1 && in1_extra > 0 { 2 } else { 1 };
         for &(dx, dy, base_c) in &DIRS {
             let (nx, ny) = (gx + dx, gy + dy);
             if nx < bx0 || nx > bx1 || ny < by0 || ny > by1 { continue; }
@@ -1956,9 +1956,9 @@ fn main() {
                 let mut used_ext = false;
                 let span = (gt.src[0].3 - gt.dst.first().map_or(gt.src[0].3, |d| d.3)).hypot(gt.src[0].4 - gt.dst.first().map_or(gt.src[0].4, |d| d.4));
                 let cap_big: usize = env::var("CLOSE_GPF_CAP").ok().and_then(|v| v.parse().ok()).unwrap_or(1_200_000);
-                let cap2: usize = env::var("CLOSE_CAP2").ok().and_then(|v| v.parse().ok()).unwrap_or(160_000).min(cap_big);
-                // On gr==0 for initial deferred tasks, Stage-1 already proved sm=0 failed -> go straight to sm=3!
-                let use_in1 = gr >= 1;
+                let cap2: usize = env::var("CLOSE_CAP2").ok().and_then(|v| v.parse().ok()).unwrap_or(520_000).min(cap_big);
+                // On gr==0 for initial deferred tasks, Stage-1 already proved sm=0 failed -> go straight to sm=3 with sparse In4.Cu enabled!
+                let use_in1 = env::var("CLOSE_R0_IN1").as_deref() == Ok("1") || gr >= 1;
                 let mut r_g = if gr == 0 && gi < batch.len() {
                     None
                 } else {

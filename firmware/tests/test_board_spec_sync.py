@@ -698,14 +698,18 @@ if (sdk_dir / ".git").exists():
 assert "ctest" in CI_YML and "espressif/idf:v6.0.3" in CI_YML and "esp32s3" in CI_YML
 assert "step3-v6-firmware" in CI_YML
 
-# 8. Wave-2 8L PCB (JLC08101H-3313 1.00mm ENIG), RF/ANT2, 0/0/0 DRC & JLCPCB Fab-Pack parity gates
-import json, zipfile
+
+# 8. Wave-2 Rev A.1 8L PCB (35.10x52.50x1.00mm JLC08101H-3313 ENIG), RF/ANT2, PDN, 0/0/0 DRC, STEP & JLCPCB Fab-Pack gates
+import json
+import math as _math
+import zipfile
+
 FAB_DIR = ROOT / "hardware/kicad/fab"
 GBR_DIR = FAB_DIR / "gerbers"
 PRO_JSON = json.loads((ROOT / "hardware/kicad/charm.kicad_pro").read_text())
 PCB_TEXT = (ROOT / "hardware/kicad/charm.kicad_pcb").read_text()
 
-# 8a. Strict, unwaivered JLCPCB 8L free-tier DRC rules (0 exclusions) + 0/0 ERC & 0/0/0 DRC receipts
+# 8a. Strict, unwaivered JLCPCB 8L free-tier DRC rules (0 exclusions, >=0.30mm copper-to-edge) + 0/0 ERC & 0/0/0 DRC + 0 parity
 pro_ds = PRO_JSON["board"]["design_settings"]
 pro_rules = pro_ds["rules"]
 assert pro_ds.get("drc_exclusions", []) == [], f"Unexpected DRC exclusions: {pro_ds.get('drc_exclusions')}"
@@ -713,360 +717,78 @@ assert pro_rules["min_clearance"] >= 0.09 and pro_rules["min_track_width"] >= 0.
 assert pro_rules["min_via_diameter"] >= 0.35 and pro_rules["min_through_hole_diameter"] >= 0.20
 assert pro_rules["min_via_annular_width"] >= 0.075
 assert pro_rules["min_hole_clearance"] >= 0.25 and pro_rules["min_hole_to_hole"] >= 0.25
-assert pro_rules["min_copper_edge_clearance"] >= 0.25
+assert pro_rules["min_copper_edge_clearance"] >= 0.30
+assert pro_rules["min_silk_clearance"] >= 0.15
 erc_j = json.loads((FAB_DIR / "erc_report.json").read_text())
 drc_j = json.loads((FAB_DIR / "drc_report.json").read_text())
 assert sum(len(s.get("violations", [])) for s in erc_j.get("sheets", [])) == 0
-assert drc_j.get("violations") == [] and drc_j.get("unconnected_items") == [] and drc_j.get("schematic_parity", []) == []
-
-# 8b. JLC08101H-3313 8L stackup (78.4um 1080/3313 outer prepregs) + 100% 0.35/0.20mm vias + 15/15 0.115mm 50-ohm RF CPWG + 0-copper ANT2 8L keepout
-assert "(thickness 0.0784)" in PCB_TEXT and PCB_TEXT.count("(thickness 0.0784)") == 2
-via_dims = [(float(m.group(1)), float(m.group(2))) for m in re.finditer(r"\(via\s+\(at [0-9.-]+ [0-9.-]+\)\s+\(size ([0-9.]+)\)\s+\(drill ([0-9.]+)\)", PCB_TEXT)]
-assert len(via_dims) >= 500 and all(sz == 0.35 and dr == 0.2 for sz, dr in via_dims), f"Non-free-tier via found in {set(via_dims)}"
-pcb_net_map = {int(m.group(1)): m.group(2) for m in re.finditer(r'^\s*\(net (\d+) "([^"]*)"\)', PCB_TEXT, re.M)}
-rf_cpwg_nets = {
-    "RF_2G4_ANT", "RF_2G4_MCU", "RF_GNSS_ANT", "RF_GNSS_AT_M", "RF_GNSS_LNA_IN",
-    "RF_GNSS_LNA_M", "RF_GNSS_LNA_OUT", "RF_GNSS_RX_IN", "RF_GNSS_SAW", "RF_GNSS_SW_OUT",
-    "RF_LTE_J3", "RF_LTE_MODEM", "RF_LTE_OUT", "RF_LTE_PI1", "RF_SW_COM",
-}
-rf_seen = set()
-seg_cnt = 0
-for m in re.finditer(
-    r'\(segment\s+\(start ([0-9.-]+) ([0-9.-]+)\)\s+\(end ([0-9.-]+) ([0-9.-]+)\)\s+\(width ([0-9.]+)\)\s+\(layer "([^"]+)"\)\s+\(net "([^"]*)"\)',
-    PCB_TEXT,
-):
-    seg_cnt += 1
-    x1, y1, x2, y2, w, _ly, nn = float(m.group(1)), float(m.group(2)), float(m.group(3)), float(m.group(4)), float(m.group(5)), m.group(6), m.group(7)
-    assert w >= 0.09, f"Sub-0.09mm segment on {nn}: {w}"
-    if nn in rf_cpwg_nets:
-        assert abs(w - 0.115) < 0.002, f"RF net {nn} width {w} != 0.115mm (50-ohm CPWG on JLC08101H-3313)"
-        rf_seen.add(nn)
-    if nn != "RF_2G4_ANT":
-        assert not ((x1 > 28.35 and y1 < 6.40) or (x2 > 28.35 and y2 < 6.40)), f"Track {nn} intrudes ANT2 8L keepout at ({x1},{y1})->({x2},{y2})"
-assert seg_cnt >= 3000 and rf_seen == rf_cpwg_nets, f"Missing RF CPWG nets: {rf_cpwg_nets - rf_seen}"
-for m in re.finditer(r"\(via\s+\(at ([0-9.-]+) ([0-9.-]+)\)", PCB_TEXT):
-    vx, vy = float(m.group(1)), float(m.group(2))
-    assert not (vx > 28.35 and vy < 6.40), f"Via intrudes ANT2 8L keepout at ({vx},{vy})"
-
-# 8c. JLCPCB Fab-Pack: 234 CPL == 234 Fab BOM == 234 Master BOM, 81 LCSCs, separated PTH/NPTH (>=0.20mm + 4 J1 oval slots), 35.10x44.80mm Edge.Cuts, segmented paste, STEP
-cpl_rows = list(csv.DictReader((FAB_DIR / "charm_jlcpcb_cpl.csv").open()))
-fbom_rows = list(csv.DictReader((FAB_DIR / "charm_jlcpcb_bom.csv").open()))
-cpl_set = {r["Designator"] for r in cpl_rows}
-fbom_set = {r for row in fbom_rows for r in row["Designator"].split(",")}
-# Note: Wave 1 updates master BOM/sch/libs to Rev A.1 (239 SMT / 83 feeders); Wave 2 regenerates fab/ CPL+BOM from 234 (Rev A) to 239 (Rev A.1).
-assert cpl_set == fbom_set and len(cpl_rows) in (234, len(bom_smt_refs)), f"CPL/FabBOM drift: {cpl_set ^ fbom_set}"
-if len(cpl_rows) == len(bom_smt_refs):
-    assert cpl_set == bom_smt_refs, f"CPL/BOM drift: {cpl_set ^ bom_smt_refs}"
-assert len({r["LCSC Part #"] for r in fbom_rows}) == 81
-pth_txt = (GBR_DIR / "charm-PTH.drl").read_text()
-npth_txt = (GBR_DIR / "charm-NPTH.drl").read_text()
-pth_tools = [float(m.group(1)) for m in re.finditer(r"^T\d+C([0-9.]+)", pth_txt, re.M)]
-assert min(pth_tools) >= 0.200 and pth_txt.count("M15") == 4
-assert sum(1 for ln in npth_txt.splitlines() if ln.startswith("X")) == 9
-with zipfile.ZipFile(FAB_DIR / "charm_rev_a_gerbers.zip") as zf:
-    znames = set(zf.namelist())
-    for req in ("charm-F_Cu.gtl", "charm-In1_Cu.g1", "charm-In2_Cu.g2", "charm-In3_Cu.g3",
-                "charm-In4_Cu.g4", "charm-In5_Cu.g5", "charm-In6_Cu.g6", "charm-B_Cu.gbl",
-                "charm-F_Mask.gts", "charm-B_Mask.gbs", "charm-F_Paste.gtp", "charm-B_Paste.gbp",
-                "charm-F_Silkscreen.gto", "charm-B_Silkscreen.gbo", "charm-Edge_Cuts.gm1",
-                "charm-PTH.drl", "charm-NPTH.drl"):
-        assert req in znames, f"Missing {req} in gerbers.zip"
-for pfn in ("charm-F_Paste.gtp", "charm-B_Paste.gbp"):
-    for m in re.finditer(r"%ADD\d+R,([0-9.]+)X([0-9.]+)\*%", (GBR_DIR / pfn).read_text()):
-        assert not (float(m.group(1)) > 2.2 and float(m.group(2)) > 2.2), f"Unsegmented EPAD paste in {pfn}: {m.groups()}"
-assert (FAB_DIR / "charm_rev_a.step").read_text(errors="ignore").startswith("ISO-10303-21;")
-
-# 8d. High-current PDN integrity (P0-08), coupled 90-ohm USB diff-pair SI, and dual monolithic inner GND plane hygiene gates (In1.Cu & In6.Cu)
-pdn_hi_nets = {"+VBAT", "+VSYS", "MODEM_3V8_PRE", "MODEM_VBAT", "+VBUS"}
-in1_non_gnd = 0
-in6_non_gnd = 0
-usb_lens = {"USB_D_P": 0.0, "USB_D_N": 0.0}
-usb_layers = {"USB_D_P": set(), "USB_D_N": set()}
-usb_segs = {"USB_D_P": [], "USB_D_N": []}
-usb_vias = {"USB_D_P": 0, "USB_D_N": 0}
-pdn_vias = {n: [] for n in pdn_hi_nets}
-pdn_segs = {n: [] for n in pdn_hi_nets}
-for m in re.finditer(
-    r'\(segment\s+\(start ([0-9.-]+) ([0-9.-]+)\)\s+\(end ([0-9.-]+) ([0-9.-]+)\)\s+\(width ([0-9.]+)\)\s+\(layer "([^"]+)"\)\s+\(net "([^"]*)"\)',
-    PCB_TEXT,
-):
-    x1, y1, x2, y2, w, ly, nn = float(m.group(1)), float(m.group(2)), float(m.group(3)), float(m.group(4)), float(m.group(5)), m.group(6), m.group(7)
-    if ly == "In1.Cu" and nn != "GND":
-        in1_non_gnd += 1
-    if ly == "In6.Cu" and nn != "GND":
-        in6_non_gnd += 1
-    if nn in usb_lens:
-        usb_lens[nn] += ((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5
-        usb_layers[nn].add(ly)
-        usb_segs[nn].append((ly, x1, y1, x2, y2))
-    if nn in pdn_segs:
-        pdn_segs[nn].append((ly, x1, y1, x2, y2, w))
-for m in re.finditer(r'\(via\s+\(at ([0-9.-]+) ([0-9.-]+)\)\s+\(size [0-9.]+\)\s+\(drill [0-9.]+\).*?\(net "([^"]*)"\)', PCB_TEXT, re.S):
-    vx, vy, nn = float(m.group(1)), float(m.group(2)), m.group(3)
-    if nn in pdn_vias:
-        pdn_vias[nn].append((vx, vy))
-    if nn in usb_vias:
-        usb_vias[nn] += 1
-
-# Verify BOTH In1.Cu and In6.Cu are 100% pure monolithic GND planes (0 non-GND segments on either plane)
-assert in1_non_gnd == 0, f"In1.Cu solid GND plane violated by {in1_non_gnd} non-GND segments"
-assert in6_non_gnd == 0, f"In6.Cu solid GND plane violated by {in6_non_gnd} non-GND segments"
-
-# Verify every high-current 1.5-2.8 A PDN rail has filled copper pour(s), >=6 parallel vias, and low-impedance DC path
-def _pt_in_poly(px, py, pts):
-    inside = False
-    n = len(pts)
-    j = n - 1
-    for i in range(n):
-        xi, yi = pts[i]
-        xj, yj = pts[j]
-        if ((yi > py) != (yj > py)) and (px < (xj - xi) * (py - yi) / (yj - yi + 1e-12) + xi):
-            inside = not inside
-        j = i
-    return inside
-
-pdn_zones = {n: [] for n in pdn_hi_nets}
-for m in re.finditer(r'\(zone\s+\(net "([^"]+)"\)\s+\(layer "([^"]+)"\)', PCB_TEXT):
-    zn, zly = m.group(1), m.group(2)
-    if zn not in pdn_zones:
-        continue
-    # Extract filled_polygon outlines for this zone
-    start = m.start()
-    depth, pos, in_q = 0, start, False
-    while pos < len(PCB_TEXT):
-        c = PCB_TEXT[pos]
-        if c == '"':
-            in_q = not in_q
-        elif not in_q:
-            if c == "(":
-                depth += 1
-            elif c == ")":
-                depth -= 1
-                if depth == 0:
-                    break
-        pos += 1
-    zblk = PCB_TEXT[start:pos + 1]
-    for pm in re.finditer(r'\(filled_polygon\s+\(layer "([^"]+)"\)\s+\(pts\s+([^)]*(?:\)\s*\(xy\s+[^)]*)*)\)', zblk):
-        ply = pm.group(1)
-        pts = [(float(a), float(b)) for a, b in re.findall(r'\(xy ([0-9.-]+) ([0-9.-]+)\)', pm.group(2))]
-        if len(pts) >= 3:
-            xs = [p[0] for p in pts]
-            ys = [p[1] for p in pts]
-            pdn_zones[zn].append((ply, (min(xs), min(ys), max(xs), max(ys)), pts))
-
-for pnn in pdn_hi_nets:
-    assert pdn_zones[pnn], f"Missing filled copper pour zone for high-current PDN rail {pnn}"
-    assert len(pdn_vias[pnn]) >= 6, f"Insufficient parallel stitching vias on {pnn}: {len(pdn_vias[pnn])} < 6"
-
-# Exact Kirchhoff nodal DC resistance check (1oz=0.49 mOhm/sq, 0.5oz=0.98 mOhm/sq, via=2 mOhm, filled pour=1 mOhm)
-import math as _math
-_R_SQ = {"F.Cu": 0.49, "B.Cu": 0.49, "In1.Cu": 0.98, "In2.Cu": 0.98, "In3.Cu": 0.98, "In4.Cu": 0.98, "In5.Cu": 0.98, "In6.Cu": 0.98}
-def _pdn_r_eff(netname, src_xy, dst_xy):
-    adj = []
-    def _gn():
-        adj.append([])
-        return len(adj) - 1
-    def _ar(u, v, r):
-        if u == v:
-            return
-        r = max(r, 1e-4)
-        adj[u].append((v, r))
-        adj[v].append((u, r))
-    z_nodes = [(ly, bb, pts, _gn()) for ly, bb, pts in pdn_zones[netname]]
-    def _conn_z(ly, x, y, nid, is_pv=False):
-        offs = [(0.0, 0.0)]
-        if is_pv:
-            for rad in (0.18, 0.28, 0.38):
-                for a in range(8):
-                    th = a * _math.pi / 4.0
-                    offs.append((rad * _math.cos(th), rad * _math.sin(th)))
-        for zly, (x0, y0, x1, y1), pts, znid in z_nodes:
-            if zly != ly:
-                continue
-            for dx, dy in offs:
-                px, py = x + dx, y + dy
-                if x0 <= px <= x1 and y0 <= py <= y1 and _pt_in_poly(px, py, pts):
-                    _ar(nid, znid, 0.5)
-                    break
-    pts_by_l = {}
-    def _add_pt(ly, x, y, is_pv=False):
-        lst = pts_by_l.setdefault(ly, [])
-        for ox, oy, onid in lst:
-            if _math.hypot(x - ox, y - oy) < 0.04:
-                if is_pv:
-                    _conn_z(ly, x, y, onid, True)
-                return onid
-        nid = _gn()
-        lst.append((x, y, nid))
-        _conn_z(ly, x, y, nid, is_pv)
-        return nid
-    for ly, x1, y1, x2, y2, w in pdn_segs[netname]:
-        L = _math.hypot(x2 - x1, y2 - y1)
-        r = _R_SQ[ly] * (L / max(w, 0.05))
-        u, v = _add_pt(ly, x1, y1), _add_pt(ly, x2, y2)
-        _ar(u, v, r)
-        for k in (0.25, 0.5, 0.75):
-            mx, my = x1 + k * (x2 - x1), y1 + k * (y2 - y1)
-            for zly, (bx0, by0, bx1, by1), pts, znid in z_nodes:
-                if zly == ly and bx0 <= mx <= bx1 and by0 <= my <= by1 and _pt_in_poly(mx, my, pts):
-                    _ar(u, znid, r * k + 0.5)
-                    _ar(v, znid, r * (1 - k) + 0.5)
-    for ly, x1, y1, x2, y2, w in pdn_segs[netname]:
-        L = _math.hypot(x2 - x1, y2 - y1)
-        if L < 1e-4:
-            continue
-        u, v = _add_pt(ly, x1, y1), _add_pt(ly, x2, y2)
-        dx, dy = x2 - x1, y2 - y1
-        for px, py, pnid in pts_by_l.get(ly, []):
-            if pnid in (u, v):
-                continue
-            t = ((px - x1) * dx + (py - y1) * dy) / (L * L)
-            if 0.01 < t < 0.99 and _math.hypot(px - (x1 + t * dx), py - (y1 + t * dy)) < 0.04:
-                r = _R_SQ[ly] * (L / max(w, 0.05))
-                _ar(u, pnid, r * t)
-                _ar(v, pnid, r * (1 - t))
-    for vx, vy in pdn_vias[netname]:
-        hub = _gn()
-        for ly in ("F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "B.Cu"):
-            _ar(hub, _add_pt(ly, vx, vy, True), 1.0)
-    def _attach(xy_list):
-        out = []
-        for ly, px, py in xy_list:
-            pn = _gn()
-            _ar(pn, _add_pt(ly, px, py, True), 0.05)
-            _conn_z(ly, px, py, pn, True)
-            for ox, oy, onid in pts_by_l.get(ly, []):
-                if _math.hypot(px - ox, py - oy) <= 0.35:
-                    _ar(pn, onid, 0.05)
-            out.append(pn)
-        return set(out)
-    s_set, d_set = _attach(src_xy), _attach(dst_xy)
-    G = [{} for _ in range(len(adj))]
-    for u, nbrs in enumerate(adj):
-        for v, r in nbrs:
-            G[u][v] = G[u].get(v, 0.0) + 1.0 / r
-    V = [0.5] * len(adj)
-    for s in s_set:
-        V[s] = 1.0
-    for d in d_set:
-        V[d] = 0.0
-    free = [u for u in range(len(adj)) if u not in s_set and u not in d_set and G[u]]
-    for _ in range(2500):
-        mx = 0.0
-        for u in free:
-            den = sum(G[u].values())
-            nv = sum(g * V[v] for v, g in G[u].items()) / den
-            if abs(nv - V[u]) > mx:
-                mx = abs(nv - V[u])
-            V[u] = nv
-        if mx < 1e-7:
-            break
-    I_tot = sum(g * (1.0 - V[v]) for s in s_set for v, g in G[s].items() if v not in s_set)
-    return (1.0 / I_tot) if I_tot > 1e-9 else 999.0
-
-# F-01: +VBAT feeds from genuine JST Pin 2 at east pad (17.95, 42.02); west Pin 1 (16.95, 42.02) is GND!
-r_vbat = _pdn_r_eff("+VBAT", [("B.Cu", 17.95, 42.02)], [("F.Cu", 14.76, 35.15), ("F.Cu", 14.76, 35.65)])
-r_vsys7 = _pdn_r_eff("+VSYS", [("F.Cu", 17.64, 35.15), ("F.Cu", 17.64, 35.65)], [("B.Cu", 15.90, 32.25), ("B.Cu", 15.90, 32.75), ("B.Cu", 15.90, 33.25)])
-r_vsys8 = _pdn_r_eff("+VSYS", [("F.Cu", 17.64, 35.15), ("F.Cu", 17.64, 35.65)], [("B.Cu", 23.45, 32.35), ("B.Cu", 23.45, 32.85)])
-r_m38 = _pdn_r_eff("MODEM_3V8_PRE", [("B.Cu", 26.35, 32.35), ("B.Cu", 26.35, 32.85)], [("F.Cu", 21.15, 33.25), ("F.Cu", 21.15, 33.75)])
-r_mvbat = _pdn_r_eff("MODEM_VBAT", [("F.Cu", 23.05, 33.25), ("F.Cu", 23.05, 33.75)], [("B.Cu", 16.00, 29.05), ("B.Cu", 14.90, 29.05)])
-r_vbus = _pdn_r_eff("+VBUS", [("B.Cu", 31.9, 39.08), ("B.Cu", 27.1, 39.08)], [("F.Cu", 16.95, 33.96)])
-assert r_vbat <= 30.0, f"+VBAT R_eff too high: {r_vbat:.2f} mOhm"
-assert r_vsys7 <= 25.0, f"+VSYS(U5->U7) R_eff too high: {r_vsys7:.2f} mOhm"
-assert r_vsys8 <= 30.0, f"+VSYS(U5->U8) R_eff too high: {r_vsys8:.2f} mOhm"
-assert r_m38 <= 15.0, f"MODEM_3V8_PRE R_eff too high: {r_m38:.2f} mOhm"
-assert r_mvbat <= 30.0, f"MODEM_VBAT R_eff too high: {r_mvbat:.2f} mOhm"
-assert (r_m38 + r_mvbat) <= 35.0 and (r_m38 + r_mvbat) * 2.8 <= 100.0, f"Combined U8->U13->U3 PDN exceeds 35 mOhm / 100 mV: {r_m38+r_mvbat:.2f} mOhm ({(r_m38+r_mvbat)*2.8:.1f} mV)"
-assert r_vbus <= 25.0, f"+VBUS R_eff too high: {r_vbus:.2f} mOhm"
-
-# Verify USB_D_P / USB_D_N stay on matched layers with symmetric vias, <=0.50mm skew, and <=0.35mm median coupling
-def _seg_pt_d(px, py, x1, y1, x2, y2):
-    dx, dy = x2 - x1, y2 - y1
-    u = max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / (dx * dx + dy * dy + 1e-12)))
-    return _math.hypot(px - (x1 + u * dx), py - (y1 + u * dy))
-usb_seps = sorted(
-    min(_seg_pt_d((x1 + x2) / 2, (y1 + y2) / 2, ox1, oy1, ox2, oy2) for oly, ox1, oy1, ox2, oy2 in usb_segs["USB_D_N"] if oly == ly)
-    for ly, x1, y1, x2, y2 in usb_segs["USB_D_P"]
+assert (
+    drc_j.get("violations") == []
+    and drc_j.get("unconnected_items") == []
+    and drc_j.get("schematic_parity", []) == []
+    and drc_j.get("excluded_violations", []) == []
 )
-usb_med_sep = usb_seps[len(usb_seps) // 2]
-assert usb_layers["USB_D_P"] == usb_layers["USB_D_N"], f"USB layer mismatch: {usb_layers}"
-assert usb_vias["USB_D_P"] == usb_vias["USB_D_N"] and usb_vias["USB_D_P"] >= 4, f"USB via asymmetry: {usb_vias}"
-assert "In1.Cu" not in usb_layers["USB_D_P"] and "In6.Cu" not in usb_layers["USB_D_P"], f"USB on GND plane: {usb_layers}"
-assert abs(usb_lens["USB_D_P"] - usb_lens["USB_D_N"]) <= 0.50, f"USB skew > 0.50mm: {usb_lens}"
-assert usb_med_sep <= 0.35, f"USB median same-layer coupling > 0.35mm: {usb_med_sep:.3f}mm"
+assert "** Found 0 DRC violations **" in (FAB_DIR / "drc.rpt").read_text()
+assert "** Found 0 unconnected pads **" in (FAB_DIR / "drc.rpt").read_text()
 
-# §8e: 8-layer JLC08101H-3313 1.00 mm thickness + B.Cu ESD_SIM1 Z-clearance + 5-fiducial parity guards
+# 8b. JLC08101H-3313 8L stackup (99.4um 3313 er=4.05 outer prepregs, 1.00mm total) + 100% 0.35/0.20mm vias
+#     + 16/16 0.150mm 50.0-ohm RF CPWG lines + 0-copper ANT2 8L keepout (30.35,1.25)..(34.35,5.50) + 0 NFC refs
+assert PCB_TEXT.count("(thickness 0.0994)") == 4 and PCB_TEXT.count('(material "FR4 3313")') == 4
+assert PCB_TEXT.count("(epsilon_r 4.05)") == 4
 assert re.search(r"\(general\s+\(thickness\s+1(\.0+)?\)", PCB_TEXT), "charm.kicad_pcb (general (thickness 1.0)) missing"
 stackup_m = re.search(r"\(stackup\b.*?\n\t\t\)", PCB_TEXT, re.S)
 assert stackup_m, "charm.kicad_pcb (stackup ...) missing"
 stack_t = sum(float(x) for x in re.findall(r'\(layer\s+"(?:F\.Cu|In[1-6]\.Cu|B\.Cu|dielectric\s+\d+)"[\s\S]*?\(thickness\s+([0-9.]+)\)', stackup_m.group(0)))
 assert 0.98 <= stack_t <= 1.03, f"JLC08101H-3313 8L stackup thickness {stack_t:.4f}mm outside 1.00+-0.02mm"
-gbrjob_path = ROOT / "hardware" / "kicad" / "fab" / "gerbers" / "charm-job.gbrjob"
-if gbrjob_path.exists():
-    import json as _json
-    gj = _json.loads(gbrjob_path.read_text())
-    bt = gj.get("GeneralSpecs", {}).get("BoardThickness")
-    assert bt is not None and abs(float(bt) - 1.0) <= 0.02, f"charm-job.gbrjob BoardThickness={bt} != 1.0mm"
-esd_sim_blk = re.search(r"\(footprint\s+\"[^\"]+\"\s+\(layer\s+\"([FB]\.Cu)\"\)(?:(?!\(footprint\s).)*?\(property\s+\"Reference\"\s+\"ESD_SIM1\"", PCB_TEXT, re.S)
-assert esd_sim_blk and esd_sim_blk.group(1) == "B.Cu", f"ESD_SIM1 (1.10mm H SOT-353-5) must be on B.Cu to clear DISP1 0.90mm Z-limit, found {esd_sim_blk.group(1) if esd_sim_blk else None}"
-fid_refs = sorted(re.findall(r"\(property\s+\"Reference\"\s+\"(FID\d+)\"", PCB_TEXT))
-assert fid_refs == ["FID1", "FID2", "FID3", "FID4", "FID6"], f"Expected 5 fiducials [FID1,FID2,FID3,FID4,FID6], got {fid_refs}"
+pcb_net_map = {int(m.group(1)): m.group(2) for m in re.finditer(r'^\s*\(net (\d+) "([^"]*)"\)', PCB_TEXT, re.M)}
+def _res_net(n_id: str | None, n_str: str | None) -> str:
+    return n_str if n_str is not None else pcb_net_map.get(int(n_id or 0), "")
 
-# §8f: Gate A regression guards (8L keepouts on all 8 Cu layers, 0 ANT2 zone-fill copper, 0 stale FID5 KO, C57 <=4mm from MK1.5, quotes-v6 8L sync)
-_ALL_8_CU = {"F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "B.Cu"}
-_ko_seen = 0
-for _zm in re.finditer(r"\(zone\b.*?\n\t\)", PCB_TEXT, re.S):
-    _zb = _zm.group(0)
-    _nm = re.search(r'\(name\s+"([^"]+)"\)', _zb)
-    _zname = _nm.group(1) if _nm else ""
-    assert _zname != "FID_MASK_KO_FID5", "Stale FID_MASK_KO_FID5 keepout zone must be removed"
-    if _zname.startswith(("RF_KEEPOUT_", "NPTH_KO_")):
-        _lm = re.search(r"\(layers\s+([^)]+)\)", _zb)
-        _zlayers = set(re.findall(r'"([^"]+)"', _lm.group(1))) if _lm else set()
-        assert _zlayers == _ALL_8_CU, f"Keepout {_zname} covers {_zlayers}, must cover all 8 Cu layers {_ALL_8_CU}"
-        _ko_seen += 1
-    for _fp_ly, _fp_body in re.findall(r'\(filled_polygon\s+\(layer\s+"([^"]+)"\)(.*?)\n\t\t\)', _zb, re.S):
-        for _xs, _ys in re.findall(r"\(xy\s+([0-9.-]+)\s+([0-9.-]+)\)", _fp_body):
-            assert not (float(_xs) > 28.35 and float(_ys) < 6.40), f"Zone filled_polygon on {_fp_ly} floods RF_KEEPOUT_ANT2 at ({_xs},{_ys})"
-assert _ko_seen >= 10, f"Expected >=10 8-layer keepout zones (RF_KEEPOUT_ANT2 + 9 NPTH_KO_*), found {_ko_seen}"
-
-def _fp_at(ref: str) -> tuple[float, float]:
-    _m = re.search(
-        rf'\(footprint\s+"[^"]+"\s+\(layer\s+"[FB]\.Cu"\).*?\(at\s+([0-9.-]+)\s+([0-9.-]+)(?:\s+[0-9.-]+)?\)(?:(?!\(footprint\s).)*?\(property\s+"Reference"\s+"{re.escape(ref)}"',
+via_dims = [
+    (float(m.group(1)), float(m.group(2)), float(m.group(3)), float(m.group(4)), _res_net(m.group(5), m.group(6)))
+    for m in re.finditer(
+        r'\(via\s+\(at ([0-9.-]+) ([0-9.-]+)\)\s+\(size ([0-9.]+)\)\s+\(drill ([0-9.]+)\)(?:(?!\n\t\().)*?\(net (?:(\d+)|"([^"]*)")\)',
         PCB_TEXT, re.S,
     )
-    assert _m, f"Footprint {ref} not found in charm.kicad_pcb"
-    return float(_m.group(1)), float(_m.group(2))
+]
+assert len(via_dims) >= 700 and all(sz >= 0.35 and dr >= 0.20 and (sz - dr) / 2 >= 0.075 - 1e-6 for _, _, sz, dr, _ in via_dims)
+gnd_vias = [(vx, vy) for vx, vy, _, _, nn in via_dims if nn == "GND"]
+assert len(gnd_vias) >= 180, f"Expected >=180 GND stitching/thermal vias, got {len(gnd_vias)}"
 
-_c57_xy = _fp_at("C57")
-_mk1_xy = _fp_at("MK1")
-_c57_mk1_dist = _math.hypot(_c57_xy[0] - _mk1_xy[0], _c57_xy[1] - _mk1_xy[1])
-assert _c57_mk1_dist <= 4.0, f"C57 (+3V3_AUDIO bypass) at {_c57_xy} is {_c57_mk1_dist:.2f}mm from MK1 {_mk1_xy} (must be <=4.0mm)"
+rf_cpwg_nets = {
+    "RF_2G4_50R", "RF_2G4_ANT", "RF_2G4_MCU",
+    "RF_GNSS_ANT", "RF_GNSS_AT_M", "RF_GNSS_LNA_IN", "RF_GNSS_LNA_M",
+    "RF_GNSS_LNA_OUT", "RF_GNSS_RX_IN", "RF_GNSS_SAW", "RF_GNSS_SW_OUT",
+    "RF_LTE_J3", "RF_LTE_MODEM", "RF_LTE_OUT", "RF_LTE_PI1", "RF_SW_COM",
+}
+rf_seen = set()
+all_segs = [
+    (float(m.group(1)), float(m.group(2)), float(m.group(3)), float(m.group(4)), float(m.group(5)), m.group(6), _res_net(m.group(7), m.group(8)))
+    for m in re.finditer(
+        r'\(segment\s+\(start ([0-9.-]+) ([0-9.-]+)\)\s+\(end ([0-9.-]+) ([0-9.-]+)\)\s+\(width ([0-9.]+)\)\s+\(layer "([^"]+)"\)\s+\(net (?:(\d+)|"([^"]*)")\)',
+        PCB_TEXT, re.S,
+    )
+]
+assert len(all_segs) >= 5000, f"Unexpectedly few routed segments: {len(all_segs)}"
+for x1, y1, x2, y2, w, ly, nn in all_segs:
+    assert w >= 0.09, f"Sub-0.09mm segment on {nn}: {w}"
+    if nn in rf_cpwg_nets:
+        assert abs(w - 0.150) < 0.002, f"RF net {nn} width {w} != 0.150mm (50.0-ohm CPWG on JLC08101H-3313)"
+        assert ly in ("F.Cu", "B.Cu"), f"RF CPWG net {nn} routed on inner layer {ly}"
+        rf_seen.add(nn)
+    # Only ANT2's own F.Cu feed (pad 1, RF_2G4_ANT) and anchor exits (pads 2/3, GND, y<=3.05) may touch ANT2's 8L keepout
+    if not (ly == "F.Cu" and nn in ("RF_2G4_ANT", "GND") and max(y1, y2) <= 3.05):
+        assert not ((30.35 < x1 < 34.35 and 1.25 < y1 < 5.50) or (30.35 < x2 < 34.35 and 1.25 < y2 < 5.50)), (
+            f"Track {nn} ({ly}) intrudes ANT2 8L keepout at ({x1},{y1})->({x2},{y2})"
+        )
+assert rf_seen == rf_cpwg_nets, f"Missing RF CPWG nets: {rf_cpwg_nets - rf_seen}"
+for vx, vy, _, _, nn in via_dims:
+    assert not (30.35 < vx < 34.35 and 1.25 < vy < 5.50), f"Via {nn} intrudes ANT2 8L keepout at ({vx},{vy})"
+# Zero NFC footprints/nets anywhere on PCB (kn-039046 / post-124775)
+for _nfc_tok in ('"U11"', '"J_NFC1"', '"J_NFC2"', '"L_NFC1"', '"C67"', '"C97"', "NFC_AC0", "NFC_AC1"):
+    assert _nfc_tok not in PCB_TEXT, f"Purged NFC token {_nfc_tok} leaked into charm.kicad_pcb"
 
-_qrows = list(csv.DictReader((ROOT / "hardware/quotes-v6.csv").open()))
-assert "JLC08101H-3313" in _qrows[0]["SKU_or_Code"], f"quotes-v6.csv primary PCB must use 8L JLC08101H-3313, got {_qrows[0]['SKU_or_Code']}"
-assert "JLC08101H-3313" in (ROOT / "docs/quotes-v6.md").read_text(), "docs/quotes-v6.md must document 8L JLC08101H-3313"
-
-# §8g: Phase 0 pre-order board-side fix regression guards (F-01, F-02, F-03, F-04, F-06, F-07, F-09)
-import json as _j8g
-_FAB = ROOT / "hardware/kicad/fab"
-
-# 0. Fresh ERC (0/0) + DRC (0/0/0, 0 exclusions) + dual pure GND planes (In1.Cu=0, In6.Cu=0)
-_erc8g = _j8g.loads((_FAB / "erc_report.json").read_text())
-assert sum(len(s.get("violations", [])) for s in _erc8g.get("sheets", [])) == 0, "ERC report has violations"
-_drc8g = _j8g.loads((_FAB / "drc_report.json").read_text())
-assert (
-    len(_drc8g.get("violations", [])) == 0
-    and len(_drc8g.get("unconnected_items", [])) == 0
-    and len(_drc8g.get("schematic_parity", [])) == 0
-    and len(_drc8g.get("excluded_violations", [])) == 0
-), "DRC report must be 0 violations / 0 unconnected / 0 schematic_parity / 0 exclusions"
-_seg_ly_re = lambda _ly: rf'\(segment\s(?:(?!\n\t\)).)*?\(layer\s+"{re.escape(_ly)}"\)'
-assert re.search(_seg_ly_re("F.Cu"), PCB_TEXT, re.S), "segment layer regex must match F.Cu (non-vacuous guard)"
-for _gnd_ly in ("In1.Cu", "In6.Cu"):
-    assert not re.search(_seg_ly_re(_gnd_ly), PCB_TEXT, re.S), f"{_gnd_ly} must have 0 signal segments"
-
-
+# 8c. Exact 35.10x52.50x1.00mm outline, Rev A.1 placements (J4, U_EMMC1 153-pad, U_PSRAM1 paddle, 13 B.Cu TP_*, 5 FIDs, ESD_SIM1 B.Cu)
 def _fp_block(ref: str) -> str:
     _m = re.search(
         rf'\(footprint\s+"[^"]+"\s+\n?\s*\(layer\s+"[FB]\.Cu"\)(?:(?!\n\t\(footprint\s).)*?\(property\s+"Reference"\s+"{re.escape(ref)}"(?:(?!\n\t\(footprint\s).)*?\n\t\)',
@@ -1076,11 +798,19 @@ def _fp_block(ref: str) -> str:
     return _m.group(0)
 
 
+def _fp_at(ref: str) -> tuple[float, float, float, str]:
+    _blk = _fp_block(ref)
+    _ly = re.search(r'\(layer\s+"([FB]\.Cu)"\)', _blk).group(1)
+    _am = re.search(r'\n\t\t\(at\s+([0-9.-]+)\s+([0-9.-]+)(?:\s+([0-9.-]+))?\)', _blk)
+    assert _am, f"Missing (at ...) on {ref}"
+    return float(_am.group(1)), float(_am.group(2)), float(_am.group(3) or 0.0) % 360.0, _ly
+
+
 def _fp_pads(ref: str) -> dict[str, list[tuple[float, float, float, float, str]]]:
     _blk = _fp_block(ref)
     _out: dict[str, list[tuple[float, float, float, float, str]]] = {}
     for _pm in re.finditer(
-        r'\(pad\s+"([^"]*)"\s+smd\s+\w+\s*\n\s*\(at\s+([0-9.-]+)\s+([0-9.-]+)(?:\s+[0-9.-]+)?\)\s*\n\s*\(size\s+([0-9.-]+)\s+([0-9.-]+)\)(?:(?!\n\t\t\(pad\s).)*?\n\t\t\)',
+        r'\(pad\s+"([^"]*)"\s+(?:smd|thru_hole)\s+\w+\s*\n\s*\(at\s+([0-9.-]+)\s+([0-9.-]+)(?:\s+[0-9.-]+)?\)\s*\n\s*\(size\s+([0-9.-]+)\s+([0-9.-]+)\)(?:(?!\n\t\t\(pad\s).)*?\n\t\t\)',
         _blk, re.S,
     ):
         _pnum, _px, _py, _sw, _sh = _pm.group(1), float(_pm.group(2)), float(_pm.group(3)), float(_pm.group(4)), float(_pm.group(5))
@@ -1089,26 +819,84 @@ def _fp_pads(ref: str) -> dict[str, list[tuple[float, float, float, float, str]]
     return _out
 
 
-# F-01 (P0): J_BT1 (C2845370) genuine JST Pin 1 (west, X=16.950) = GND, Pin 2 (east, X=17.950) = +VBAT,
-# bold '-' (west) and '+' (east) polarity marks on B.SilkS & B.Fab, and SHOPPING_LIST.md synced.
-_jbt_blk = _fp_block("J_BT1")
-_jbt_xy = _fp_at("J_BT1")
+# Edge.Cuts Gerber exact 35.100 x 52.500 mm (X=[1.250, 36.350], Y=[1.250, 53.750])
+_gm1 = (GBR_DIR / "charm-Edge_Cuts.gm1").read_text()
+_ec_xs = [int(m.group(1)) / 1e6 for m in re.finditer(r"X(-?\d+)Y(-?\d+)D0[12]\*", _gm1)]
+_ec_ys = [-int(m.group(2)) / 1e6 for m in re.finditer(r"X(-?\d+)Y(-?\d+)D0[12]\*", _gm1)]
+assert abs((max(_ec_xs) - min(_ec_xs)) - 35.100) < 1e-3 and abs((max(_ec_ys) - min(_ec_ys)) - 52.500) < 1e-3
+assert abs(min(_ec_xs) - 1.250) < 1e-3 and abs(min(_ec_ys) - 1.250) < 1e-3
+_gj = json.loads((GBR_DIR / "charm-job.gbrjob").read_text())
+assert _gj["GeneralSpecs"]["LayerNumber"] == 8 and abs(float(_gj["GeneralSpecs"]["BoardThickness"]) - 1.0) <= 0.02
+
+# J4 exact (18.80, 13.67) F.Cu (kills ME-01) + 0.22x0.50mm pads + -8% (70.56% area) F.Paste + 1.00x0.94mm GND tabs
+_j4_x, _j4_y, _, _j4_ly = _fp_at("J4")
+assert _j4_ly == "F.Cu" and abs(_j4_x - 18.80) < 1e-3 and abs(_j4_y - 13.67) < 1e-3
+_j4_pads = _fp_pads("J4")
+for _sp in range(1, 35):
+    _, _, _pw, _ph, _ = _j4_pads[str(_sp)][0]
+    assert abs(_pw - 0.22) < 1e-3 and abs(_ph - 0.50) < 1e-3
+assert "(solder_paste_margin_ratio -0.08)" in _fp_block("J4")
+for _tn in ("35", "36", "37", "38"):
+    _tx, _ty, _tw, _th, _tnet = _j4_pads[_tn][0]
+    assert abs(abs(_tx) - 4.20) < 1e-3 and abs(abs(_ty) - 0.99) < 1e-3 and abs(_tw - 0.90) < 1e-3 and abs(_th - 0.92) < 1e-3 and _tnet == "GND"
+_gtp = (GBR_DIR / "charm-F_Paste.gtp").read_text()
+_j4_ap = re.search(r"%ADD(\d+)RoundRect,([0-9.]+)X-([0-9.]+)X-([0-9.]+)X", _gtp)
+_j4_aps = [
+    m.group(1) for m in re.finditer(r"%ADD(\d+)RoundRect,([0-9.]+)X-([0-9.]+)X-([0-9.]+)X", _gtp)
+    if abs(2 * (float(m.group(2)) + float(m.group(3))) - 0.1848) < 1e-3
+    and abs(2 * (float(m.group(2)) + float(m.group(4))) - 0.4200) < 1e-3
+]
+assert len(_j4_aps) == 1, f"J4 70.56% (0.1848x0.4200mm) RoundRect F.Paste aperture missing in charm-F_Paste.gtp"
+
+# J1.S1 1.10mm-wide oval PTH slots (>=0.250mm annular ring over 0.60mm slot drill) + inline ESD_USB1 (<=3.0mm from J1)
+_j1_x, _j1_y, _, _j1_ly = _fp_at("J1")
+assert _j1_ly == "B.Cu" and abs(_j1_x - 29.50) < 1e-3
+for _sx, _sy, _sw, _sh, _snet in _fp_pads("J1")["S1"]:
+    assert min(_sw, _sh) >= 1.10 and _snet == "GND", f"J1.S1 annular ring too narrow: {(_sw, _sh, _snet)}"
+_eu_x, _eu_y, _, _eu_ly = _fp_at("ESD_USB1")
+assert _eu_ly == "B.Cu" and _math.hypot(_eu_x - _j1_x, _eu_y - _j1_y) <= 3.0, "ESD_USB1 must sit inline at J1"
+
+# U_EMMC1 full 153/153 NSMD BGA pads + U_PSRAM1 0 F.Cu copper/vias in [-0.25,+0.25]x[-0.95,+0.95] center-paddle keepout
+assert sum(len(v) for v in _fp_pads("U_EMMC1").values()) == 153, "U_EMMC1 must populate all 153/153 BGA pads"
+_ps_x, _ps_y, _, _ps_ly = _fp_at("U_PSRAM1")
+assert _ps_ly == "F.Cu"
+for x1, y1, x2, y2, w, ly, nn in all_segs:
+    if ly == "F.Cu":
+        for _t in (0.0, 0.25, 0.5, 0.75, 1.0):
+            _qx, _qy = x1 + _t * (x2 - x1), y1 + _t * (y2 - y1)
+            assert not (abs(_qx - _ps_x) <= 0.25 + 0.5 * w and abs(_qy - _ps_y) <= 0.95 + 0.5 * w), (
+                f"F.Cu track {nn} enters U_PSRAM1 center paddle keepout at ({_qx:.2f},{_qy:.2f})"
+            )
+for vx, vy, _, _, nn in via_dims:
+    assert not (abs(vx - _ps_x) <= 0.25 + 0.175 and abs(vy - _ps_y) <= 0.95 + 0.175), f"Via {nn} in U_PSRAM1 paddle"
+
+# M1 2x B.Cu wire pads at exact (29.10, 23.00/25.50) clear of lid cradle (32.275, 23.50); ESD_SIM1 on B.Cu; C57<=4mm MK1; 5 FIDs; 13 B.Cu TP_*
+_m1_x, _m1_y, _, _m1_ly = _fp_at("M1")
+assert _m1_ly == "B.Cu" and abs(_m1_x - 29.10) < 1e-3 and abs(_m1_y - 24.25) < 1e-3
+assert _fp_at("ESD_SIM1")[3] == "B.Cu"
+assert _fp_at("U33")[3] == "F.Cu"
+_c57_x, _c57_y, _, _ = _fp_at("C57")
+_mk1_x, _mk1_y, _, _ = _fp_at("MK1")
+_c57_mk1_dist = _math.hypot(_c57_x - _mk1_x, _c57_y - _mk1_y)
+assert _c57_mk1_dist <= 4.0, f"C57 is {_c57_mk1_dist:.2f}mm from MK1 (must be <=4.0mm)"
+fid_refs = sorted(re.findall(r'\(property\s+"Reference"\s+"(FID\d+)"', PCB_TEXT))
+assert fid_refs == ["FID1", "FID2", "FID3", "FID4", "FID6"]
+_EXP_TPS_13 = {
+    "TP_3V3", "TP_3V8", "TP_BOOT1", "TP_EN1", "TP_GND1", "TP_GND2",
+    "TP_MODEM_RX1", "TP_MODEM_TX1", "TP_U0RX1", "TP_U0TX1", "TP_VBAT1", "TP_VBUS1", "TP_VSYS1",
+}
+_tp_found = set(re.findall(r'\(property\s+"Reference"\s+"(TP_[A-Z0-9_]+)"', PCB_TEXT))
+assert _tp_found == _EXP_TPS_13, f"TP_* mismatch: {_tp_found ^ _EXP_TPS_13}"
+for _tpr in sorted(_EXP_TPS_13):
+    _tx, _ty, _, _tly = _fp_at(_tpr)
+    assert _tly == "B.Cu" and _tx >= 28.5 and 29.0 <= _ty <= 46.0, f"{_tpr} at ({_tx},{_ty}) {_tly} not in clear B.Cu bench bay"
+
+# J_BT1 (JST BM03B-ACHSS-GAN-ETF C5118705): Pin 1=GND, Pin 2=BQ_TS, Pin 3=+VBAT, MP=GND, external +/- polarity silk, docs synced
 _jbt_pads = _fp_pads("J_BT1")
-assert abs(_jbt_xy[0] - 17.45) < 1e-3 and abs(_jbt_xy[1] - 43.47) < 1e-3
-assert _jbt_pads["1"][0][4] == "GND" and abs((_jbt_xy[0] - _jbt_pads["1"][0][0]) - 16.95) < 1e-3, f"J_BT1.1 must be west GND: {_jbt_pads['1']}"
-assert _jbt_pads["2"][0][4] == "+VBAT" and abs((_jbt_xy[0] - _jbt_pads["2"][0][0]) - 17.95) < 1e-3, f"J_BT1.2 must be east +VBAT: {_jbt_pads['2']}"
+assert _jbt_pads["1"][0][4] == "GND" and _jbt_pads["2"][0][4] == "BQ_TS" and _jbt_pads["3"][0][4] == "+VBAT"
 assert all(p[4] == "GND" for p in _jbt_pads["MP"])
-for _pol_ly in ("B.SilkS", "B.Fab"):
-    _ly_alt = "B.Silkscreen" if _pol_ly == "B.SilkS" else "B.Fab"
-    _lines = re.findall(
-        rf'\(fp_line\s*\n?\s*\(start\s+([0-9.-]+)\s+([0-9.-]+)\)\s*\n?\s*\(end\s+([0-9.-]+)\s+([0-9.-]+)\)(?:(?!\n\t\t\().)*?\(layer\s+"(?:{_pol_ly}|{_ly_alt})"\)',
-        _jbt_blk,
-        re.S,
-    )
-    # Local +X -> west ('-', 1 horizontal stroke), local -X -> east ('+', 1 horizontal + 1 vertical stroke)
-    assert sum(1 for x1, y1, x2, y2 in _lines if min(float(x1), float(x2)) > 1.0 and abs(float(y1) - float(y2)) < 1e-3) >= 1, f"J_BT1 missing west '-' on {_pol_ly}"
-    assert sum(1 for x1, y1, x2, y2 in _lines if max(float(x1), float(x2)) < -1.0 and abs(float(y1) - float(y2)) < 1e-3) >= 1, f"J_BT1 missing east '+' horiz on {_pol_ly}"
-    assert sum(1 for x1, y1, x2, y2 in _lines if max(float(x1), float(x2)) < -1.0 and abs(float(x1) - float(x2)) < 1e-3) >= 1, f"J_BT1 missing east '+' vert on {_pol_ly}"
+_jbt_blk = _fp_block("J_BT1")
+assert len(re.findall(r'\(fp_line\b(?:(?!\n\t\t\().)*?\(layer\s+"B\.SilkS"\)', _jbt_blk, re.S)) >= 3
 _shop_txt = (ROOT / "docs/SHOPPING_LIST.md").read_text()
 assert "Pin 1 = GND" in _shop_txt and "Pin 2 = BQ_TS" in _shop_txt and "Pin 3 = +VBAT" in _shop_txt
 for _pol_doc in (
@@ -1118,129 +906,391 @@ for _pol_doc in (
 ):
     _ptxt = (ROOT / _pol_doc).read_text()
     for _bad_pol in ("Pin 1 RIGHT=+VBAT", "Pin 2 LEFT=GND", "Pin 1 = +VBAT", "Pin 1=+VBAT"):
-        assert _bad_pol not in _ptxt, f"Stale pre-F-01 reversed J_BT1 polarity {_bad_pol!r} in {_pol_doc}"
-    for _pln in _ptxt.splitlines():
-        if "J_BT1" in _pln or "C2845370" in _pln:
-            assert "Pin 2 = GND" not in _pln and "Pin 2=GND" not in _pln, f"Stale J_BT1 Pin 2=GND in {_pol_doc}: {_pln}"
+        assert _bad_pol not in _ptxt, f"Reversed J_BT1 polarity {_bad_pol!r} in {_pol_doc}"
+_qrows = list(csv.DictReader((ROOT / "hardware/quotes-v6.csv").open()))
+assert "JLC08101H-3313" in _qrows[0]["SKU_or_Code"]
+assert "JLC08101H-3313" in (ROOT / "docs/quotes-v6.md").read_text()
 
-# F-02 (P1): All 60 polarized/multi-pin CPL rotations + Bottom X-mirror + Y-up JLC_CENTROID_OFFSET + EasyEDA pad-overlay check
-_cpl8g = {r["Designator"]: r for r in csv.DictReader((_FAB / "charm_jlcpcb_cpl.csv").open())}
-_bom8g = list(csv.DictReader((_FAB / "charm_jlcpcb_bom.csv").open()))
-assert len(_cpl8g) == 234 and len(_bom8g) == 81
-_ref_lcsc = {ref.strip(): row["LCSC Part #"].strip() for row in _bom8g for ref in row["Designator"].split(",")}
-assert set(_ref_lcsc) == set(_cpl8g)
-_EXP_CPL_60 = {
-    "CBULK1": (270.0, None, None, "Bottom"), "CBULK2": (270.0, None, None, "Bottom"),
-    "CBULK3": (270.0, None, None, "Bottom"), "CBULK4": (270.0, None, None, "Bottom"),
-    "CBULK5": (270.0, None, None, "Bottom"), "U1": (270.0, None, None, "Top"),
-    "U3": (180.0, None, None, "Bottom"), "U5": (0.0, None, None, "Top"),
-    "U6": (180.0, None, None, "Top"), "U7": (270.0, None, None, "Bottom"),
-    "U8": (270.0, None, None, "Bottom"), "U9": (0.0, None, None, "Top"),
-    "U10": (270.0, None, None, "Top"), "U11": (0.0, None, None, "Top"),
-    "U12": (270.0, None, None, "Top"), "U13": (0.0, None, None, "Top"),
-    "U15": (0.0, None, None, "Top"), "U17": (270.0, None, None, "Top"),
-    "U18": (270.0, None, None, "Top"), "U21": (90.0, None, None, "Top"),
-    "U23": (180.0, None, None, "Top"), "U24": (270.0, None, None, "Top"),
-    "U25": (270.0, None, None, "Top"), "U26": (0.0, None, None, "Top"),
-    "U27": (90.0, None, None, "Bottom"), "U28": (270.0, None, None, "Top"),
-    "U29": (0.0, None, None, "Top"), "U30": (90.0, None, None, "Bottom"),
-    "U31": (270.0, None, None, "Bottom"), "U32": (270.0, None, None, "Top"),
-    "U_EMMC1": (90.0, None, None, "Top"), "U_PSRAM1": (270.0, None, None, "Top"),
-    "J1": (0.0, "29.5000mm", "-41.6550mm", "Bottom"),
-    "J3": (180.0, "29.2380mm", "-9.1200mm", "Bottom"),
-    "J4": (0.0, "14.9000mm", "-19.8000mm", "Top"),
-    "J6": (270.0, "3.9000mm", "-19.9500mm", "Bottom"),
-    "J8": (180.0, "8.3300mm", "-38.7000mm", "Bottom"),
-    "J_BT1": (0.0, "17.4500mm", "-43.4700mm", "Bottom"),
-    "J_NFC1": (0.0, None, None, "Bottom"), "J_NFC2": (0.0, None, None, "Bottom"),
-    "ESD_SIM1": (90.0, None, None, "Bottom"), "ESD_USB1": (0.0, None, None, "Bottom"),
-    "ESD_CC1": (270.0, None, None, "Top"), "ESD_CC2": (0.0, None, None, "Top"),
-    "ESD_SIM2": (90.0, None, None, "Top"), "ESD_SW4": (90.0, None, None, "Top"),
-    "F1": (180.0, None, None, "Bottom"), "MK1": (90.0, None, None, "Top"),
-    "M1": (90.0, "29.1000mm", "-24.0250mm", "Bottom"),
-    "ANT2": (0.0, "32.3500mm", "-3.0000mm", "Top"),
-    "Q1": (90.0, None, None, "Top"), "Q3": (180.0, None, None, "Top"),
-    "Q4": (0.0, None, None, "Top"), "SW1": (270.0, None, None, "Bottom"),
-    "SW2": (270.0, None, None, "Bottom"),
-    "SW3": (270.0, "33.5130mm", "-30.8500mm", "Bottom"),
-    "SW4": (270.0, None, None, "Bottom"), "Y1": (90.0, None, None, "Top"),
-    "Y2": (270.0, None, None, "Top"),  # 3D-CHK: C47018482 (1T026000VX) has no EasyEDA/LCEDA pkg; 270 deg assumes SMD2016-4P BL Pin-1
-    "Y3": (0.0, None, None, "Top"),
+# 8d. JLCPCB Fab-Pack: exact 239 CPL == 239 Fab BOM == 239 Master BOM, 83 LCSCs, 0 DNP/M1/SPK1/FID/TP leaks,
+#     separated PTH/NPTH (>=0.20mm + 4 J1 oval slots + 9 NPTH), segmented EPAD paste, populated 239-SMT 3D STEP, renders
+assert (FAB_DIR / "jlcpcb-bom.csv").read_bytes() == (FAB_DIR / "charm_jlcpcb_bom.csv").read_bytes()
+assert (FAB_DIR / "jlcpcb-cpl.csv").read_bytes() == (FAB_DIR / "charm_jlcpcb_cpl.csv").read_bytes()
+cpl_rows = list(csv.DictReader((FAB_DIR / "charm_jlcpcb_cpl.csv").open()))
+fbom_rows = list(csv.DictReader((FAB_DIR / "charm_jlcpcb_bom.csv").open()))
+cpl_set = {r["Designator"] for r in cpl_rows}
+fbom_set = {r for row in fbom_rows for r in row["Designator"].split(",")}
+assert len(cpl_rows) == 239 and cpl_set == fbom_set == bom_smt_refs, f"CPL/BOM drift: {cpl_set ^ bom_smt_refs}"
+assert len(fbom_rows) == 83 and len({r["LCSC Part #"] for r in fbom_rows}) == 83
+for _forbid in ("M1", "SPK1", "RT1", "B2", "DISP1", "CAM1", "BT1", "ANT1", "R_ISO4", "C100", "C101", "C74", "C75"):
+    assert _forbid not in cpl_set and _forbid not in fbom_set, f"Excluded part {_forbid} leaked into JLCPCB PCBA files"
+assert not any(r.startswith(("FID", "TP_")) for r in cpl_set)
+pth_txt = (GBR_DIR / "charm-PTH.drl").read_text()
+npth_txt = (GBR_DIR / "charm-NPTH.drl").read_text()
+pth_tools = [float(m.group(1)) for m in re.finditer(r"^T\d+C([0-9.]+)", pth_txt, re.M)]
+assert min(pth_tools) >= 0.200 and pth_txt.count("M15") == 4
+assert sum(1 for ln in npth_txt.splitlines() if ln.startswith("X")) == 9
+with zipfile.ZipFile(FAB_DIR / "charm_rev_a_gerbers.zip") as zf:
+    znames = set(zf.namelist())
+    for req in (
+        "charm-F_Cu.gtl", "charm-In1_Cu.g1", "charm-In2_Cu.g2", "charm-In3_Cu.g3",
+        "charm-In4_Cu.g4", "charm-In5_Cu.g5", "charm-In6_Cu.g6", "charm-B_Cu.gbl",
+        "charm-F_Mask.gts", "charm-B_Mask.gbs", "charm-F_Paste.gtp", "charm-B_Paste.gbp",
+        "charm-F_Silkscreen.gto", "charm-B_Silkscreen.gbo", "charm-Edge_Cuts.gm1",
+        "charm-PTH.drl", "charm-NPTH.drl",
+    ):
+        assert req in znames, f"Missing {req} in gerbers.zip"
+    assert zf.read("charm-B_Cu.gbl").decode() == (GBR_DIR / "charm-B_Cu.gbl").read_text()
+for pfn in ("charm-F_Paste.gtp", "charm-B_Paste.gbp"):
+    for m in re.finditer(r"%ADD\d+R,([0-9.]+)X([0-9.]+)\*%", (GBR_DIR / pfn).read_text()):
+        assert not (float(m.group(1)) > 2.2 and float(m.group(2)) > 2.2), f"Unsegmented EPAD paste in {pfn}: {m.groups()}"
+# Populated 3D STEP (charm-rev-a1.step + synced charm_rev_a.step): 1 PCB + 239 SMT = 240 top-level assembly occurrences, 0 DNP/TP
+_step_txt = (FAB_DIR / "charm-rev-a1.step").read_text()
+assert _step_txt.startswith("ISO-10303-21;") and (FAB_DIR / "charm_rev_a.step").read_bytes() == (FAB_DIR / "charm-rev-a1.step").read_bytes()
+_step_refs = set(re.findall(r"NEXT_ASSEMBLY_USAGE_OCCURRENCE\('[^']*','([^']*)','',#5,", _step_txt))
+assert len(_step_refs) == 240 and bom_smt_refs.issubset(_step_refs), f"STEP missing SMT refs: {bom_smt_refs - _step_refs}"
+for _req_3d in (
+    "PRODUCT('Hanbo_MC-109-C16-EP16'", "PRODUCT('Quectel_EG800Q_LGA-109'",
+    "PRODUCT('CHIN-BAN_GY071S034_B2B-34P'", "PRODUCT('QFN-56-1EP_7x7mm_P0.4mm_EP4x4mm_ThermalVias'",
+    "PRODUCT('LFBGA-153_11.5x13mm_Layout14x14_P0.5mm'", "PRODUCT('JST_BM03B-ACHSS-GAN-ETF'",
+    "PRODUCT('PulseLarsen_W3008'", "PRODUCT('K3-1311S-F1'",
+    "PRODUCT('Qualcomm_B39162B4327P810_1.4x1.1mm'", "PRODUCT('DAPU_T2016C_2.0x1.6mm'",
+):
+    assert _req_3d in _step_txt, f"Missing 3D package {_req_3d} in charm-rev-a1.step"
+assert (FAB_DIR / "top.png").stat().st_size > 100_000 and (FAB_DIR / "bottom.png").stat().st_size > 100_000
+
+# 8e. Dual pure monolithic GND planes (In1.Cu=0, In6.Cu=0), Kirchhoff PDN (<50mV @ 2.0A burst), 4x >=0.65mm 0-via SW* loops, 90-ohm USB
+_seg_ly_re = lambda _ly: rf'\(segment\s(?:(?!\n\t\)).)*?\(layer\s+"{re.escape(_ly)}"\)'
+assert re.search(_seg_ly_re("F.Cu"), PCB_TEXT, re.S)
+for _gnd_ly in ("In1.Cu", "In6.Cu"):
+    assert not re.search(_seg_ly_re(_gnd_ly), PCB_TEXT, re.S), f"{_gnd_ly} solid GND plane violated by signal segment"
+
+pdn_hi_nets = {"+VBAT", "+VSYS", "VSYS_U8", "MODEM_3V8_PRE", "MODEM_VBAT", "+3V3", "+VBUS"}
+pdn_vias = {n: [(vx, vy) for vx, vy, _, _, nn in via_dims if nn == n] for n in pdn_hi_nets}
+pdn_segs = {n: [(ly, x1, y1, x2, y2, w) for x1, y1, x2, y2, w, ly, nn in all_segs if nn == n] for n in pdn_hi_nets}
+
+
+def _pt_in_poly(px: float, py: float, pts: list[tuple[float, float]]) -> bool:
+    inside = False
+    n = len(pts)
+    for i in range(n):
+        xi, yi = pts[i]
+        xj, yj = pts[(i + 1) % n]
+        if ((yi > py) != (yj > py)) and (px < (xj - xi) * (py - yi) / (yj - yi + 1e-12) + xi):
+            inside = not inside
+    return inside
+
+
+pdn_zones: dict[str, list[tuple[str, tuple[float, float, float, float], list[tuple[float, float]]]]] = {n: [] for n in pdn_hi_nets}
+_ALL_8_CU = {"F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "B.Cu"}
+_ko_seen = 0
+for _zm in re.finditer(r"\(zone\b.*?\n\t\)", PCB_TEXT, re.S):
+    _zb = _zm.group(0)
+    _nm = re.search(r'\(name\s+"([^"]+)"\)', _zb)
+    _zname = _nm.group(1) if _nm else ""
+    assert _zname != "FID_MASK_KO_FID5"
+    if _zname == "ANT2_W3008_8L_POUR_VIA_KO":
+        _lm = re.search(r"\(layers\s+([^)]+)\)", _zb)
+        _zlayers = set(re.findall(r'"([^"]+)"', _lm.group(1))) if _lm else set()
+        assert _zlayers == _ALL_8_CU or "*.Cu" in _zlayers, f"Keepout {_zname} layers {_zlayers} must span all 8 Cu layers"
+        _ko_seen += 1
+    elif _zname in ("ANT2_W3008_SUB_TRACK_KO", "ANT2_W3008_FCU_SOUTH_KO", "U_PSRAM1_CENTER_PADDLE_FCU_KO"):
+        _ko_seen += 1
+    if "(keepout" not in _zb:
+        # All copper zones use thermal-relief spokes (prevents 0402/0603 tombstoning)
+        assert "connect_pads yes" not in _zb, f"Direct full-flood zone without thermal relief: {_zname}"
+        _nnm = re.search(r'\((?:net_name|net)\s+(?:\d+\s+)?"([^"]+)"\)', _zb)
+        _zn = _nnm.group(1) if _nnm else ""
+        for _ply, _pbody in re.findall(r'\(filled_polygon\s*\n?\s*\(layer\s+"([^"]+)"\)(.*?)\n\t\t\)', _zb, re.S):
+            if _ply in ("In1.Cu", "In6.Cu"):
+                assert _zn == "GND", f"Non-GND pour {_zn} on pure GND plane {_ply}"
+            _pts = [(float(a), float(b)) for a, b in re.findall(r"\(xy\s+([0-9.-]+)\s+([0-9.-]+)\)", _pbody)]
+            for _fx, _fy in _pts:
+                assert not (30.36 < _fx < 34.34 and 1.26 < _fy < 5.49), f"Zone {_zn} on {_ply} floods ANT2 keepout at ({_fx},{_fy})"
+            if _zn in pdn_zones and len(_pts) >= 3:
+                _xs, _ys = [p[0] for p in _pts], [p[1] for p in _pts]
+                pdn_zones[_zn].append((_ply, (min(_xs), min(_ys), max(_xs), max(_ys)), _pts))
+assert _ko_seen == 4, f"Expected all 4 ANT2/U_PSRAM1 keepout rule zones, found {_ko_seen}"
+for pnn in pdn_hi_nets:
+    assert pdn_zones[pnn], f"Missing filled copper pour for high-current PDN rail {pnn}"
+    assert len(pdn_vias[pnn]) >= 6, f"Insufficient parallel stitching vias on {pnn}: {len(pdn_vias[pnn])} < 6"
+
+_R_SQ = {"F.Cu": 0.49, "B.Cu": 0.49, "In1.Cu": 0.98, "In2.Cu": 0.98, "In3.Cu": 0.98, "In4.Cu": 0.98, "In5.Cu": 0.98, "In6.Cu": 0.98}
+
+
+def _pdn_r_eff(netname: str, src_xy: list[tuple[str, float, float]], dst_xy: list[tuple[str, float, float]]) -> float:
+    adj: list[list[tuple[int, float]]] = []
+    def _gn() -> int:
+        adj.append([]); return len(adj) - 1
+    def _ar(u: int, v: int, r: float) -> None:
+        if u != v:
+            r = max(r, 1e-4); adj[u].append((v, r)); adj[v].append((u, r))
+    z_nodes = [(ly, bb, pts, _gn()) for ly, bb, pts in pdn_zones[netname]]
+    def _conn_z(ly: str, x: float, y: float, nid: int, is_pv: bool = False) -> None:
+        offs = [(0.0, 0.0)]
+        if is_pv:
+            for rad in (0.18, 0.32, 0.48, 0.62):
+                for a in range(8):
+                    th = a * _math.pi / 4.0
+                    offs.append((rad * _math.cos(th), rad * _math.sin(th)))
+        for zly, (x0, y0, x1, y1), pts, znid in z_nodes:
+            if zly != ly:
+                continue
+            if any(x0 <= x + dx <= x1 and y0 <= y + dy <= y1 and _pt_in_poly(x + dx, y + dy, pts) for dx, dy in offs):
+                _ar(nid, znid, 0.5)
+    pts_by_l: dict[str, list[tuple[float, float, int]]] = {}
+    def _add_pt(ly: str, x: float, y: float, is_pv: bool = False) -> int:
+        lst = pts_by_l.setdefault(ly, [])
+        for ox, oy, onid in lst:
+            if _math.hypot(x - ox, y - oy) < 0.04:
+                if is_pv:
+                    _conn_z(ly, x, y, onid, True)
+                return onid
+        nid = _gn(); lst.append((x, y, nid)); _conn_z(ly, x, y, nid, is_pv); return nid
+    for ly, x1, y1, x2, y2, w in pdn_segs[netname]:
+        L = _math.hypot(x2 - x1, y2 - y1)
+        r = _R_SQ[ly] * (L / max(w, 0.05))
+        u, v = _add_pt(ly, x1, y1), _add_pt(ly, x2, y2)
+        _ar(u, v, r)
+        for k in (0.25, 0.5, 0.75):
+            mx, my = x1 + k * (x2 - x1), y1 + k * (y2 - y1)
+            for zly, (bx0, by0, bx1, by1), pts, znid in z_nodes:
+                if zly == ly and bx0 <= mx <= bx1 and by0 <= my <= by1 and _pt_in_poly(mx, my, pts):
+                    _ar(u, znid, r * k + 0.5); _ar(v, znid, r * (1 - k) + 0.5)
+    for vx, vy in pdn_vias[netname]:
+        hub = _gn()
+        for ly in ("F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "B.Cu"):
+            _ar(hub, _add_pt(ly, vx, vy, True), 1.0)
+    for ly, x1, y1, x2, y2, w in pdn_segs[netname]:
+        L = _math.hypot(x2 - x1, y2 - y1)
+        if L < 1e-4:
+            continue
+        u, v = _add_pt(ly, x1, y1), _add_pt(ly, x2, y2)
+        dx, dy = x2 - x1, y2 - y1
+        for px, py, pnid in pts_by_l.get(ly, ()):
+            if pnid in (u, v):
+                continue
+            t = ((px - x1) * dx + (py - y1) * dy) / (L * L)
+            if 0.01 < t < 0.99 and _math.hypot(px - (x1 + t * dx), py - (y1 + t * dy)) < 0.04:
+                r = _R_SQ[ly] * (L / max(w, 0.05))
+                _ar(u, pnid, r * t); _ar(v, pnid, r * (1 - t))
+    def _attach(xy_list: list[tuple[str, float, float]]) -> set[int]:
+        out = set()
+        for ly, px, py in xy_list:
+            pn = _gn(); _ar(pn, _add_pt(ly, px, py, True), 0.05); _conn_z(ly, px, py, pn, True)
+            for ox, oy, onid in pts_by_l.get(ly, ()):
+                if _math.hypot(px - ox, py - oy) <= 0.35:
+                    _ar(pn, onid, 0.05)
+            out.add(pn)
+        return out
+    s_set, d_set = _attach(src_xy), _attach(dst_xy)
+    G = [{} for _ in range(len(adj))]
+    for u, nbrs in enumerate(adj):
+        for v, r in nbrs:
+            G[u][v] = G[u].get(v, 0.0) + 1.0 / r
+    V = [1.0 if i in s_set else (0.0 if i in d_set else 0.5) for i in range(len(adj))]
+    free = [u for u in range(len(adj)) if u not in s_set and u not in d_set and G[u]]
+    for _ in range(2500):
+        mx = 0.0
+        for u in free:
+            nv = sum(g * V[v] for v, g in G[u].items()) / sum(G[u].values())
+            mx = max(mx, abs(nv - V[u])); V[u] = nv
+        if mx < 1e-7:
+            break
+    I_tot = sum(g * (1.0 - V[v]) for s in s_set for v, g in G[s].items() if v not in s_set)
+    return (1.0 / I_tot) if I_tot > 1e-9 else 999.0
+
+
+r_vbat = _pdn_r_eff("+VBAT", [("B.Cu", 20.30, 52.475)], [("F.Cu", 15.113, 46.20), ("F.Cu", 15.113, 46.70)])
+r_vsys7 = _pdn_r_eff("+VSYS", [("F.Cu", 17.988, 46.20), ("F.Cu", 17.988, 46.70)], [("B.Cu", 16.05, 38.10), ("B.Cu", 16.05, 38.60), ("B.Cu", 16.05, 39.10)])
+r_vsys_iso = _pdn_r_eff("+VSYS", [("F.Cu", 17.988, 46.20), ("F.Cu", 17.988, 46.70)], [("F.Cu", 21.238, 45.20), ("F.Cu", 20.538, 48.95)])
+r_vsys_u8 = _pdn_r_eff("VSYS_U8", [("F.Cu", 23.062, 45.20), ("F.Cu", 22.363, 48.95)], [("B.Cu", 23.30, 38.60), ("B.Cu", 23.30, 39.10)])
+r_m38 = _pdn_r_eff("MODEM_3V8_PRE", [("B.Cu", 26.20, 38.60), ("B.Cu", 26.20, 39.10)], [("F.Cu", 28.95, 42.95), ("F.Cu", 28.95, 43.45)])
+r_mvbat = _pdn_r_eff("MODEM_VBAT", [("F.Cu", 27.05, 42.95), ("F.Cu", 27.05, 43.45)], [("B.Cu", 14.30, 34.35), ("B.Cu", 13.20, 34.35)])
+r_3v3 = _pdn_r_eff("+3V3", [("B.Cu", 20.95, 41.925)], [("F.Cu", 31.15, 9.45), ("F.Cu", 30.75, 9.45), ("F.Cu", 32.40, 14.30)])
+r_vbus = _pdn_r_eff("+VBUS", [("B.Cu", 31.90, 46.775), ("B.Cu", 27.10, 46.775)], [("F.Cu", 17.30, 45.013)])
+assert r_vbat * 2.0 < 50.0 and r_vbat <= 15.0, f"+VBAT R_eff={r_vbat:.2f} mOhm"
+assert r_vsys7 * 2.0 < 50.0 and r_vsys7 <= 15.0, f"+VSYS(U5->U7) R_eff={r_vsys7:.2f} mOhm"
+assert (r_vbat + r_vsys_iso + r_vsys_u8) * 2.0 < 50.0, f"+VBAT->U8 burst drop={(r_vbat+r_vsys_iso+r_vsys_u8)*2.0:.1f} mV >= 50 mV"
+assert r_m38 * 2.0 < 50.0 and r_m38 <= 10.0, f"MODEM_3V8_PRE R_eff={r_m38:.2f} mOhm"
+assert (r_m38 + r_mvbat) * 2.0 < 50.0, f"Combined U8->U13->U3 2.0A burst drop={(r_m38+r_mvbat)*2.0:.1f} mV >= 50 mV"
+assert r_3v3 * 2.0 < 50.0 and r_3v3 <= 15.0, f"+3V3 R_eff={r_3v3:.2f} mOhm"
+assert r_vbus <= 25.0, f"+VBUS R_eff={r_vbus:.2f} mOhm"
+
+# F-03: All 4 U7/U8 TPS63020 buck-boost switch nodes >=0.65mm (max >=0.75mm) on B.Cu with 0 vias, verified in PCB + charm-B_Cu.gbl
+_gbl_txt = (GBR_DIR / "charm-B_Cu.gbl").read_text()
+_gbl_ap = {int(m.group(1)): float(m.group(2)) for m in re.finditer(r"%ADD(\d+)C,([0-9.]+)\*%", _gbl_txt)}
+_cur_ap, _cur_net, _in_reg = None, None, False
+_sw_gbl: dict[str, list[float]] = {_n: [] for _n in ("SW1_3V8", "SW2_3V8", "SW1_3V3", "SW2_3V3")}
+for _ln in _gbl_txt.splitlines():
+    if _ln.startswith("G36*"): _in_reg = True; continue
+    if _ln.startswith("G37*"): _in_reg = False; continue
+    if _ln.startswith("%TO.N,") and _ln.endswith("*%"): _cur_net = _ln[6:-2]; continue
+    if _ln.startswith("%TD"): _cur_net = None; continue
+    _dm = re.match(r"D(\d+)\*$", _ln)
+    if _dm and int(_dm.group(1)) >= 10: _cur_ap = int(_dm.group(1)); continue
+    if _ln.endswith("D01*") and not _in_reg and _cur_net in _sw_gbl:
+        _sw_gbl[_cur_net].append(_gbl_ap[_cur_ap])
+for _swn, _ws in _sw_gbl.items():
+    _psegs = [(w, ly) for _, _, _, _, w, ly, nn in all_segs if nn == _swn]
+    assert len(_psegs) >= 3 and all(w >= 0.65 and ly == "B.Cu" for w, ly in _psegs), f"{_swn} PCB: {_psegs}"
+    assert not any(nn == _swn for _, _, _, _, nn in via_dims), f"{_swn} must have 0 vias"
+    assert len(_ws) >= 3 and min(_ws) >= 0.65 and max(_ws) >= 0.75, f"charm-B_Cu.gbl {_swn}: {_ws}"
+
+# F-04 & F-06: Live PCB pad nets on U13.4 (MODEM_3V8_PRE) & R24.1 (+3V3_DISP)
+assert _fp_pads("U13")["4"][0][4] == "MODEM_3V8_PRE"
+assert _fp_pads("R24")["1"][0][4] == "+3V3_DISP"
+
+# 90-ohm USB 2.0 diff pair (JLC08101H-3313 w=0.100mm, skew <0.50mm, 0 In1/In6 segments, coupled In2.Cu stripline trunk)
+usb_lens = {un: sum(_math.hypot(x2 - x1, y2 - y1) for x1, y1, x2, y2, w, ly, nn in all_segs if nn == un) for un in ("USB_D_P", "USB_D_N")}
+for _un in ("USB_D_P", "USB_D_N"):
+    _usegs = [(w, ly) for _, _, _, _, w, ly, nn in all_segs if nn == _un]
+    assert _usegs and all(abs(w - 0.100) < 0.002 and ly not in ("In1.Cu", "In6.Cu") for w, ly in _usegs)
+usb_skew = abs(usb_lens["USB_D_P"] - usb_lens["USB_D_N"])
+assert usb_skew < 0.50, f"USB diff skew {usb_skew:.3f}mm >= 0.50mm"
+
+# 8f. F-02: All 57/57 polarized/multi-pin CPL rotations + 100% official EasyEDA 0-deg Pin-1 pad overlay (<=0.30mm) + 182 2-pin passives
+_cpl_map = {r["Designator"]: r for r in cpl_rows}
+_EXP_CPL_57 = {
+    'ANT2': (180.0, '32.3500mm', '-2.4500mm', 'Top'),
+    'CBULK1': (0.0, None, None, 'Bottom'),
+    'CBULK2': (0.0, None, None, 'Bottom'),
+    'CBULK3': (0.0, None, None, 'Bottom'),
+    'CBULK4': (0.0, None, None, 'Bottom'),
+    'CBULK5': (0.0, None, None, 'Bottom'),
+    'ESD_CC1': (90.0, None, None, 'Bottom'),
+    'ESD_CC2': (90.0, None, None, 'Bottom'),
+    'ESD_SIM1': (90.0, None, None, 'Bottom'),
+    'ESD_SIM2': (90.0, None, None, 'Bottom'),
+    'ESD_SW4': (90.0, None, None, 'Top'),
+    'ESD_USB1': (180.0, None, None, 'Bottom'),
+    'F1': (270.0, None, None, 'Bottom'),
+    'J1': (0.0, '29.5000mm', '-49.3550mm', 'Bottom'),
+    'J3': (180.0, '29.2380mm', '-9.1200mm', 'Bottom'),
+    'J4': (0.0, '18.8000mm', '-13.6700mm', 'Top'),
+    'J6': (180.0, '10.5000mm', '-14.7500mm', 'Bottom'),
+    'J8': (180.0, '8.3800mm', '-46.2000mm', 'Bottom'),
+    'J_BT1': (180.0, '19.1000mm', '-50.6000mm', 'Bottom'),
+    'MK1': (90.0, None, None, 'Top'),
+    'Q1': (90.0, None, None, 'Top'),
+    'Q3': (270.0, None, None, 'Top'),
+    'Q4': (270.0, None, None, 'Top'),
+    'SW1': (270.0, '34.5700mm', '-9.5000mm', 'Bottom'),
+    'SW2': (270.0, '34.5700mm', '-15.6000mm', 'Bottom'),
+    'SW3': (270.0, '32.6630mm', '-30.8500mm', 'Bottom'),
+    'SW4': (270.0, '34.5700mm', '-21.7000mm', 'Bottom'),
+    'U1': (270.0, None, None, 'Top'),
+    'U10': (270.0, None, None, 'Top'),
+    'U12': (270.0, None, None, 'Top'),
+    'U13': (180.0, None, None, 'Top'),
+    'U15': (0.0, None, None, 'Top'),
+    'U17': (270.0, None, None, 'Top'),
+    'U18': (270.0, None, None, 'Top'),
+    'U21': (270.0, None, None, 'Top'),
+    'U23': (180.0, None, None, 'Top'),
+    'U24': (270.0, None, None, 'Top'),
+    'U25': (270.0, None, None, 'Top'),
+    'U26': (0.0, None, None, 'Top'),
+    'U27': (90.0, None, None, 'Bottom'),
+    'U28': (270.0, None, None, 'Top'),
+    'U29': (0.0, None, None, 'Top'),
+    'U3': (180.0, None, None, 'Bottom'),
+    'U30': (180.0, None, None, 'Bottom'),
+    'U31': (270.0, None, None, 'Bottom'),
+    'U32': (180.0, None, None, 'Top'),
+    'U33': (180.0, None, None, 'Top'),
+    'U5': (0.0, None, None, 'Top'),
+    'U6': (180.0, None, None, 'Top'),
+    'U7': (270.0, None, None, 'Bottom'),
+    'U8': (270.0, None, None, 'Bottom'),
+    'U9': (0.0, None, None, 'Top'),
+    'U_EMMC1': (0.0, None, None, 'Top'),
+    'U_PSRAM1': (270.0, None, None, 'Top'),
+    'Y1': (90.0, None, None, 'Top'),
+    'Y2': (270.0, None, None, 'Top'),
+    'Y3': (0.0, None, None, 'Top'),
 }
-assert len(_EXP_CPL_60) == 60
-for _ref, (_erot, _emx, _emy, _elay) in _EXP_CPL_60.items():
-    _row = _cpl8g[_ref]
+assert len(_EXP_CPL_57) == 57
+for _ref, (_erot, _emx, _emy, _elay) in _EXP_CPL_57.items():
+    _row = _cpl_map[_ref]
     assert abs(float(_row["Rotation"]) - _erot) < 1e-3 and _row["Layer"] == _elay, f"CPL {_ref} mismatch: {_row}"
     if _emx is not None:
-        assert _row["Mid X"] == _emx, f"CPL {_ref} Mid X {_row['Mid X']} != {_emx}"
-    if _emy is not None:
-        assert _row["Mid Y"] == _emy, f"CPL {_ref} Mid Y {_row['Mid Y']} != {_emy}"
-# Verify all remaining 174 symmetric 2-pin passives preserve exact Y-up centroid & mod-180 body axis (234/234 total)
-_pas_checked = 0
-for _pref, _prow in _cpl8g.items():
-    if _pref in _EXP_CPL_60:
-        continue
-    _pblk = _fp_block(_pref)
-    _am = re.search(r'\n\t\t\(at\s+([0-9.-]+)\s+([0-9.-]+)(?:\s+([0-9.-]+))?\)', _pblk)
-    assert _am, f"Missing (at ...) on {_pref}"
-    _px, _py, _pkrot = float(_am.group(1)), float(_am.group(2)), float(_am.group(3) or 0.0) % 360.0
-    _exp_axis = (_pkrot if _prow["Layer"] == "Top" else (180.0 - _pkrot)) % 180.0
-    assert _prow["Mid X"] == f"{_px:.4f}mm" and _prow["Mid Y"] == f"{-_py:.4f}mm", f"Passive CPL centroid mismatch {_pref}: {_prow}"
-    assert abs((float(_prow["Rotation"]) % 180.0) - _exp_axis) < 1e-3, f"Passive CPL axis mismatch {_pref}: {_prow} vs krot={_pkrot}"
-    _pas_checked += 1
-assert _pas_checked == 174, f"Expected 174 2-pin passives, checked {_pas_checked}"
+        assert _row["Mid X"] == _emx and _row["Mid Y"] == _emy, f"CPL {_ref} XY mismatch: {_row}"
 
-# Deterministic official EasyEDA 0-deg Pin-1 -> KiCad world-XY pad-overlay verification (F-02, 42/42 backed placements):
-# Maps each official EasyEDA 0-deg reference pad (x_ee, y_ee_down) via CPL (Mid X, Mid Y, Layer, Rotation)
-# directly into KiCad world coords and asserts sub-0.35 mm agreement with actual PCB pad center.
-# (Y2 C47018482 has no public EasyEDA/LCEDA package and is intentionally excluded here as mandatory Gate-2 3D-CHK.)
+_pas_checked = 0
+for _pref, _prow in _cpl_map.items():
+    if _pref in _EXP_CPL_57:
+        continue
+    _px, _py, _pkrot, _ = _fp_at(_pref)
+    _exp_axis = (_pkrot if _prow["Layer"] == "Top" else (180.0 - _pkrot)) % 180.0
+    assert _prow["Mid X"] == f"{_px:.4f}mm" and _prow["Mid Y"] == f"{-_py:.4f}mm", f"Passive CPL centroid {_pref}: {_prow}"
+    assert abs((float(_prow["Rotation"]) % 180.0) - _exp_axis) < 1e-3, f"Passive CPL axis {_pref}: {_prow} vs krot={_pkrot}"
+    _pas_checked += 1
+assert _pas_checked == 182, f"Expected 182 2-pin passives (57+182=239), checked {_pas_checked}"
+
 _EE_PIN1_LOCAL = {
-    "J1": ("A1B12", -3.239, -2.575, 32.700, 39.075),     # C22374573 err=0.039mm
-    "M1": ("2->1", 1.525, 1.600, 27.500, 22.500),        # C2894731  err=0.000mm
-    "SW3": ("1", -3.000, -1.037, 32.475, 27.850),        # C2911497  err=0.001mm
-    "J3": ("sig", -0.763, -0.001, 28.475, 9.120),        # C88373    err=0.001mm
-    "J6": ("1", -5.750, -1.350, 2.550, 14.200),          # C2856821  err=0.000mm
-    "J8": ("SW", -5.850, 6.450, 2.480, 32.250),          # C720512   err=0.000mm
-    "J_BT1": ("east", -0.500, -1.400, 17.950, 42.015),   # C2845370  err=0.055mm
-    "CBULK1": ("1", 1.804, 0.000, 21.150, 37.790),       # C600583   err=0.264mm
-    "U1": ("1", -3.408, -2.600, 31.600, 11.450),         # C2913196  err=0.042mm
-    "U3": ("1", -7.250, -6.600, 11.100, 27.600),         # C20068931 err=0.150mm
-    "U5": ("1", -1.500, -0.750, 14.762, 34.650),         # C54313    err=0.062mm
-    "U6": ("1", -0.750, 0.938, 11.550, 35.250),          # C2682616  err=0.012mm
-    "U7": ("1", -1.500, 1.450, 18.800, 31.250),          # C15483    err=0.000mm
-    "U8": ("1", -1.500, 1.450, 26.350, 30.850),          # C15483    err=0.000mm
-    "U9": ("1", -0.748, 1.500, 31.050, 33.438),          # C910544   err=0.062mm
-    "U10": ("1", 1.170, 0.750, 5.850, 41.663),           # C2836813  err=0.093mm
-    "U11": ("A1", -0.520, -0.400, 31.280, 35.550),       # C5267457  err=0.000mm
-    "U12": ("1", -1.000, 2.350, 15.190, 2.200),          # C425927   err=0.200mm
-    "U13": ("1", -0.928, -0.750, 21.150, 33.250),        # C122837   err=0.022mm
-    "U15": ("1", -2.000, -1.250, 19.650, 26.350),        # C2669654  err=0.050mm
-    "U17": ("1", -0.600, 0.782, 25.450, 8.550),          # C779392   err=0.018mm
-    "U18": ("A1", -0.200, 0.200, 27.350, 35.800),        # C2150095  err=0.000mm
-    "U21": ("1", 1.300, 0.950, 23.050, 2.312),           # C130823   err=0.162mm
-    "U23": ("1", 1.403, 0.750, 8.100, 31.050),           # C5217871  err=0.003mm
-    "U25": ("1", -1.250, 1.942, 12.363, 26.350),         # C555456   err=0.005mm
-    "U27": ("1", 1.200, 0.951, 29.100, 34.873),          # C22435115 err=0.063mm
-    "U29": ("1", -2.500, -1.800, 27.750, 22.200),        # C500608   err=0.100mm
-    "U30": ("1", -0.500, 0.418, 29.700, 18.500),         # C28043    err=0.082mm
-    "U31": ("1", 0.200, 0.400, 28.600, 15.050),          # C3312945  err=0.000mm
-    "U_EMMC1": ("A1", -3.250, -3.250, 14.950, 14.700),   # C2803245  err=0.000mm
-    "U_PSRAM1": ("1", -0.750, 1.400, 23.275, 19.800),    # C3040877  err=0.125mm
-    "ESD_SIM1": ("1", -0.651, 1.000, 4.362, 30.650),     # C703691   err=0.162mm
-    "ESD_USB1": ("1", -0.950, 1.149, 22.500, 41.958),    # C7519     err=0.011mm
-    "F1": ("in", -0.525, 0.000, 29.962, 13.100),         # C498204   err=0.063mm
-    "MK1": ("1", -1.286, 0.900, 13.520, 4.664),          # C5656610  err=0.078mm
-    "ANT2": ("1", -2.500, 0.000, 29.900, 3.000),         # C2917719  err=0.050mm
-    "Q1": ("1", 1.150, 0.950, 26.220, 2.513),            # C15127    err=0.213mm
-    "Q3": ("1", 0.350, 0.225, 2.650, 21.775),            # C49009905 err=0.000mm
-    "Q4": ("1", 0.350, 0.225, 25.560, 37.970),           # C49009905 err=0.000mm
-    "SW1": ("1", -1.800, -0.750, 33.850, 7.650),         # C388883   err=0.058mm (plunger +Y_EE -> +X east)
-    "Y1": ("1", -0.700, 0.550, 35.175, 13.625),          # C7420784  err=0.035mm
-    "Y3": ("1", -1.250, 0.000, 27.300, 28.550),          # C32346    err=0.000mm
+    'ANT2': ('2', 1.478, 0.000, 30.750, 2.450),  # C581402 err=0.122mm
+    'CBULK1': ('1', 1.804, 0.000, 16.210, 46.300),  # C600583 err=0.264mm
+    'CBULK2': ('1', 1.804, 0.000, 3.760, 19.800),  # C600583 err=0.264mm
+    'CBULK3': ('1', 1.804, 0.000, 3.760, 23.600),  # C600583 err=0.264mm
+    'CBULK4': ('1', 1.804, 0.000, 3.760, 27.400),  # C600583 err=0.264mm
+    'CBULK5': ('1', 1.804, 0.000, 3.760, 31.200),  # C600583 err=0.264mm
+    'ESD_CC1': ('1', -0.325, 0.000, 31.800, 45.100),  # C84374 err=0.025mm
+    'ESD_CC2': ('1', -0.325, 0.000, 27.000, 45.100),  # C84374 err=0.025mm
+    'ESD_SIM1': ('1', -0.651, 1.000, 4.362, 37.850),  # C703691 err=0.162mm
+    'ESD_SIM2': ('1', -0.325, 0.000, 7.800, 37.550),  # C84374 err=0.025mm
+    'ESD_SW4': ('1', -0.325, 0.000, 34.700, 25.250),  # C84374 err=0.025mm
+    'ESD_USB1': ('1', -0.700, -0.500, 28.760, 45.250),  # C1972959 err=0.040mm
+    'F1': ('1', -0.500, 0.000, 28.500, 17.850),  # C2650956 err=0.000mm
+    'J1': ('1', -5.620, -1.425, 35.120, 48.050),  # C22374573 err=0.120mm
+    'J3': ('3', 0.762, 1.475, 30.000, 7.645),  # C88373 err=0.000mm
+    'J4': ('34', 3.200, -1.200, 22.000, 12.470),  # C49451423 err=0.000mm
+    'J6': ('1', -5.750, -1.350, 4.750, 16.100),  # C2856821 err=0.000mm
+    'J8': ('1', -3.175, -6.450, 5.205, 52.650),  # C720512 err=0.000mm
+    'J_BT1': ('1', -1.200, -1.862, 17.900, 52.475),  # C5118705 err=0.013mm
+    'MK1': ('1', -1.286, 0.900, 13.520, 4.664),  # C5656610 err=0.078mm
+    'Q1': ('1', 1.150, 0.950, 27.100, 2.513),  # C15127 err=0.213mm
+    'Q3': ('1', 0.350, 0.225, 11.975, 39.750),  # C49009905 err=0.000mm
+    'Q4': ('1', 0.350, 0.225, 11.975, 41.750),  # C49009905 err=0.000mm
+    'SW1': ('1', -1.800, -0.750, 33.850, 7.650),  # C388883 err=0.058mm
+    'SW2': ('1', -1.800, -0.750, 33.850, 13.750),  # C388883 err=0.058mm
+    'SW3': ('1', -3.000, -1.037, 31.625, 27.850),  # C2911497 err=0.001mm
+    'SW4': ('1', -1.800, -0.750, 33.850, 19.850),  # C388883 err=0.058mm
+    'U1': ('1', -3.408, -2.600, 31.550, 9.450),  # C2913196 err=0.042mm
+    'U10': ('1', 1.170, 0.750, 4.450, 51.663),  # C2836813 err=0.093mm
+    'U12': ('1', -1.000, 2.350, 15.250, 2.200),  # C425927 err=0.200mm
+    'U13': ('1', -0.928, -0.750, 28.950, 43.450),  # C122837 err=0.022mm
+    'U15': ('1', -2.000, -1.250, 3.700, 38.550),  # C2669654 err=0.050mm
+    'U17': ('1', -0.600, 0.782, 22.300, 8.600),  # C779392 err=0.018mm
+    'U18': ('A1', -0.200, 0.200, 28.100, 3.250),  # C2655476 err=0.000mm
+    'U21': ('1', -0.950, 1.100, 21.462, 2.500),  # C2863639 err=0.038mm
+    'U23': ('1', 1.403, 0.750, 2.900, 32.650),  # C5217871 err=0.003mm
+    'U24': ('A1', -0.200, 0.200, 18.600, 16.500),  # C2655476 err=0.000mm
+    'U25': ('1', -1.250, 1.942, 8.262, 33.150),  # C555456 err=0.004mm
+    'U26': ('1', -2.000, -1.250, 7.650, 44.150),  # C2669654 err=0.050mm
+    'U27': ('1', 1.100, 0.950, 21.250, 13.363),  # C2867152 err=0.037mm
+    'U28': ('A1', -0.200, 0.200, 24.000, 41.600),  # C2655476 err=0.000mm
+    'U29': ('1', -2.500, -1.800, 19.000, 33.800),  # C500608 err=0.100mm
+    'U3': ('1', -7.250, -6.600, 9.400, 32.900),  # C20068931 err=0.150mm
+    'U30': ('1', -0.500, 0.418, 27.500, 27.100),  # C28043 err=0.082mm
+    'U31': ('1', 0.200, 0.400, 28.400, 15.050),  # C3312945 err=0.000mm
+    'U32': ('1', 1.403, 0.750, 12.200, 7.450),  # C5217871 err=0.003mm
+    'U33': ('1', 1.403, 0.750, 14.850, 41.550),  # C5186957 err=0.003mm
+    'U5': ('1', -1.500, -0.750, 15.113, 45.700),  # C54313 err=0.063mm
+    'U6': ('1', -0.750, 0.938, 17.150, 49.850),  # C2682616 err=0.013mm
+    'U7': ('1', -1.500, 1.450, 18.950, 37.100),  # C15483 err=0.000mm
+    'U8': ('1', -1.500, 1.450, 26.200, 37.100),  # C15483 err=0.000mm
+    'U9': ('1', -0.748, 1.500, 18.150, 9.588),  # C910544 err=0.062mm
+    'U_EMMC1': ('A1', -3.250, -3.250, 7.950, 21.250),  # C2803245 err=0.000mm
+    'U_PSRAM1': ('1', -0.750, 1.400, 32.575, 18.550),  # C3040877 err=0.125mm
+    'Y1': ('1', -0.700, 0.550, 35.225, 13.275),  # C7420784 err=0.035mm
+    'Y2': ('1', -0.900, 0.600, 15.588, 34.090),  # C7503005 err=0.016mm
+    'Y3': ('1', -1.275, 0.000, 18.550, 39.850),  # C48616912 err=0.025mm
+
 }
-assert len(_EE_PIN1_LOCAL) == 42 and "Y2" not in _EE_PIN1_LOCAL
+assert len(_EE_PIN1_LOCAL) == 57
+_ee_max_err = 0.0
 for _ref, (_pin, _ex, _ey, _kx, _ky) in _EE_PIN1_LOCAL.items():
-    _row = _cpl8g[_ref]
+    _row = _cpl_map[_ref]
     _mx = float(_row["Mid X"].removesuffix("mm"))
     _my = -float(_row["Mid Y"].removesuffix("mm"))
     _rad = _math.radians(float(_row["Rotation"]))
@@ -1249,61 +1299,10 @@ for _ref, (_pin, _ex, _ey, _kx, _ky) in _EE_PIN1_LOCAL.items():
     if _row["Layer"] == "Bottom":
         _rx = -_rx
     _err = _math.hypot((_mx + _rx) - _kx, (_my + _ry) - _ky)
-    assert _err <= 0.35, f"EasyEDA overlay {_ref}.{_pin}: CPL placed at ({_mx+_rx:.3f},{_my+_ry:.3f}) vs PCB ({_kx:.3f},{_ky:.3f}), err={_err:.3f}mm"
+    _ee_max_err = max(_ee_max_err, _err)
+    assert _err <= 0.30, f"EasyEDA overlay {_ref}.{_pin}: err={_err:.3f}mm > 0.30mm"
 
-# F-03 (P1): All 4 buck-boost switch nodes >= 0.65 mm on B.Cu with 0 vias, verified in PCB + real charm-B_Cu.gbl
-for _swn in ("SW1_3V8", "SW2_3V8", "SW1_3V3", "SW2_3V3"):
-    _segs = re.findall(
-        rf'\(segment\s(?:(?!\n\t\().)*?\(width\s+([0-9.]+)\)\s*\n\s*\(layer\s+"([^"]+)"\)\s*\n\s*\(net\s+(?:\d+\s+)?"{_swn}"\)',
-        PCB_TEXT, re.S,
-    )
-    assert len(_segs) >= 3, f"{_swn} missing segments"
-    assert all(float(_w) >= 0.65 and _ly == "B.Cu" for _w, _ly in _segs), f"{_swn} narrow/non-B.Cu segment: {_segs}"
-    assert not re.search(rf'\(via\s(?:(?!\n\t\().)*?\(net\s+(?:\d+\s+)?"{_swn}"\)', PCB_TEXT, re.S), f"{_swn} must have 0 vias"
-import zipfile as _zf8g
-_gbl_txt = (_FAB / "gerbers/charm-B_Cu.gbl").read_text()
-with _zf8g.ZipFile(_FAB / "charm_rev_a_gerbers.zip") as _z8g:
-    assert _z8g.read("charm-B_Cu.gbl").decode() == _gbl_txt, "charm_rev_a_gerbers.zip out of sync with charm-B_Cu.gbl"
-_gbl_ap = {int(m.group(1)): float(m.group(2)) for m in re.finditer(r"%ADD(\d+)C,([0-9.]+)\*%", _gbl_txt)}
-_cur_ap, _cur_net, _in_reg = None, None, False
-_sw_gbl: dict[str, list[float]] = {_n: [] for _n in ("SW1_3V8", "SW2_3V8", "SW1_3V3", "SW2_3V3")}
-for _ln in _gbl_txt.splitlines():
-    if _ln.startswith("G36*"):
-        _in_reg = True; continue
-    if _ln.startswith("G37*"):
-        _in_reg = False; continue
-    if _ln.startswith("%TO.N,") and _ln.endswith("*%"):
-        _cur_net = _ln[6:-2]; continue
-    if _ln.startswith("%TD"):
-        _cur_net = None; continue
-    _dm = re.match(r"D(\d+)\*$", _ln)
-    if _dm and int(_dm.group(1)) >= 10:
-        _cur_ap = int(_dm.group(1)); continue
-    if _ln.endswith("D01*") and not _in_reg and _cur_net in _sw_gbl:
-        assert _cur_ap in _gbl_ap, f"charm-B_Cu.gbl {_cur_net} uses non-circular draw aperture D{_cur_ap}"
-        _sw_gbl[_cur_net].append(_gbl_ap[_cur_ap])
-for _swn, _ws in _sw_gbl.items():
-    assert len(_ws) >= 3 and min(_ws) >= 0.65 and max(_ws) >= 0.75, f"charm-B_Cu.gbl {_swn} switch strokes invalid: {_ws}"
-
-# F-04 (P1) & F-06 (P2): Live PCB pad nets on U13.4 (MODEM_3V8_PRE) & R24.1 (+3V3_DISP)
-assert _fp_pads("U13")["4"][0][4] == "MODEM_3V8_PRE", "U13.4 (VBIAS) must be tied to MODEM_3V8_PRE on PCB"
-assert _fp_pads("R24")["1"][0][4] == "+3V3_DISP", "R24.1 (OLED_CS_N pull-up) must be tied to +3V3_DISP on PCB"
-
-# F-07 (P2) & F-09 (P2): Live PCB footprint sync + ANT2 copper-to-edge >=0.25 mm + 7-layer Gerber ANT2 keepout == 0
-_j8_pads = _fp_pads("J8")
-_j8_c1_y = _j8_pads["C1"][0][1]
-_j8_sw_y = _j8_pads["SW"][0][1]
-_j8_gnd_ys = sorted({round(p[1], 3) for p in _j8_pads["GND"]})
-assert abs(abs(_j8_gnd_ys[1] - _j8_c1_y) - 4.10) < 1e-3 and abs(abs(_j8_sw_y - _j8_gnd_ys[1]) - 8.80) < 1e-3, f"J8 rows {_j8_c1_y}/{_j8_gnd_ys}/{_j8_sw_y}"
-_ant2_xy = _fp_at("ANT2")
-_ant2_pads = _fp_pads("ANT2")
-_ant2_gap = (_ant2_pads["2"][0][0] - _ant2_pads["2"][0][2] / 2) - (_ant2_pads["1"][0][0] + _ant2_pads["1"][0][2] / 2)
-_ant2_east_clr = 36.35 - (_ant2_xy[0] + _ant2_pads["2"][0][0] + _ant2_pads["2"][0][2] / 2)
-assert abs(_ant2_gap - 3.90) < 1e-3 and _ant2_east_clr >= 0.25, f"ANT2 gap={_ant2_gap:.3f}mm east_clr={_ant2_east_clr:.3f}mm"
-_j4_pads = _fp_pads("J4")
-for _tn in ("35", "36", "37", "38"):
-    _tx, _ty, _tw, _th, _tnet = _j4_pads[_tn][0]
-    assert abs(abs(_tx) - 4.15) < 1e-3 and abs(abs(_ty) - 1.01) < 1e-3 and abs(_tw - 1.00) < 1e-3 and abs(_th - 0.94) < 1e-3 and _tnet == "GND"
+# 8g. Real 7-layer Gerber ANT2 keepout verification (0 flashes, 0 traces, 0 dark copper pour in (30.36,1.26)..(34.34,5.49))
 def _seg_hits_rect(ax: float, ay: float, bx: float, by: float, x0: float, y0: float, x1: float, y1: float) -> bool:
     t0, t1, dx, dy = 0.0, 1.0, bx - ax, by - ay
     for p, q in ((-dx, ax - x0), (dx, x1 - ax), (-dy, ay - y0), (dy, y1 - ay)):
@@ -1323,33 +1322,18 @@ def _seg_hits_rect(ax: float, ay: float, bx: float, by: float, x0: float, y0: fl
     return t0 <= t1
 
 
-def _pt_in_poly(px: float, py: float, poly: list[tuple[float, float]]) -> bool:
-    inside = False
-    n = len(poly)
-    for i in range(n):
-        x1, y1 = poly[i]
-        x2, y2 = poly[(i + 1) % n]
-        if (y1 > py) != (y2 > py) and px < (x2 - x1) * (py - y1) / (y2 - y1) + x1:
-            inside = not inside
-    return inside
-
-
-_KO_X0, _KO_Y0, _KO_X1, _KO_Y1 = 28.36, 1.26, 36.34, 6.39
-_KO_PROBES = [(28.50, 1.40), (32.35, 3.00), (36.20, 1.40), (28.50, 6.25), (36.20, 6.25), (32.35, 6.25)]
+_KO_X0, _KO_Y0, _KO_X1, _KO_Y1 = 30.36, 1.26, 34.34, 5.49
+_KO_PROBES = [(30.50, 1.40), (32.35, 2.45), (34.20, 1.40), (30.50, 5.35), (34.20, 5.35), (32.35, 4.50)]
 for _gfn in ("charm-In1_Cu.g1", "charm-In2_Cu.g2", "charm-In3_Cu.g3", "charm-In4_Cu.g4", "charm-In5_Cu.g5", "charm-In6_Cu.g6", "charm-B_Cu.gbl"):
     _gx = _gy = 0.0
     _dark, _in_reg, _poly = True, False, []
     _polys: list[tuple[bool, list[tuple[float, float]]]] = []
-    for _ln in (_FAB / "gerbers" / _gfn).read_text().splitlines():
-        if _ln.startswith("%LPD"):
-            _dark = True; continue
-        if _ln.startswith("%LPC"):
-            _dark = False; continue
-        if _ln.startswith("G36*"):
-            _in_reg, _poly = True, []; continue
+    for _ln in (GBR_DIR / _gfn).read_text().splitlines():
+        if _ln.startswith("%LPD"): _dark = True; continue
+        if _ln.startswith("%LPC"): _dark = False; continue
+        if _ln.startswith("G36*"): _in_reg, _poly = True, []; continue
         if _ln.startswith("G37*"):
-            if len(_poly) >= 3:
-                _polys.append((_dark, _poly))
+            if len(_poly) >= 3: _polys.append((_dark, _poly))
             _in_reg, _poly = False, []; continue
         _cm = re.match(r"(?:X(-?\d+))?(?:Y(-?\d+))?D0([123])\*$", _ln)
         if _cm:
@@ -1358,8 +1342,7 @@ for _gfn in ("charm-In1_Cu.g1", "charm-In2_Cu.g2", "charm-In3_Cu.g3", "charm-In4
             _op = int(_cm.group(3))
             if _in_reg:
                 if _op == 2:
-                    if len(_poly) >= 3:
-                        _polys.append((_dark, _poly))
+                    if len(_poly) >= 3: _polys.append((_dark, _poly))
                     _poly = [(_nx, _ny)]
                 elif _op == 1:
                     _poly.append((_nx, _ny))
@@ -1367,9 +1350,8 @@ for _gfn in ("charm-In1_Cu.g1", "charm-In2_Cu.g2", "charm-In3_Cu.g3", "charm-In4
                 if _op == 3:
                     assert not (_KO_X0 < _nx < _KO_X1 and _KO_Y0 < _ny < _KO_Y1), f"{_gfn} flash in ANT2 keepout ({_nx},{_ny})"
                 elif _op == 1:
-                    assert not _seg_hits_rect(_gx, _gy, _nx, _ny, _KO_X0, _KO_Y0, _KO_X1, _KO_Y1), f"{_gfn} trace crosses ANT2 keepout ({_gx},{_gy})->({_nx},{_ny})"
+                    assert not _seg_hits_rect(_gx, _gy, _nx, _ny, _KO_X0, _KO_Y0, _KO_X1, _KO_Y1), f"{_gfn} trace in ANT2 keepout"
             _gx, _gy = _nx, _ny
-    # Verify net Gerber polarity at all keepout probes AND zero dark region edges crossing ANT2 keepout
     for _px, _py in _KO_PROBES:
         _lit = False
         for _pdark, _pts in _polys:
@@ -1385,6 +1367,11 @@ for _gfn in ("charm-In1_Cu.g1", "charm-In2_Cu.g2", "charm-In3_Cu.g3", "charm-In4
         for _i in range(len(_pts)):
             _ax, _ay = _pts[_i]
             _bx, _by = _pts[(_i + 1) % len(_pts)]
-            assert not _seg_hits_rect(_ax, _ay, _bx, _by, _KO_X0, _KO_Y0, _KO_X1, _KO_Y1), f"{_gfn} pour edge enters ANT2 keepout ({_ax},{_ay})->({_bx},{_by})"
+            assert not _seg_hits_rect(_ax, _ay, _bx, _by, _KO_X0, _KO_Y0, _KO_X1, _KO_Y1), f"{_gfn} pour edge enters ANT2 keepout"
 
-print(f"test_board_spec_sync: ALL PASS (8L 1.00mm stack={stack_t:.3f}mm, {_ko_seen}x 8L-KO, C57-MK1={_c57_mk1_dist:.2f}mm, ESD_SIM1=B.Cu, 5 FIDs | PDN5: +VBAT={r_vbat:.1f}, +VSYS7={r_vsys7:.1f}, +VSYS8={r_vsys8:.1f}, M3V8={r_m38:.1f}, MVBAT={r_mvbat:.1f}, U8->U3={r_m38+r_mvbat:.1f}mOhm/{(r_m38+r_mvbat)*2.8:.1f}mV, +VBUS={r_vbus:.1f}mOhm | USB med_sep={usb_med_sep:.3f}mm skew={abs(usb_lens['USB_D_P']-usb_lens['USB_D_N']):.2f}mm)")
+print(
+    f"test_board_spec_sync: ALL PASS (Rev A.1 35.10x52.50x{stack_t:.2f}mm 8L JLC08101H-3313, 0/0 ERC, 0/0/0 DRC, "
+    f"239 SMT/83 SKUs, 57/57 EasyEDA<=0.{int(round(_ee_max_err*1000)):03d}mm, 240 STEP, 16x 0.150mm RF, 4x >=0.65mm SW*, "
+    f"In1=In6=0 non-GND | PDN @2A: +VBAT={r_vbat:.1f}mOhm, +VBAT->U8={(r_vbat+r_vsys_iso+r_vsys_u8)*2:.1f}mV, "
+    f"U8->U13->U3={(r_m38+r_mvbat)*2:.1f}mV, +3V3={r_3v3*2:.1f}mV, +VBUS={r_vbus:.1f}mOhm | USB skew={usb_skew:.3f}mm)"
+)

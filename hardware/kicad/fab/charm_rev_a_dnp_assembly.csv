@@ -1,11 +1,31 @@
 Designator,Value,Footprint,LCSC,BOM_Type,Layer,Mid X,Mid Y
-C53,1.5pF_DNP,C_0402_1005Metric,C1552,SMT (Extended),Bottom,27.150mm,-18.650mm
-C54,1.5pF_DNP,C_0402_1005Metric,C1552,SMT (Extended),Bottom,27.150mm,-15.850mm
-FID1,Fiducial_1mm,Charm_Fiducial_1mm_Mask2mm,,Excluded,Top,3.550mm,-12.600mm
-FID2,Fiducial_1mm,Charm_Fiducial_1mm_Mask2mm,,Excluded,Top,33.245mm,-7.740mm
-FID3,Fiducial_1mm,Charm_Fiducial_1mm_Mask2mm,,Excluded,Top,3.000mm,-43.900mm
-FID4,Fiducial_1mm,Charm_Fiducial_1mm_Mask2mm,,Excluded,Bottom,2.500mm,-29.980mm
-FID6,Fiducial_1mm,Charm_Fiducial_1mm_Mask2mm,,Excluded,Bottom,21.400mm,-44.020mm
+C100,1.5pF_DNP,C_0402_1005Metric,C1552,DNP,Top,34.850mm,-6.250mm
+C101,1.5pF_DNP,C_0402_1005Metric,C1552,DNP,Top,35.300mm,-3.100mm
+C53,1.5pF_DNP,C_0402_1005Metric,C1552,DNP,Bottom,25.850mm,-19.400mm
+C54,1.5pF_DNP,C_0402_1005Metric,C1552,DNP,Bottom,25.850mm,-16.200mm
+C74,22pF_DNP,C_0402_1005Metric,C1555,DNP,Top,17.300mm,-39.850mm
+C75,22pF_DNP,C_0402_1005Metric,C1555,DNP,Top,22.300mm,-39.850mm
+FID1,Fiducial_1mm,Charm_Fiducial_1mm_Mask2mm,,PCB_Only,Top,3.200mm,-12.900mm
+FID2,Fiducial_1mm,Charm_Fiducial_1mm_Mask2mm,,PCB_Only,Top,35.100mm,-30.200mm
+FID3,Fiducial_1mm,Charm_Fiducial_1mm_Mask2mm,,PCB_Only,Top,2.500mm,-47.150mm
+FID4,Fiducial_1mm,Charm_Fiducial_1mm_Mask2mm,,PCB_Only,Bottom,3.250mm,-34.750mm
+FID6,Fiducial_1mm,Charm_Fiducial_1mm_Mask2mm,,PCB_Only,Bottom,35.150mm,-44.600mm
+M1,LD0832AA-0099F,LEADER_LD0832_WirePads_2P,C2682305,Assembly,Bottom,29.100mm,-24.250mm
+R67,10k_DNP,R_0402_1005Metric,C25744,DNP,Top,24.850mm,-37.300mm
+R7,10k_NTC_DNP,R_0402_1005Metric,C77131,DNP,Top,10.450mm,-41.750mm
+R83,100k_DNP,R_0402_1005Metric,C25741,DNP,Top,7.250mm,-33.400mm
+R_ISO4,0R_DNP,R_0402_1005Metric,C17168,DNP,Top,22.850mm,-16.650mm
 SPK1,HDK-150808ZA-8P,Dragonstate_HDK-150808ZA-8P,C52164134,Assembly,Bottom,19.300mm,-7.550mm
-TP_BOOT1,BOOT_PAD,Charm_TestPad_1P,,Excluded,Top,29.990mm,-8.145mm
-TP_NTC1,PACK_NTC_PAD,Charm_TestPad_1P,,Excluded,Top,21.100mm,-44.060mm
+TP_3V3,+3V3,Charm_TestPad_1P,,PCB_Only,Bottom,32.500mm,-38.200mm
+TP_3V8,MODEM_VBAT,Charm_TestPad_1P,,PCB_Only,Bottom,34.800mm,-38.200mm
+TP_BOOT1,BOOT_PAD,Charm_TestPad_1P,,PCB_Only,Bottom,32.500mm,-40.050mm
+TP_EN1,CHIP_PU,Charm_TestPad_1P,,PCB_Only,Bottom,30.200mm,-40.050mm
+TP_GND1,GND,Charm_TestPad_1P,,PCB_Only,Bottom,30.200mm,-38.200mm
+TP_GND2,GND,Charm_TestPad_1P,,PCB_Only,Bottom,30.000mm,-29.850mm
+TP_MODEM_RX1,MODEM_RX,Charm_TestPad_1P,,PCB_Only,Bottom,30.000mm,-32.700mm
+TP_MODEM_TX1,MODEM_TX,Charm_TestPad_1P,,PCB_Only,Bottom,30.100mm,-31.300mm
+TP_U0RX1,CAM_HREF,Charm_TestPad_1P,,PCB_Only,Bottom,32.500mm,-41.900mm
+TP_U0TX1,I2S_DOUT,Charm_TestPad_1P,,PCB_Only,Bottom,30.200mm,-41.900mm
+TP_VBAT1,+VBAT,Charm_TestPad_1P,,PCB_Only,Bottom,32.400mm,-43.250mm
+TP_VBUS1,+VBUS,Charm_TestPad_1P,,PCB_Only,Bottom,34.800mm,-41.900mm
+TP_VSYS1,+VSYS,Charm_TestPad_1P,,PCB_Only,Bottom,34.800mm,-40.050mm

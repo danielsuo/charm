@@ -7,7 +7,7 @@ use std::io::{BufRead, BufReader, BufWriter, Write};
 // Grid: 0.0667 mm resolution (15 units per mm) over 40.5 x 51.0 mm -> 640 x 800
 const SCALE: f64 = 15.0;
 const NX: usize = 640;
-const NY: usize = 800;
+const NY: usize = 820;
 const NXY: usize = NX * NY;
 // Routing layers: 0=F.Cu, 1=In2.Cu, 2=In3.Cu, 3=In4.Cu (sparse signal overflow outside RF/USB halos), 4=B.Cu, 5=In1.Cu (opt-in CHARM_ALLOW_IN1=1 sparse overflow outside RF/USB halos)
 const NL: usize = 6;
@@ -15,14 +15,14 @@ static ALLOW_IN1: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool:
 
 #[inline]
 fn fpk_bit(l: usize) -> u8 {
-    if l == 5 { 1u8 << 3 } else { 1u8 << l }
+    if l == 5 { 1u8 << 6 } else { 1u8 << l }
 }
 
 #[inline]
 fn layer_allowed(l: usize, net: &NetInfo) -> bool {
     let is_crit = net.is_rf
         || net.is_diff
-        || matches!(net.name.as_str(), "+VBAT" | "+VSYS" | "MODEM_3V8_PRE" | "MODEM_VBAT" | "+VBUS");
+        || matches!(net.name.as_str(), "+VBAT" | "+VSYS" | "VSYS_U8" | "MODEM_3V8_PRE" | "MODEM_VBAT" | "+3V3_REG" | "+VBUS" | "+VBUS_IN" | "+3V3" | "GND");
     if l == 3 && is_crit { return false; }
     if l == 5 {
         return !is_crit && ALLOW_IN1.load(std::sync::atomic::Ordering::Relaxed);
@@ -1570,10 +1570,11 @@ fn route_edge(
         let layer_penalty = if net.is_rf || zv {
             if l == src.layer || l == dst.layer { 0 } else { 40 }
         } else if near_term {
-            match l { 1 | 2 => 0, 3 => 3, 5 => 6, _ => 3 }
+            match l { 1 | 2 => 0, 3 => 1, 5 => 4, _ => 2 }
         } else {
-            // Primary 4-layer transit on In2(H), In3(V), B.Cu(V), F.Cu; sparse In4.Cu & opt-in In1.Cu signal-only overflow (0 power/USB/RF, 0.70mm RF/USB halo)
-            match l { 1 | 2 => 0, 3 => 3, 4 => 4, 5 => 6, 0 => 11, _ => 11 }
+            // 8L JLC08101H-3313: In1.Cu(L2 GND) & In6.Cu(L7 GND) carry STRICTLY ZERO tracks (100% solid RF GND);
+            // In4.Cu(l=5) leaves ALL 8 high-current PDN islands 100% zero-track & carries sparse overflow only.
+            match l { 1 | 2 => 0, 3 => 1, 4 => 3, 0 => 5, 5 => 7, _ => 11 }
         };
 
         let cur_open = grid.seg_near[node] == 0 && grid.via_near[xy_idx(x, y)] == 0 && grid.pad_ok_any[node]
@@ -1642,7 +1643,7 @@ fn route_edge(
                 (0, false)
             };
             let mut step = (base_step + layer_penalty) * step_mult;
-            if (l == 1 || l == 3) && dy != 0 { step += 7 * step_mult; }
+            if l == 1 && dy != 0 { step += 7 * step_mult; }
             if l == 2 && dx != 0 { step += 7 * step_mult; }
             if l == 0 && !zv && !near_term && dy != 0 { step += 4 * step_mult; }
             if l == 4 && !zv && !near_term && dx != 0 { step += 4 * step_mult; }
@@ -1735,7 +1736,7 @@ fn route_edge(
                     continue;
                 }
                 let nnode = idx(nl, x, y);
-                let ng = g + vcost + if nl == 5 { 45 } else if nl == 3 { 16 } else { 0 };
+                let ng = g + vcost + if nl == 5 { 6 } else if nl == 3 { 4 } else { 0 };
                 if seen[nnode] == closed_stamp { continue; }
                 if seen[nnode] != astar_stamp || ng < g_score[nnode] {
                     seen[nnode] = astar_stamp;
@@ -1808,7 +1809,7 @@ fn main() {
                 let w0: f64 = t[3].parse().unwrap();
                 let c0: f64 = t[4].parse().unwrap();
                 let width = if !is_rf && !is_power && !is_diff { w0.max(0.0904) } else { w0 };
-                let clearance = if is_rf { c0.max(0.160) } else if is_power { c0.max(0.105) } else if is_diff { c0.max(0.115) } else { c0.max(0.091) };
+                let clearance = if is_rf { c0.max(0.205) } else if is_power { c0.max(0.105) } else if is_diff { c0.max(0.115) } else { c0.max(0.091) };
                 nets.insert(id, NetInfo { id, name, width, clearance, is_rf, is_power, is_diff, plane_box: None, plane_excl: Vec::new() });
             }
             "PLANE" => {
