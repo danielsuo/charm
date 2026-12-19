@@ -320,11 +320,6 @@ static esp_err_t i2c0_scan_unlocked(const charm_i2c_ops_t *i2c, charm_i2c0_inven
     out_inv->bmi270 = probe_addr(i2c, CHARM_I2C_ADDR_BMI270, CHARM_BMI270_CHIP_ID_REG, &chip_id) &&
                       (chip_id == CHARM_BMI270_CHIP_ID_VAL);
 
-    const uint8_t reg16[2] = {0x00u, 0x00u};
-    uint8_t rx = 0;
-    out_inv->st25dv_user = (i2c->write_read(i2c->ctx, CHARM_I2C_ADDR_ST25DV_USER, reg16, 2, &rx, 1) == ESP_OK);
-    out_inv->st25dv_sys = (i2c->write_read(i2c->ctx, CHARM_I2C_ADDR_ST25DV_SYS, reg16, 2, &rx, 1) == ESP_OK);
-
     if (out_inv->tca9548) {
         if (charm_i2c_mux_select(i2c, CHARM_I2C_MUX_CH_HAPTIC) == ESP_OK) {
             out_inv->drv2605 = probe_addr(i2c, CHARM_I2C_ADDR_DRV2605L, 0x00u, NULL);
@@ -609,23 +604,37 @@ esp_err_t charm_imu_sleep(const charm_i2c_ops_t *i2c, bool enable_wake_irq)
     return err;
 }
 
-/* --- U12 DRV2605LDGSR (0x5A behind U25 TCA9548APWR Ch0) --- */
-#define DRV2605_REG_MODE     0x01u
-#define DRV2605_REG_LIB      0x03u
-#define DRV2605_REG_WAVESEQ1 0x04u
-#define DRV2605_REG_WAVESEQ2 0x05u
-#define DRV2605_REG_GO       0x0Cu
-#define DRV2605_REG_FEEDBACK 0x1Au
+/* --- U12 DRV2605LDGSR (0x5A behind U25 TCA9548APWR Ch0; M1 LD0832AA-0099F 1.8 Vrms 235 Hz LRA) --- */
+#define DRV2605_REG_MODE       0x01u
+#define DRV2605_REG_LIB        0x03u
+#define DRV2605_REG_WAVESEQ1   0x04u
+#define DRV2605_REG_WAVESEQ2   0x05u
+#define DRV2605_REG_GO         0x0Cu
+#define DRV2605_REG_RATED_VOLT 0x16u
+#define DRV2605_REG_OD_CLAMP   0x17u
+#define DRV2605_REG_FEEDBACK   0x1Au
+#define DRV2605_REG_CONTROL1   0x1Bu
 
 static esp_err_t haptics_init_op(const charm_i2c_ops_t *i2c, void *arg)
 {
     bool lra_mode = *(const bool *)arg;
     esp_err_t err = write_reg8(i2c, CHARM_I2C_ADDR_DRV2605L, DRV2605_REG_MODE, 0x00u);
-    if (err == ESP_OK) {
-        err = write_reg8(i2c, CHARM_I2C_ADDR_DRV2605L, DRV2605_REG_FEEDBACK, lra_mode ? 0xB6u : 0x36u);
+    if (err == ESP_OK && lra_mode) {
+        err = write_reg8(i2c, CHARM_I2C_ADDR_DRV2605L, DRV2605_REG_RATED_VOLT, CHARM_DRV2605L_LRA_RATED_VOLT);
+    }
+    if (err == ESP_OK && lra_mode) {
+        err = write_reg8(i2c, CHARM_I2C_ADDR_DRV2605L, DRV2605_REG_OD_CLAMP, CHARM_DRV2605L_LRA_OD_CLAMP);
     }
     if (err == ESP_OK) {
-        err = write_reg8(i2c, CHARM_I2C_ADDR_DRV2605L, DRV2605_REG_LIB, lra_mode ? 0x06u : 0x01u);
+        err = write_reg8(i2c, CHARM_I2C_ADDR_DRV2605L, DRV2605_REG_FEEDBACK,
+                         lra_mode ? CHARM_DRV2605L_LRA_FEEDBACK : 0x36u);
+    }
+    if (err == ESP_OK && lra_mode) {
+        err = write_reg8(i2c, CHARM_I2C_ADDR_DRV2605L, DRV2605_REG_CONTROL1, CHARM_DRV2605L_LRA_CONTROL1);
+    }
+    if (err == ESP_OK) {
+        err = write_reg8(i2c, CHARM_I2C_ADDR_DRV2605L, DRV2605_REG_LIB,
+                         lra_mode ? CHARM_DRV2605L_LRA_LIB : 0x01u);
     }
     return err;
 }
@@ -792,14 +801,4 @@ esp_err_t charm_touch_sleep(const charm_i2c_ops_t *i2c)
         return ESP_ERR_INVALID_ARG;
     }
     return run_mux_bracketed(i2c, CHARM_I2C_MUX_CH_TOUCH, touch_sleep_op, NULL);
-}
-
-/* --- U17 ST25DV04K (0x57 sys UID @ 0x0018..0x001F) --- */
-esp_err_t charm_nfc_read_uid(const charm_i2c_ops_t *i2c, uint8_t uid_out[8])
-{
-    if (!i2c || !i2c->write_read || !uid_out) {
-        return ESP_ERR_INVALID_ARG;
-    }
-    const uint8_t reg16[2] = {0x00u, 0x18u};
-    return i2c->write_read(i2c->ctx, CHARM_I2C_ADDR_ST25DV_SYS, reg16, 2, uid_out, 8);
 }

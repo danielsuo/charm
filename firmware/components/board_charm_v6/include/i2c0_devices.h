@@ -6,12 +6,11 @@
  *   - U15 PCA9535AHF,128 (0x20) Primary 16-bit GPIO expander
  *   - U26 PCA9535AHF,128 (0x21) Secondary 16-bit GPIO expander
  *   - U6  MAX17048G+T10  (0x36) 1S LiPo fuel gauge
- *   - U11 ST25DV04KC     (0x53 user / 0x57 sys) NFC Type-5 tag
  *   - U25 TCA9548APWR    (0x70) 8-ch I2C mux:
- *       - Ch0 (0x01, SD0/SC0): U12 DRV2605L        @ 0x5A
+ *       - Ch0 (0x01, SD0/SC0): U12 DRV2605L        @ 0x5A (M1 LD0832AA-0099F LRA)
  *       - Ch1 (0x02, SD1/SC1): J6  OV5640/OV2640   @ 0x3C / 0x30 (when CAM_PWR_EN=1)
  *       - Ch2 (0x04, SD2/SC2): TP1 FT3168 / CST820 @ 0x38 / 0x15 (when DISP_PWR_EN=1)
- *   - U10 BMI270         (0x68) 6-axis IMU
+ *   - U10 BMI270         (0x68) 6-axis IMU + on-chip temp sensor (NFC dropped in Rev A.1)
  */
 #pragma once
 
@@ -62,8 +61,6 @@ typedef struct {
     bool ov2640;
     bool cst820;
     bool ft3168;
-    bool st25dv_user;
-    bool st25dv_sys;
 } charm_i2c0_inventory_t;
 
 /* ESP-IDF hardware I2C0 bus lifecycle (no-op / stub on host tests). */
@@ -102,9 +99,6 @@ void charm_touch_set_detected_ic(charm_touch_ic_t ic);
 void charm_touch_reset_detected_ic(void);
 esp_err_t charm_touch_read(const charm_i2c_ops_t *i2c, charm_touch_point_t *out);
 esp_err_t charm_touch_sleep(const charm_i2c_ops_t *i2c);
-
-/* U17 ST25DV04K (0x53 / 0x57) */
-esp_err_t charm_nfc_read_uid(const charm_i2c_ops_t *i2c, uint8_t uid_out[8]);
 
 #ifdef __cplusplus
 }

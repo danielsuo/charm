@@ -185,7 +185,7 @@ esp_err_t charm_camera_set_power(charm_camera_t *cam, bool on)
     }
     if (!on) {
 #if defined(ESP_PLATFORM)
-        /* Tri-state XCLK (GPIO48) and deselect U25 Ch1 before cutting +3V0_CAM/+1V5_CAM. */
+        /* Tri-state XCLK (GPIO48) and deselect U25 Ch1 before cutting +2V8_CAM/+1V5_CAM. */
         (void)gpio_set_direction(CHARM_GPIO_CAM_XCLK, GPIO_MODE_DISABLE);
 #endif
         /* Keep PWDN=0 and RST_N=0 before cutting CAM_PWR_EN to avoid parasitic clamp. */
@@ -196,7 +196,7 @@ esp_err_t charm_camera_set_power(charm_camera_t *cam, bool on)
         return (err2 != ESP_OK) ? err2 : err1;
     }
 
-    /* OV5640 s2.8 power-up: hold PWDN=1 & RST_N=0, enable CAM_PWR_EN (+3V0_CAM AVDD/DOVDD rises
+    /* OV5640 s2.8 power-up: hold PWDN=1 & RST_N=0, enable CAM_PWR_EN (+2V8_CAM AVDD/DOVDD rises
      * before U18 +3V3_CAM -> U27 +1V5_CAM DVDD), release PWDN=0 (>=5ms), then RST_N=1 (>=20ms t4). */
     esp_err_t err = charm_exp_update_outputs(cam->exp2, CHARM_EXP2_CAM_PWDN, CHARM_EXP2_CAM_RST_N);
     if (err == ESP_OK) {

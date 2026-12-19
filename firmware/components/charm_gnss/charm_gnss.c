@@ -509,8 +509,9 @@ esp_err_t charm_gnss_power_on(charm_gnss_t *ctx,
     ctx->line_overflow = false;
     memset(&ctx->fix, 0, sizeof(ctx->fix));
 
-    /* Hold RST_N LOW while enabling +3V3_GNSS (U28 TPS22916BYFPR), then release reset. */
-    esp_err_t err = charm_exp_set_pin(ctx->exp2, CHARM_EXP2_GNSS_RST_N, false);
+    /* Hold open-drain RST_N LOW while enabling +3V3_GNSS (U28 TPS22916CNYFPR + U33 TXU0202DCUR),
+     * then release U26.4 to Hi-Z (R67 DNP; U29 internal RSTN PU pulls HIGH, 0 uA sleep leak). */
+    esp_err_t err = charm_exp_set_open_drain_low(ctx->exp2, CHARM_EXP2_GNSS_RST_N, true);
     if (err != ESP_OK) {
         ctx->state = CHARM_GNSS_STATE_ERROR;
         return err;
@@ -529,7 +530,7 @@ esp_err_t charm_gnss_power_on(charm_gnss_t *ctx,
     ctx->baud = CHARM_GNSS_BAUD_INIT;
     gnss_delay(ctx, 20u);
 
-    err = charm_exp_set_pin(ctx->exp2, CHARM_EXP2_GNSS_RST_N, true);
+    err = charm_exp_set_open_drain_low(ctx->exp2, CHARM_EXP2_GNSS_RST_N, false);
     if (err != ESP_OK) {
         if (ctx->transport.set_pins_sleep) {
             ctx->transport.set_pins_sleep(ctx->transport.ctx, true);
@@ -573,7 +574,7 @@ esp_err_t charm_gnss_power_on(charm_gnss_t *ctx,
                 ctx->transport.set_pins_sleep(ctx->transport.ctx, true);
             }
             (void)charm_gnss_set_rf_switch(ctx, false);
-            (void)charm_exp_set_pin(ctx->exp2, CHARM_EXP2_GNSS_RST_N, false);
+            (void)charm_exp_set_open_drain_low(ctx->exp2, CHARM_EXP2_GNSS_RST_N, false);
             (void)charm_exp_set_pin(ctx->exp, CHARM_EXP_GNSS_PWR_EN, false);
             ctx->state = CHARM_GNSS_STATE_ERROR;
             return err;
@@ -606,7 +607,7 @@ esp_err_t charm_gnss_power_on(charm_gnss_t *ctx,
         if (ctx->transport.set_pins_sleep) {
             ctx->transport.set_pins_sleep(ctx->transport.ctx, true);
         }
-        (void)charm_exp_set_pin(ctx->exp2, CHARM_EXP2_GNSS_RST_N, false);
+        (void)charm_exp_set_open_drain_low(ctx->exp2, CHARM_EXP2_GNSS_RST_N, false);
         (void)charm_exp_set_pin(ctx->exp, CHARM_EXP_GNSS_PWR_EN, false);
         ctx->state = CHARM_GNSS_STATE_ERROR;
         return err;
@@ -630,7 +631,7 @@ esp_err_t charm_gnss_power_off(charm_gnss_t *ctx)
         ctx->transport.set_pins_sleep(ctx->transport.ctx, true);
     }
     esp_err_t err_sw = charm_gnss_set_rf_switch(ctx, false);
-    esp_err_t err2 = charm_exp_set_pin(ctx->exp2, CHARM_EXP2_GNSS_RST_N, false);
+    esp_err_t err2 = charm_exp_set_open_drain_low(ctx->exp2, CHARM_EXP2_GNSS_RST_N, false);
     esp_err_t err1 = charm_exp_set_pin(ctx->exp, CHARM_EXP_GNSS_PWR_EN, false);
     ctx->powered = false;
     ctx->state = CHARM_GNSS_STATE_OFF;

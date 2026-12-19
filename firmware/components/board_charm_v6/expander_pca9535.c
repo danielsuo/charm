@@ -151,9 +151,41 @@ esp_err_t charm_exp_set_pin(charm_exp_t *exp, uint16_t mask, bool high)
     return charm_exp_update_outputs(exp, high ? mask : 0u, high ? 0u : mask);
 }
 
+esp_err_t charm_exp_set_open_drain_low(charm_exp_t *exp, uint16_t mask, bool drive_low)
+{
+    if (!exp || !exp->initialized || mask == 0u) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    exp_lock_take(exp);
+    esp_err_t err = ESP_OK;
+    /* Ensure output latch bit is 0 BEFORE enabling output driver so pin never drives HIGH. */
+    uint16_t next_out = (uint16_t)(exp->out_shadow & ~mask);
+    if (next_out != exp->out_shadow) {
+        err = write_u16_reg(exp, PCA9535_REG_OUTPUT0, next_out);
+        if (err == ESP_OK) {
+            exp->out_shadow = next_out;
+        }
+    }
+    uint16_t next_mask = drive_low ? (uint16_t)(exp->output_mask | mask)
+                                   : (uint16_t)(exp->output_mask & ~mask);
+    if (err == ESP_OK && next_mask != exp->output_mask) {
+        err = write_u16_reg(exp, PCA9535_REG_CONFIG0, (uint16_t)(~next_mask));
+        if (err == ESP_OK) {
+            exp->output_mask = next_mask;
+        }
+    }
+    exp_lock_give(exp);
+    return err;
+}
+
 uint16_t charm_exp_get_output_shadow(const charm_exp_t *exp)
 {
     return exp ? exp->out_shadow : 0u;
+}
+
+uint16_t charm_exp_get_output_mask(const charm_exp_t *exp)
+{
+    return exp ? exp->output_mask : 0u;
 }
 
 esp_err_t charm_exp_read_inputs(charm_exp_t *exp, uint16_t *out_inputs)
@@ -286,10 +318,14 @@ esp_err_t charm_exp_prepare_sleep2(charm_exp_t *exp2)
     if (!exp2 || !exp2->initialized) {
         return ESP_ERR_INVALID_STATE;
     }
-    /* Drop modem/GNSS/RF-switch/camera control lines LOW; keep I2C_MUX_RST_N HIGH (0 uA across R75). */
-    return charm_exp_update_outputs(
+    /* Release open-drain GNSS_RST_N to Hi-Z (0 uA into U29 internal RSTN PU, R67 DNP); drop
+     * modem/RF-switch/camera control lines LOW; keep I2C_MUX_RST_N HIGH (0 uA across R75);
+     * preserve CHG_CE (P1.1: 0 by default = charge enabled, or 1 if thermal inhibit active). */
+    esp_err_t err_od = charm_exp_set_open_drain_low(exp2, CHARM_EXP2_GNSS_RST_N, false);
+    esp_err_t err_out = charm_exp_update_outputs(
         exp2,
         CHARM_EXP2_I2C_MUX_RST_N,
-        CHARM_EXP2_MODEM_PWRKEY_CTL | CHARM_EXP2_GNSS_RST_N |
+        CHARM_EXP2_MODEM_PWRKEY_CTL |
         CHARM_EXP2_CAM_PWDN | CHARM_EXP2_CAM_RST_N | CHARM_EXP2_RF_SW_GNSS);
+    return (err_od != ESP_OK) ? err_od : err_out;
 }

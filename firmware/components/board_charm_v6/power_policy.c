@@ -30,6 +30,39 @@ bool charm_power_is_critical_bat(uint16_t vcell_mv)
     return (vcell_mv > 0u && vcell_mv <= CHARM_BAT_CRIT_MV);
 }
 
+esp_err_t charm_power_update_chg_thermal_inhibit(charm_exp_t *exp2, int16_t temp_c_x10,
+                                                 bool *inout_inhibited)
+{
+    if (!exp2 || !exp2->initialized || !inout_inhibited) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    bool next = *inout_inhibited;
+    if (temp_c_x10 >= CHARM_CHG_THERMAL_INHIBIT_C_X10) {
+        next = true;
+    } else if (temp_c_x10 <= CHARM_CHG_THERMAL_RESUME_C_X10) {
+        next = false;
+    }
+    esp_err_t err = charm_exp_set_pin(exp2, CHARM_EXP2_CHG_CE, next);
+    if (err == ESP_OK) {
+        *inout_inhibited = next;
+    }
+    return err;
+}
+
+bool charm_power_lte_tx_allowed(uint16_t v_ocv_mv, int16_t temp_c_x10,
+                                bool battery_present, bool wifi_or_loud_audio_active,
+                                uint8_t duty_60s_pct)
+{
+    if (!battery_present || wifi_or_loud_audio_active ||
+        duty_60s_pct >= CHARM_LTE_TX_MAX_DUTY_PCT) {
+        return false;
+    }
+    uint16_t min_ocv = (temp_c_x10 >= CHARM_LTE_TX_COLD_THRESH_C_X10)
+                           ? CHARM_LTE_TX_MIN_OCV_WARM_MV
+                           : CHARM_LTE_TX_MIN_OCV_COLD_MV;
+    return v_ocv_mv >= min_ocv;
+}
+
 esp_err_t charm_power_sample_status(charm_exp_t *exp, const charm_i2c_ops_t *i2c,
                                     bool vbus_level, charm_power_status_t *out)
 {

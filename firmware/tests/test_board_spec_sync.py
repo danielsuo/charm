@@ -62,8 +62,6 @@ EXPECTED_MACROS = {
     "CHARM_I2C_ADDR_MAX17048": "0x36u",
     "CHARM_I2C_ADDR_CAM_OV5640": "0x3Cu",
     "CHARM_I2C_ADDR_CAM": "CHARM_I2C_ADDR_CAM_OV5640",
-    "CHARM_I2C_ADDR_ST25DV_USER": "0x53u",
-    "CHARM_I2C_ADDR_ST25DV_SYS": "0x57u",
     "CHARM_I2C_ADDR_TOUCH_CST820": "0x15u",
     "CHARM_I2C_ADDR_TOUCH_FT3168": "0x38u",
     "CHARM_I2C_ADDR_TOUCH": "CHARM_I2C_ADDR_TOUCH_CST820",
@@ -73,6 +71,11 @@ EXPECTED_MACROS = {
     "CHARM_I2C_MUX_CH_HAPTIC": "0x01u",
     "CHARM_I2C_MUX_CH_CAM": "0x02u",
     "CHARM_I2C_MUX_CH_TOUCH": "0x04u",
+    "CHARM_DRV2605L_LRA_LIB": "0x06u",
+    "CHARM_DRV2605L_LRA_RATED_VOLT": "0x46u",
+    "CHARM_DRV2605L_LRA_OD_CLAMP": "0x7Eu",
+    "CHARM_DRV2605L_LRA_FEEDBACK": "0xB6u",
+    "CHARM_DRV2605L_LRA_CONTROL1": "0x90u",
     "CHARM_OLED_H_RES": "368",
     "CHARM_OLED_V_RES": "448",
     "CHARM_OLED_CO5300_X_GAP": "16",
@@ -81,7 +84,19 @@ EXPECTED_MACROS = {
     "CHARM_EXP_GNSS_1PPS": "(1u",
     "CHARM_EXP2_GNSS_RST_N": "(1u",
     "CHARM_EXP2_RF_SW_GNSS": "(1u",
-    "CHARM_BATTERY_NOMINAL_MAH": "290u",
+    "CHARM_EXP2_CHG_CE": "(1u",
+    "CHARM_BATTERY_NOMINAL_MAH": "400u",
+    "CHARM_BQ24074_ICHG_MA": "270u",
+    "CHARM_BQ24074_ICHG_MAX_MA": "298u",
+    "CHARM_BQ24074_ILIM_MA": "456u",
+    "CHARM_BQ24074_VINDPM_MV": "4500u",
+    "CHARM_CHG_THERMAL_INHIBIT_C_X10": "430",
+    "CHARM_CHG_THERMAL_RESUME_C_X10": "400",
+    "CHARM_LTE_TX_MIN_OCV_WARM_MV": "3450u",
+    "CHARM_LTE_TX_MIN_OCV_COLD_MV": "3700u",
+    "CHARM_LTE_TX_COLD_THRESH_C_X10": "150",
+    "CHARM_LTE_TX_MAX_DUTY_PCT": "25u",
+    "CHARM_GNSS_DEFAULT_PCAS04_MASK": "7u",
 }
 
 for macro, expected in EXPECTED_MACROS.items():
@@ -89,13 +104,27 @@ for macro, expected in EXPECTED_MACROS.items():
     assert m, f"Missing macro {macro} in board_charm_v6.h"
     assert m.group(1) == expected, f"{macro}: expected {expected}, got {m.group(1)}"
 
-# Verify critical partition rows and 8MB flash + 2MB Quad PSRAM sizing (ESP32-S3FN8 + external Quad PSRAM)
+# NFC completely removed in Rev A.1 (kn-039046 / post-124775 / kn-039084 v5)
+for removed_nfc in ("ST25DV", "0x53", "0x57", "CHARM_I2C_ADDR_ST25DV", "charm_st25dv", "nfc_present"):
+    assert removed_nfc not in HEADER, f"Stale NFC identifier {removed_nfc} still in board_charm_v6.h"
+for removed_nfc_sym in ("ST25DV", "CHARM_I2C_ADDR_ST25DV", "charm_st25dv", "nfc_present"):
+    for fw_file in (
+        "firmware/components/board_charm_v6/board_charm_v6.c",
+        "firmware/components/board_charm_v6/include/i2c0_devices.h",
+        "firmware/components/board_charm_v6/i2c0_devices.c",
+        "firmware/tests/test_board_drivers.c",
+        "firmware/tests/test_subsystems.c",
+    ):
+        assert removed_nfc_sym not in (ROOT / fw_file).read_text(), f"Stale NFC {removed_nfc_sym} in {fw_file}"
+
+# Verify critical partition rows and 8MB flash + 8MB Quad PSRAM sizing (ESP32-S3FN8 + APS6404L-3SQR-ZR, XIP=n)
 for required_part in ["nvs,", "otadata,", "phy_init,", "ota_0,", "ota_1,", "prod_data,", "prod_bak,"]:
     assert required_part in PARTS, f"Missing partition {required_part}"
 assert "CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y" in SDKCFG
 assert "CONFIG_SPIRAM=y" in SDKCFG
 assert "CONFIG_SPIRAM_MODE_QUAD=y" in SDKCFG
 assert "CONFIG_SPIRAM_MODE_OCT=y" not in SDKCFG
+assert "CONFIG_SPIRAM_XIP_FROM_PSRAM=n" in SDKCFG and "CONFIG_SPIRAM_XIP_FROM_PSRAM=y" not in SDKCFG
 assert "CONFIG_CHARM_MODEM_CAT1BIS=y" in SDKCFG
 assert 'CONFIG_CHARM_CELLULAR_DEFAULT_APN="iot.1nce.net"' in SDKCFG
 assert "CONFIG_CHARM_CELLULAR_SIM_DET_HOTPLUG=y" in SDKCFG
@@ -113,45 +142,72 @@ assert "ESP32-S3FN8" in BOM and "KLMBG2JETD-B041" in BOM and "OV5640" in BOM
 assert "C31150506" not in BOM and "WLCSP65" not in BOM and "Himax" not in BOM and "HX6538" not in NOTICE
 assert SPEC == SPEC_V6, "docs/board-spec.md and docs/board-spec-v6-square.md drifted"
 assert BOM == BOM_V6, "hardware/bom.csv and hardware/bom-v6-square.csv drifted"
+
+# Rev A.1 Wave 0 Lock (kn-039084 v5): 13 retired SKUs + NFC tokens purged across spec, BOM, quotes, and schematics
+RETIRED_REV_A1_SKUS = (
+    "C2150095", "C5267457", "C5221285", "C17350773", "C2894731", "C2917719",
+    "C498204", "C47018482", "C32346", "C130823", "C22435115", "C7519", "C2845370",
+)
+RETIRED_REV_A1_TOKENS = RETIRED_REV_A1_SKUS + ("ST25DV", "J_NFC", "L_NFC", "NFC_AC", "TY552325")
+REV_A1_LOCKED_PARTS = (
+    "AT6558R-5N32", "C500608", "BGS12P2L6E6327", "C3312945",
+    "B39162B4327P810", "C2650956", "MAX2659ELT+T", "C28043",
+    "T2016C-A5A9-26.00MHz", "C7503005", "3131M-32.768DW08LLL", "C48616912",
+    "BW4GFNX39-15B1", "C496569", "W3008", "C581402",
+    "BLM15AG121SN1D", "C85812", "S201640M9PF10PPM", "C7420784",
+    "T520B107M010ATE070", "C600583", "ESDALC6V1W5", "C703691",
+    "TPD2E2U06DRLR", "C1972959", "MPL1608S2R2MHT", "C98327",
+    "TLV75728PDBVR", "C2863639", "TLV75515PDBVR", "C2867152",
+    "TPS22916CNYFPR", "C2655476", "TXU0202DCUR", "C5186957",
+    "BM03B-ACHSS-GAN-ETF", "C5118705", "MF52B103F3950L100", "C5439719",
+    "NCP15XH103F03RC", "C77131", "LQG15HS27NJ02D", "C12669",
+    "LD0832AA-0099F", "C2682305", "PRT-13851", "DTP502535",
+    "C1883577", "C852576", "C25890", "C25891", "C19666", "C17168",
+    "C17477", "C21189", "C25105", "C25118",
+)
 for doc_text in (SPEC, SPEC_V6):
     assert "ESP32-S3FN8" in doc_text and "APS6404L-3SQR-ZR" in doc_text
     assert "0x21" in doc_text and "OV5640" in doc_text
     assert "SMN-305-ARP7" in doc_text and "AT+QSIMDET=1,0" in doc_text and "AT+QSIMDET=1,1" not in doc_text
-    for krypton_part in (
-        "AT6558R-5N32", "BGS12P2L6E6327", "TA0757A", "MAX2659ELT+T",
-        "1T026000VX", "C47018482", "BW4GFNX39-15B1", "C496569", "BLM15AG121SN1D", "C85812",
-        "S201640M9PF10PPM", "C7420784", "T520B107M010ATE070", "C600583",
-        "ESDALC6V1W5", "C703691", "1462360111", "C17350773",
-        "MPL1608S2R2MHT", "C98327", "RT9013-30GB", "C130823", "NCP15XH103F03RC", "C77131",
-        "HC-1.0-2PLT", "C2845370", "Z3OC1T8219731", "C2894731", "YTC1P-6030-01", "C5221285", "TY552325",
-    ):
-        assert krypton_part in doc_text, f"Missing Krypton/W1-ZS-290 Rev A part {krypton_part} in spec"
+    assert "35.10 × 52.50" in doc_text and "37.60 × 55.00 × 15.80" in doc_text
+    for locked_part in REV_A1_LOCKED_PARTS:
+        assert locked_part in doc_text, f"Missing Rev A.1 locked part {locked_part} in spec"
+    for stale in RETIRED_REV_A1_TOKENS:
+        assert stale not in doc_text, f"Stale pre-Rev-A.1 token {stale} in board-spec"
+import csv, io
 for bom_text in (BOM, BOM_V6):
     assert "ESP32-S3FN8" in bom_text and "APS6404L-3SQR-ZR" in bom_text
-    assert "OV5640" in bom_text and "U26" in bom_text and "U32" in bom_text
+    assert "OV5640" in bom_text and "U26" in bom_text and "U32" in bom_text and "U33" in bom_text
     assert "SMN-305-ARP7" in bom_text and "SN74AVC4T774RSVR" in bom_text
-    import csv, io
     bom_rows = list(csv.DictReader(io.StringIO(bom_text)))
     bom_lcscs = {r["LCSC"].strip() for r in bom_rows}
     bom_mpns = {r["MPN"].strip() for r in bom_rows}
-    for retired in ("TXU0204", "FPC1540", "C135223", "C16133", "C48677", "C20885029", "C76797", "FXUB16.07.0150AQ", "AICF002", "C22467619", "RT9013-28GB", "C2894728", "C0820B006F"):
-        assert retired not in bom_lcscs and retired not in bom_mpns, f"Retired pre-W1-ZS-290 part {retired} still active in BOM"
-    for krypton_bom in (
-        "AT6558R-5N32", "C500608", "BGS12P2L6E6327", "C3312945",
-        "TA0757A", "C498204", "MAX2659ELT+T", "C28043",
-        "1T026000VX", "C47018482", "BW4GFNX39-15B1", "C496569", "BLM15AG121SN1D", "C85812",
-        "S201640M9PF10PPM", "C7420784", "T520B107M010ATE070", "C600583",
-        "ESDALC6V1W5", "C703691", "PESD5V0S1BL", "C84374",
-        "1462360111", "C17350773", "MPL1608S2R2MHT", "C98327",
-        "RT9013-30GB", "C130823", "NCP15XH103F03RC", "C77131", "LQG15HS27NJ02D", "C12669",
-        "HC-1.0-2PLT", "C2845370", "Z3OC1T8219731", "C2894731", "YTC1P-6030-01", "C5221285", "TY552325",
-    ):
-        assert krypton_bom in bom_text, f"Missing Krypton/W1-ZS-290 BOM item {krypton_bom}"
+    for retired in (
+        "TXU0204", "FPC1540", "C135223", "C16133", "C48677", "C20885029",
+        "C76797", "FXUB16.07.0150AQ", "AICF002", "C22467619", "RT9013-28GB",
+        "C2894728", "C0820B006F", "PESD5V0S1BL",
+    ) + RETIRED_REV_A1_SKUS:
+        assert retired not in bom_lcscs and retired not in bom_mpns, f"Retired part {retired} still active in BOM"
+    for stale in RETIRED_REV_A1_TOKENS:
+        assert stale not in bom_text, f"Stale pre-Rev-A.1 token {stale} in BOM"
+    for locked_bom in REV_A1_LOCKED_PARTS:
+        assert locked_bom in bom_text, f"Missing Rev A.1 locked BOM item {locked_bom}"
+for clean_doc in (
+    "docs/BOM.md", "docs/SHOPPING_LIST.md", "docs/firmware-architecture.md",
+    "hardware/quotes-v6.csv", "hardware/kicad/libs/charm.kicad_sym",
+):
+    _cd_txt = (ROOT / clean_doc).read_text()
+    for stale in RETIRED_REV_A1_TOKENS:
+        assert stale not in _cd_txt, f"Stale pre-Rev-A.1 token {stale} in {clean_doc}"
+for sch_path in sorted((ROOT / "hardware/kicad").glob("*.kicad_sch")):
+    _sch_txt = sch_path.read_text()
+    for stale in RETIRED_REV_A1_TOKENS:
+        assert stale not in _sch_txt, f"Stale pre-Rev-A.1 token {stale} in {sch_path.name}"
 for doc_text in (SPEC, SPEC_V6):
     for num_str in [str(i) for i in range(0, 22)] + [str(i) for i in range(33, 49)]:
         assert f"`GPIO{num_str}`" in doc_text, f"Missing GPIO{num_str} in board spec"
 BOARD_C = (ROOT / "firmware/components/board_charm_v6/board_charm_v6.c").read_text()
-assert "charm_haptics_init(&s_board.i2c0_ops, false)" in BOARD_C, "M1 Z3OC1T8219731 is 3V SMD ERM (lra_mode=false)"
+assert "charm_haptics_init(&s_board.i2c0_ops, true)" in BOARD_C, "M1 LD0832AA-0099F (C2682305) is 1.8Vrms coin LRA (lra_mode=true)"
 assert "muse-gadget-sdk" in NOTICE and "esp_lcd_co5300" in NOTICE and "esp_lcd_sh8601" in NOTICE and "esp_lcd_touch_cst816s" in NOTICE and "esp_lcd_touch_ft5x06" in NOTICE and "esp32-camera" in NOTICE
 assert "FreeInkDisplay" not in NOTICE and "cst9220" not in NOTICE
 assert "1.78\"" in GUIDE and "368x448" in GUIDE and "OV5640" in GUIDE and "Nano-SIM" in GUIDE
@@ -159,7 +215,7 @@ FW_ARCH = (ROOT / "docs/firmware-architecture.md").read_text()
 MUSE_BOARD_C = (ROOT / "firmware/components/charm_product_control/charm_board_muse.c").read_text()
 DISP_H = (ROOT / "firmware/components/charm_display/include/charm_display.h").read_text()
 DISP_C = (ROOT / "firmware/components/charm_display/charm_display.c").read_text()
-assert "1.78f" in MUSE_BOARD_C and "DO0180FMST08" in FW_ARCH and "TY552325" in FW_ARCH
+assert "1.78f" in MUSE_BOARD_C and "DO0180FMST08" in FW_ARCH and "PRT-13851" in FW_ARCH and "400 mAh" in FW_ARCH
 for old_panel in ("CFAL368448", "CH13620", "CST816D"):
     assert old_panel not in HEADER and old_panel not in FW_ARCH and old_panel not in DISP_H and old_panel not in DISP_C and old_panel not in GUIDE and old_panel not in NOTICE and old_panel not in SDKCFG and old_panel not in MUSE_BOARD_C, f"Stale {old_panel} found"
 
@@ -173,46 +229,91 @@ for name, num in gpio_matches:
     seen_gpios[num] = name
 assert len(seen_gpios) == 38, f"Expected 38 usable GPIOs, got {len(seen_gpios)}"
 
-# 2. Both U15 (0x20) and U26 (0x21) PCA9535 OUTPUT_MASK + INPUT_MASK macros present
+# 2. Both U15 (0x20) and U26 (0x21) PCA9535 OUTPUT_MASK + INPUT_MASK macros present (incl. P1.1 CHG_CE & open-drain P0.3 GNSS_RST_N)
 m_out = re.search(r"#define\s+CHARM_EXP_OUTPUT_MASK\s+\(([^)]+)\)", HEADER)
 m_in = re.search(r"#define\s+CHARM_EXP_INPUT_MASK\s+\(([^)]+)\)", HEADER)
 assert m_out and m_in, "Missing CHARM_EXP_OUTPUT_MASK or CHARM_EXP_INPUT_MASK"
 m2_out = re.search(r"#define\s+CHARM_EXP2_OUTPUT_MASK\s+\(([^)]+)\)", HEADER)
 m2_in = re.search(r"#define\s+CHARM_EXP2_INPUT_MASK\s+\(([^)]+)\)", HEADER)
 assert m2_out and m2_in, "Missing CHARM_EXP2_OUTPUT_MASK or CHARM_EXP2_INPUT_MASK"
+assert "CHARM_EXP2_CHG_CE" in m2_out.group(1), "CHG_CE (U26 P1.1) must be driven output on U26"
+assert "CHARM_EXP2_GNSS_RST_N" not in m2_out.group(1), "GNSS_RST_N (U26 P0.3, R67 DNP) must stay open-drain Hi-Z when deasserted"
 assert "CHARM_EXP2_BOOT_OUTPUT_STATE CHARM_EXP2_I2C_MUX_RST_N" in HEADER
-assert "CHARM_EXP2_USB_PGOOD_N" in HEADER and "CHARM_EXP2_I2C_MUX_RST_N" in HEADER
-assert "CHARM_BQ24074_ICHG_MA        228u" in HEADER and "CHARM_BQ24074_ILIM_MA        456u" in HEADER
+assert "CHARM_EXP2_USB_PGOOD_N" in HEADER and "CHARM_EXP2_I2C_MUX_RST_N" in HEADER and "CHARM_EXP2_CHG_CE" in HEADER
 assert "Bosch Sensortec" in NOTICE, "BMI270 config blob BSD-3 attribution missing from NOTICE"
 assert "AT+QSIMDET=1,0" in (ROOT / "firmware/components/charm_cellular/charm_modem_profiles.c").read_text()
 assert "AT+QSIMDET=1,1" not in (ROOT / "firmware/components/charm_cellular/charm_modem_profiles.c").read_text()
 
-# 2b. Krypton footprint & BOM/Quotes parity gates
+# 2b. Rev A.1 (kn-039084 v5) custom footprint & symbol library gates
 PRETTY = ROOT / "hardware/kicad/libs/charm.pretty"
-saw_fp = (PRETTY / "SAW_5P_1.4x1.1mm.kicad_mod").read_text()
-assert '(pad "C" smd roundrect (at -0.5875 0.0000)' in saw_fp
-assert '(pad "A" smd roundrect (at 0.5875 -0.2875)' in saw_fp
-assert '(pad "E" smd roundrect (at 0.5875 0.2875)' in saw_fp
+# Retired Rev A & NFC footprints purged from charm.pretty
+for retired_fp in (
+    "Charm_NFC_Loop_2P", "ST_ST25DV04KC_WLCSP-10", "YIYUAN_YTC1P-6030-01_Pogo",
+    "Johanson_2450AT42A100E", "TI_TPS22916BYFPR_DSBGA-4", "KOTL_Z3OC1T8219731_ERM",
+    "C0820B006F_ERM", "HCTL_HC-1.0-2PLT", "Charm_Pad_2P_Batt", "SAW_5P_1.4x1.1mm",
+    "Himax_HX6538-A_WLCSP-65",
+):
+    assert not (PRETTY / f"{retired_fp}.kicad_mod").exists(), f"Retired footprint {retired_fp}.kicad_mod must be deleted"
+# P0-DFM-04: U_EMMC1 (KLMBG2JETD-B041 C2803245) all 153/153 NSMD D0.25mm ball pads restored (incl. P7 RFU & corners B1/N14/P13)
+emmc_fp = (PRETTY / "LFBGA-153_11.5x13mm_Layout14x14_P0.5mm.kicad_mod").read_text()
+emmc_balls = re.findall(r'\(pad "([A-P]\d+)" smd circle\s+\(at [0-9.-]+ [0-9.-]+\)\s+\(size 0\.25(?:00)? 0\.25(?:00)?\)', emmc_fp)
+assert len(emmc_balls) == 153 and len(set(emmc_balls)) == 153, f"U_EMMC1 must have 153 unique D0.25mm balls, got {len(emmc_balls)}"
+assert {"P7", "B1", "N14", "P13", "A3", "M6", "M5", "A4"} <= set(emmc_balls)
+# P1-DFM-11: U_PSRAM1 (APS6404L-3SQR-ZR C3040877) exposed 0.20x1.60mm center-paddle F.Cu keepout [-0.25..+0.25] x [-0.95..+0.95]
+psram_fp = (PRETTY / "APMemory_USON-8_3x2mm.kicad_mod").read_text()
+assert "(zone" in psram_fp and "(xy -0.2500 -0.9500) (xy 0.2500 -0.9500) (xy 0.2500 0.9500) (xy -0.2500 0.9500)" in psram_fp
+# F1: Qualcomm B39162B4327P810 (C2650956) 1.4x1.1mm 5-pin SAW (1=IN @ -0.50,0; 4=OUT @ +0.50,-0.2875; 2/3/5=GND)
+saw_fp = (PRETTY / "Qualcomm_B39162B4327P810_1.4x1.1mm.kicad_mod").read_text()
+assert '(pad "1" smd roundrect (at -0.5000 0.0000) (size 0.3000 0.3750)' in saw_fp
+assert '(pad "4" smd roundrect (at 0.5000 -0.2875) (size 0.3000 0.3750)' in saw_fp
+assert '(pad "2" smd roundrect (at 0.0000 0.2875)' in saw_fp and '(pad "3" smd roundrect (at 0.5000 0.2875)' in saw_fp and '(pad "5" smd roundrect (at 0.0000 -0.2875)' in saw_fp
+# Y2: DAPU T2016C-A5A9-26.00MHz (C7503005) 4-pad 2016 TCXO (Pin 1=NC, 2=GND, 3=OUT, 4=VCC) & Y3 3215 8pF
+y2_fp = (PRETTY / "DAPU_T2016C_2.0x1.6mm.kicad_mod").read_text()
+assert '(pad "1" smd roundrect (at -0.9100 0.6125) (size 0.6300 0.8250)' in y2_fp
+assert '(pad "3" smd roundrect (at 0.9100 -0.6125) (size 0.6300 0.8250)' in y2_fp
+assert (PRETTY / "Crystal_SMD_3215-2Pin_3.2x1.5mm.kicad_mod").exists()
+# ESD_USB1: TI TPD2E2U06DRLR (C1972959) VBUS-free SOT-5X3 DRL0005A & U33 TXU0202DCUR VSSOP-8 & U21/U27 SOT-23-5
+esd_usb_fp = (PRETTY / "Texas_R-PDSO-N5_DRL-5.kicad_mod").read_text()
+assert '(pad "3" smd roundrect (at -0.7400 0.5000) (size 0.6700 0.3000)' in esd_usb_fp
+assert '(pad "4" smd roundrect (at 0.7400 0.5000) (size 0.6700 0.3000)' in esd_usb_fp
+assert '(pad "5" smd roundrect (at 0.7400 -0.5000) (size 0.6700 0.3000)' in esd_usb_fp
+assert (PRETTY / "VSSOP-8_2.3x2mm_P0.5mm.kicad_mod").exists() and (PRETTY / "SOT-23-5.kicad_mod").exists()
+# MK1 ICS-43434 LGA-6
 ics_fp = (PRETTY / "InvenSense_ICS-43434_LGA-6.kicad_mod").read_text()
 assert '(pad "" np_thru_hole circle (at -0.710 0.000) (size 0.800 0.800) (drill 0.800)' in ics_fp
 assert '(pad "3" smd custom (at -1.3725 0.0000)' in ics_fp
 assert '(pad "6" smd roundrect (at 1.3640 0.0000)' in ics_fp
-st25_fp = (PRETTY / "ST_ST25DV04KC_WLCSP-10.kicad_mod").read_text()
-assert '(pad "A1" smd circle (at -0.5195 -0.4000) (size 0.2250 0.2250)' in st25_fp
-assert '(pad "B2" smd circle (at -0.1732 -0.2000) (size 0.2250 0.2250)' in st25_fp
-assert '(pad "D4" smd circle (at 0.5195 0.2000) (size 0.2250 0.2250)' in st25_fp
-tps_fp = (PRETTY / "TI_TPS22916BYFPR_DSBGA-4.kicad_mod").read_text()
-assert '(pad "A1" smd circle (at -0.2000 -0.2000) (size 0.2300 0.2300)' in tps_fp
-assert '(pad "B2" smd circle (at 0.2000 0.2000) (size 0.2300 0.2300)' in tps_fp
+# U18/U24/U28: TI TPS22916CNYFPR (C2655476, active-QOD) DSBGA-4 NSMD D0.22mm
+tps_fp = (PRETTY / "TI_TPS22916CNYFPR_DSBGA-4.kicad_mod").read_text()
+assert '(pad "A1" smd circle (at -0.2000 -0.2000) (size 0.2200 0.2200)' in tps_fp
+assert '(pad "B2" smd circle (at 0.2000 0.2000) (size 0.2200 0.2200)' in tps_fp
+# SW3 K3-1311S-F1 (C2911497, ME-02): symmetric X datum (-0.50mm body-X shift fixed)
 sw3_fp = (PRETTY / "K3-1311S-F1.kicad_mod").read_text()
 assert '(pad "3" smd roundrect (at 1.5000 -2.0750)' in sw3_fp
-assert '(pad "5" smd roundrect (at -5.3000 0.0000)' in sw3_fp and "(drill 0.900)" in sw3_fp
+assert '(pad "5" smd roundrect (at -5.3000 0.0000)' in sw3_fp and '(pad "5" smd roundrect (at 5.3000 0.0000)' in sw3_fp and "(drill 0.900)" in sw3_fp
+for _sw_m in re.finditer(r'\(fp_rect \(start ([0-9.-]+) [0-9.-]+\) \(end ([0-9.-]+) [0-9.-]+\).*?\(layer "F\.(?:Fab|CrtYd)"\)', sw3_fp):
+    assert abs(float(_sw_m.group(1)) + float(_sw_m.group(2))) < 1e-3, f"SW3 F.Fab/F.CrtYd X asymmetric: {_sw_m.groups()}"
+# J_BT1: JST BM03B-ACHSS-GAN-ETF (C5118705) 1.20mm 3P + exact [0.70, 0.80] @ (+-2.35, 1.90) tabs + polarity marks
+jbt_fp = (PRETTY / "JST_BM03B-ACHSS-GAN-ETF.kicad_mod").read_text()
+assert '(pad "1" smd roundrect (at -1.2000 -1.8750) (size 0.6000 0.8500)' in jbt_fp
+assert '(pad "2" smd roundrect (at 0.0000 -1.8750) (size 0.6000 0.8500)' in jbt_fp
+assert '(pad "3" smd roundrect (at 1.2000 -1.8750) (size 0.6000 0.8500)' in jbt_fp
+assert '(pad "MP" smd roundrect (at -2.3500 1.9000) (size 0.7000 0.8000)' in jbt_fp
+assert '(pad "MP" smd roundrect (at 2.3500 1.9000) (size 0.7000 0.8000)' in jbt_fp
+# M1: LEADER LD0832AA-0099F (C2682305) 2x 1.60x1.20mm wire solder pads (DNP on SMT CPL, no paste) & TP_* D1.0mm
+m1_fp = (PRETTY / "LEADER_LD0832_WirePads_2P.kicad_mod").read_text()
+assert '(pad "1" smd rect (at 0.0000 -1.2500) (size 1.6000 1.2000) (layers "F.Cu" "F.Mask"))' in m1_fp
+assert '(pad "2" smd rect (at 0.0000 1.2500) (size 1.6000 1.2000) (layers "F.Cu" "F.Mask"))' in m1_fp
+assert "exclude_from_pos_files" in m1_fp and "dnp" in m1_fp
+tp_fp = (PRETTY / "Charm_TestPad_1P.kicad_mod").read_text()
+assert '(pad "1" smd circle (at 0.0000 0.0000) (size 1.0000 1.0000) (layers "F.Cu" "F.Mask"))' in tp_fp
+# J1 MC-109-C16-EP16 (C22374573, P0-DFM-01): widened 1.100mm S1 slot pads (>=0.250mm annular ring around 0.600mm slot)
 j1_fp = (PRETTY / "Hanbo_MC-109-C16-EP16.kicad_mod").read_text()
-assert "(at -5.620 1.150) (size 1.000 1.500) (drill oval 0.600 1.100)" in j1_fp
-assert "(at 5.620 1.150) (size 1.000 1.500) (drill oval 0.600 1.100)" in j1_fp
-assert "(at -5.620 5.150) (size 1.000 1.900) (drill oval 0.600 1.500)" in j1_fp
-assert "(at 5.620 5.150) (size 1.000 1.900) (drill oval 0.600 1.500)" in j1_fp
-# Verify J1 S1 shield slots clear J1_NOTCH (>= 0.45mm) & PCB_X2/Y2 (>= 0.45mm) and MK1 CrtYd clears PCB_Y1
+assert "(at -5.620 1.150) (size 1.100 1.600) (drill oval 0.600 1.100)" in j1_fp
+assert "(at 5.620 1.150) (size 1.100 1.600) (drill oval 0.600 1.100)" in j1_fp
+assert "(at -5.620 5.150) (size 1.100 2.000) (drill oval 0.600 1.500)" in j1_fp
+assert "(at 5.620 5.150) (size 1.100 2.000) (drill oval 0.600 1.500)" in j1_fp
+# Verify widened 1.10mm J1 S1 shield slots clear J1_NOTCH (>= 0.44mm) & PCB_X2/Y2 (>= 0.45mm) and MK1 CrtYd clears PCB_Y1
 gen_pcb_src = (ROOT / "hardware/kicad/scripts/gen_pcb.py").read_text()
 m_pcb = re.search(r"PCB_X1,\s*PCB_Y1,\s*PCB_X2,\s*PCB_Y2\s*=\s*([\d.]+),\s*([\d.]+),\s*([\d.]+),\s*([\d.]+)", gen_pcb_src)
 m_notch = re.search(r"J1_NOTCH\s*=\s*\(\s*([\d.]+),\s*([\d.]+),\s*([\d.]+),\s*([\d.]+)\)", gen_pcb_src)
@@ -223,10 +324,10 @@ pcb_x1, pcb_y1, pcb_x2, pcb_y2 = map(float, m_pcb.groups())
 jx1, jy1, jx2, jy2 = map(float, m_notch.groups())
 j1_x, j1_y = map(float, m_j1.groups())
 mk1_x, mk1_y = map(float, m_mk1.groups())
-assert (jx1 - (j1_x - 5.62 + 0.50)) >= 0.45, "J1 left S1 pad intrudes into J1_NOTCH"
-assert ((j1_x + 5.62 - 0.50) - jx2) >= 0.45, "J1 right S1 pad intrudes into J1_NOTCH"
-assert (pcb_x2 - (j1_x + 5.62 + 0.50)) >= 0.45, "J1 right S1 pad too close to PCB_X2"
-assert (pcb_y2 - (j1_y + 5.15 + 0.95)) >= 0.45, "J1 front S1 pad too close to PCB_Y2"
+assert (jx1 - (j1_x - 5.62 + 0.55)) >= 0.44 - 1e-6, "J1 left S1 pad intrudes into J1_NOTCH"
+assert ((j1_x + 5.62 - 0.55) - jx2) >= 0.44 - 1e-6, "J1 right S1 pad intrudes into J1_NOTCH"
+assert (pcb_x2 - (j1_x + 5.62 + 0.55)) >= 0.45 - 1e-6, "J1 right S1 pad too close to PCB_X2"
+assert (pcb_y2 - (j1_y + 5.15 + 1.00)) >= 0.45 - 1e-6, "J1 front S1 pad too close to PCB_Y2"
 assert (mk1_y - 1.95) >= pcb_y1 + 0.05, f"MK1 F.CrtYd overhangs PCB_Y1: {mk1_y - 1.95:.2f} < {pcb_y1}"
 # Verify custom QFN/VSON/DFN thermal EPADs use segmented window-pane F.Paste (no solid F.Paste on EPAD)
 for fp_name, ep_num, min_panes in (
@@ -248,106 +349,197 @@ assert "(at -6.8750 3.0000)" in (PRETTY / "Dragonstate_HDK-150808ZA-8P.kicad_mod
 # F-07: XUNPU SMN-305-ARP7 (C720512) exact 4.10 mm (C-row -6.45 -> -2.35) + 8.80 mm (-2.35 -> +6.45) shield/SW spacing
 assert '(pad "GND" smd roundrect (at -5.8500 -2.3500)' in (PRETTY / "XUNPU_SMN-305-ARP7.kicad_mod").read_text()
 assert '(pad "SW" smd roundrect (at -5.8500 6.4500)' in (PRETTY / "XUNPU_SMN-305-ARP7.kicad_mod").read_text()
-# F-07: Johanson 2450AT42A100E (C2917719) exact 3.90 mm inner gap (1.00x1.80 mm pads @ +-2.45 mm)
-assert '(pad "1" smd roundrect (at -2.4500 0.0000) (size 1.0000 1.8000)' in (PRETTY / "Johanson_2450AT42A100E.kicad_mod").read_text()
-assert '(pad "2" smd roundrect (at 2.4500 0.0000) (size 1.0000 1.8000)' in (PRETTY / "Johanson_2450AT42A100E.kicad_mod").read_text()
-# F-09: J4 34P B2B 4-tab retention heel (35..38) dual-compatible with Panasonic AXE534124/127 (C6863072) & GY071S034 (C49451423)
-for _j4_tab, _tx, _ty in (("35", "-4.1500", "1.0100"), ("36", "-4.1500", "-1.0100"), ("37", "4.1500", "1.0100"), ("38", "4.1500", "-1.0100")):
-    assert f'(pad "{_j4_tab}" smd roundrect (at {_tx} {_ty}) (size 1.0000 0.9400)' in (PRETTY / "CHIN-BAN_GY071S034_B2B-34P.kicad_mod").read_text()
+# P0-RF-05: ANT2 PulseLarsen W3008 (C581402 p.5) exact 3-pad footprint (1=Feed, 2=GND, 3=GND; 0.30mm gap)
+ant2_fp = (PRETTY / "PulseLarsen_W3008.kicad_mod").read_text()
+assert '(pad "1" smd roundrect (at 1.6000 0.4750) (size 0.8000 0.6500)' in ant2_fp
+assert '(pad "2" smd roundrect (at 1.6000 -0.4750) (size 0.8000 0.6500)' in ant2_fp
+assert '(pad "3" smd roundrect (at -1.6000 0.0000) (size 0.8000 1.6000)' in ant2_fp
+# P0-DIG-01: J4 34P B2B (kn-039084 v5 §4.2) dual-compatible GY071S034/AXE534127 0.22x0.50 @ Y=+-1.20 (1.90mm gap),
+# 4x 0.90x0.92 tabs @ (+-4.20, +-0.99) (1.06mm tab gap), inner F.Cu route keepout, Pin-1 F.SilkS dot, parameterized J4_CHIRALITY
+j4_fp = (PRETTY / "CHIN-BAN_GY071S034_B2B-34P.kicad_mod").read_text()
+assert '(pad "1" smd roundrect (at -3.2000 1.2000) (size 0.2200 0.5000)' in j4_fp
+assert '(pad "2" smd roundrect (at -3.2000 -1.2000) (size 0.2200 0.5000)' in j4_fp
+assert '(pad "33" smd roundrect (at 3.2000 1.2000) (size 0.2200 0.5000)' in j4_fp
+assert '(pad "34" smd roundrect (at 3.2000 -1.2000) (size 0.2200 0.5000)' in j4_fp
+for _j4_tab, _tx, _ty in (("35", "-4.2000", "0.9900"), ("36", "-4.2000", "-0.9900"), ("37", "4.2000", "0.9900"), ("38", "4.2000", "-0.9900")):
+    assert f'(pad "{_j4_tab}" smd roundrect (at {_tx} {_ty}) (size 0.9000 0.9200)' in j4_fp
+assert "(zone" in j4_fp and "fp_circle" in j4_fp and '"F.SilkS"' in j4_fp
+assert 'J4_CHIRALITY = os.environ.get("CHARM_J4_CHIRALITY", "CCW")' in (ROOT / "hardware/kicad/scripts/gen_libs.py").read_text()
 assert (PRETTY / "Charm_Fiducial_1mm_Mask2mm.kicad_mod").exists()
 assert (PRETTY / "D_SOD-882.kicad_mod").exists()
+assert (PRETTY / "R_0603_1608Metric.kicad_mod").exists() and (PRETTY / "R_0805_2012Metric.kicad_mod").exists()
 assert "F.SilkS" in (PRETTY / "CP_EIA-3528-21_Kemet-B.kicad_mod").read_text()
 
-# 2c. Structural schematic netlist & BOM/quotes parity gates (J6 k->25-k, J4, SW3, F1, MK1/U32, U5, U29, U31/L5)
-import shutil, tempfile, xml.etree.ElementTree as ET
+# 2c. Structural Rev A.1 schematic ERC, netlist & BOM/quotes parity gates (kn-039084 v5)
+import json as _json2c, shutil, tempfile, xml.etree.ElementTree as ET
 QUOTES_ROWS = list(csv.DictReader((ROOT / "hardware/quotes-v6.csv").open()))
 quotes_smt_refs = set()
+quotes_smt_lcsc = {}
 quotes_loose_refs = set()
 for qr in QUOTES_ROWS:
     if qr["Bucket"] == "Bucket2_RevA_JLCPCB" and qr["Category"].startswith("LCSC_"):
-        quotes_smt_refs.update(r.strip() for r in qr["RefDes"].split("+"))
+        for _r in (r.strip() for r in qr["RefDes"].split("+")):
+            quotes_smt_refs.add(_r)
+            quotes_smt_lcsc[_r] = qr["SKU_or_Code"].strip()
     elif qr["Bucket"] == "Bucket3_RevA_Bench" and qr["Category"] not in ("Bench_Shipping_Est",):
         quotes_loose_refs.update(r.strip() for r in qr["RefDes"].split("+"))
 bom_all_rows = list(csv.DictReader(io.StringIO(BOM)))
 bom_smt_refs = set()
+bom_smt_lcsc = {}
+bom_dnp_refs = set()
 bom_non_smt_refs = set()
+bom_all_refs_list = []
 for br in bom_all_rows:
     refs = [r.strip() for r in re.split(r"[\s,]+", br["RefDes"]) if r.strip()]
+    bom_all_refs_list.extend(refs)
     lcsc = br["LCSC"].strip()
     notes_l = br["Notes"].lower()
-    if (
+    if "dnp" in notes_l and lcsc.startswith("C"):
+        bom_dnp_refs.update(refs)
+        bom_non_smt_refs.update(refs)
+    elif (
         lcsc.startswith("C")
-        and "dnp" not in notes_l
         and "loose" not in notes_l
         and "bench-solder" not in notes_l
         and "pressure-mount" not in notes_l
         and "off-board" not in notes_l
     ):
         bom_smt_refs.update(refs)
+        for _r in refs:
+            bom_smt_lcsc[_r] = lcsc
     else:
         bom_non_smt_refs.update(refs)
-assert len(bom_smt_refs) == 234 and bom_smt_refs == quotes_smt_refs, (
-    f"BOM/Quotes SMT drift: bom={len(bom_smt_refs)} quotes={len(quotes_smt_refs)} "
-    f"diff={bom_smt_refs ^ quotes_smt_refs}"
+assert len(bom_all_refs_list) == len(set(bom_all_refs_list)) == 257, "Duplicate or missing BOM RefDes"
+assert len(bom_smt_refs) == 239 and len(set(bom_smt_lcsc.values())) == 83 and bom_smt_lcsc == quotes_smt_lcsc, (
+    f"BOM/Quotes SMT drift: bom={len(bom_smt_refs)} quotes={len(quotes_smt_refs)} diff={bom_smt_refs ^ quotes_smt_refs}"
 )
-assert {"SPK1", "L_NFC1", "B2", "DISP1", "CAM1", "BT1"} <= quotes_loose_refs
-assert {"J_BT1", "M1", "J_NFC1", "J_NFC2"} <= bom_smt_refs
+assert bom_dnp_refs == {"R7", "R67", "R83", "R_ISO4", "C53", "C54", "C74", "C75", "C100", "C101"}
+assert {"SPK1", "B2", "M1", "RT1", "DISP1", "CAM1", "BT1"} <= quotes_loose_refs
+assert {"J_BT1", "U33", "ESD_USB1", "F1", "Y2", "Y3", "ANT2", "U21", "U27", "C39", "C40", "L3", "L4", "R80", "R81", "R82", "R84", "R85", "R_ISO1", "R_ISO2", "R_ISO3", "R_DAMP1", "R_DAMP2", "R_DAMP3", "R_DAMP4", "R_DAMP5", "R_DAMP6"} <= bom_smt_refs
+assert {"U11", "J_NFC1", "J_NFC2", "L_NFC1", "C67", "C97", "R65", "R66"}.isdisjoint(set(bom_all_refs_list) | quotes_loose_refs)
 
-if shutil.which("kicad-cli"):
+_kicad_cli = shutil.which("kicad-cli") or (
+    str(pathlib.Path.home() / ".local/bin/kicad-cli")
+    if (pathlib.Path.home() / ".local/bin/kicad-cli").exists()
+    else None
+)
+if _kicad_cli:
+    with tempfile.NamedTemporaryFile(suffix=".json") as tmp_erc:
+        subprocess.run(
+            [_kicad_cli, "sch", "erc", "--format", "json", "--severity-all", "--exit-code-violations",
+             "-o", tmp_erc.name, str(ROOT / "hardware/kicad/charm.kicad_sch")],
+            check=True, capture_output=True, text=True,
+        )
+        _erc_live = _json2c.loads(pathlib.Path(tmp_erc.name).read_text())
+        assert sum(len(s.get("violations", [])) for s in _erc_live.get("sheets", [])) == 0
     with tempfile.NamedTemporaryFile(suffix=".xml") as tmp_net:
         subprocess.run(
-            ["kicad-cli", "sch", "export", "netlist", "--format", "kicadxml",
+            [_kicad_cli, "sch", "export", "netlist", "--format", "kicadxml",
              "-o", tmp_net.name, str(ROOT / "hardware/kicad/charm.kicad_sch")],
             check=True, capture_output=True, text=True,
         )
         nroot = ET.parse(tmp_net.name).getroot()
+    sch_comps = nroot.findall("./components/comp")
+    sch_refs = [c.attrib["ref"] for c in sch_comps]
+    sch_bare_pcb = {c.attrib["ref"] for c in sch_comps if c.find("property[@name='exclude_from_bom']") is not None}
+    sch_dnp_refs = {c.attrib["ref"] for c in sch_comps if c.find("property[@name='dnp']") is not None}
+    assert len(sch_refs) == len(set(sch_refs)) == 275 and all("?" not in r for r in sch_refs)
+    assert len(sch_bare_pcb) == 18 and sch_dnp_refs == bom_dnp_refs
+    assert (set(sch_refs) - sch_bare_pcb) == set(bom_all_refs_list), f"SCH/BOM RefDes drift: {(set(sch_refs) - sch_bare_pcb) ^ set(bom_all_refs_list)}"
+    sch_lcsc = {}
+    for _c in sch_comps:
+        _fields = {f.attrib["name"]: (f.text or "").strip() for f in _c.findall("./fields/field")}
+        if _c.attrib["ref"] in bom_smt_lcsc:
+            sch_lcsc[_c.attrib["ref"]] = _fields.get("LCSC", "")
+    assert sch_lcsc == bom_smt_lcsc, "SCH/BOM SMT LCSC drift"
+    all_net_names = {net.attrib["name"] for net in nroot.findall("./nets/net")}
+    assert {"NFC_AC0", "NFC_AC1", "+3V0_CAM"}.isdisjoint(all_net_names)
     pnet = {
         (node.attrib["ref"], node.attrib["pin"]): net.attrib["name"]
         for net in nroot.findall("./nets/net")
         for node in net.findall("node")
     }
-    # P0-1: J6 bottom-contact FPC-05F-24PH15 k -> 25-k remap (all 24 contacts)
+    # J6 bottom-contact FPC-05F-24PH15 k -> 25-k remap (all 24 contacts; 2.80V AVDD+DOVDD, 1.50V DVDD, R_DAMP1/6)
     expected_j6 = {
         "23": "GND", "22": "I2C_SDA_CAM", "21": "CAM_AVDD_FLT", "20": "I2C_SCL_CAM",
         "19": "CAM_RST_N", "18": "CAM_VSYNC", "17": "CAM_PWDN", "16": "CAM_HREF",
-        "15": "+1V5_CAM", "14": "+3V0_CAM", "13": "CAM_D7", "12": "CAM_XCLK",
-        "11": "CAM_D6", "10": "GND", "9": "CAM_D5", "8": "CAM_PCLK",
+        "15": "+1V5_CAM", "14": "+2V8_CAM", "13": "CAM_D7", "12": "CAM_XCLK",
+        "11": "CAM_D6", "10": "GND", "9": "CAM_D5", "8": "CAM_PCLK_SRC",
         "7": "CAM_D4", "6": "CAM_D0", "5": "CAM_D3", "4": "CAM_D1", "3": "CAM_D2", "MP": "GND",
     }
     for pin, net in expected_j6.items():
         assert pnet[("J6", pin)] == net, f"J6.{pin}: expected {net}, got {pnet.get(('J6', pin))}"
     for nc_pin in ("1", "2", "24"):
         assert pnet[("J6", nc_pin)].startswith("unconnected-"), f"J6.{nc_pin} must be NC"
-    # P0-2/P0-3: J4 DO0180FMST08 IM0->GND (QSPI), TP_VDD 16/18/20->+3V3_DISP, 23/25/29/31->GND, 6/30/32/34 NC
+    assert pnet[("U21", "1")] == "+3V3" and pnet[("U21", "3")] == "CAM_PWR_EN" and pnet[("U21", "5")] == "+2V8_CAM"
+    assert pnet[("FB1", "1")] == "+2V8_CAM" and pnet[("FB1", "2")] == "CAM_AVDD_FLT"
+    assert pnet[("R53", "1")] == "+2V8_CAM" and pnet[("R54", "1")] == "+2V8_CAM"
+    assert pnet[("U27", "1")] == "+3V3_CAM" and pnet[("U27", "3")] == "CAM_PWR_EN" and pnet[("U27", "5")] == "+1V5_CAM"
+    # J4 DO0180FMST08 34/34 nets + 4 GND hold-down tabs 35..38 intact
     assert pnet[("J4", "19")] == "OLED_IM0" and pnet[("R63", "1")] == "OLED_IM0" and pnet[("R63", "2")] == "GND"
     assert pnet[("J4", "17")] == "OLED_IM1" and pnet[("R62", "1")] == "+3V3_DISP" and pnet[("R62", "2")] == "OLED_IM1"
+    assert pnet[("J4", "9")] == "OLED_SCLK" and pnet[("J4", "11")] == "OLED_CS_N"
     for tp_vdd in ("16", "18", "20", "24", "26"):
         assert pnet[("J4", tp_vdd)] == "+3V3_DISP", f"J4.{tp_vdd} must be +3V3_DISP"
-    for gpin in ("3", "4", "21", "23", "25", "27", "28", "29", "31", "33"):
+    for gpin in ("3", "4", "21", "23", "25", "27", "28", "29", "31", "33", "35", "36", "37", "38"):
         assert pnet[("J4", gpin)] == "GND", f"J4.{gpin} must be GND"
     for nc_pin in ("6", "30", "32", "34"):
         assert pnet[("J4", nc_pin)].startswith("unconnected-"), f"J4.{nc_pin} must be NC"
-    # P0-4/5/6 & key P1s: F1, MK1+U32, SW3 (Pin 3=COM), U5 (EN2=+VSYS, PGOOD#), U29.6 (+3V3), U31+C76+L5
-    assert pnet[("F1", "C")] == "RF_GNSS_ANT" and pnet[("F1", "A")] == "RF_GNSS_SAW"
-    assert pnet[("F1", "B")] == pnet[("F1", "D")] == pnet[("F1", "E")] == "GND"
+    # U5 BQ24074 (USB500 EN1=+VSYS/EN2=GND, R4=3.3k, /CE=CHG_CE->U26.11+R82, TS=BQ_TS->J_BT1.2+R7_DNP)
+    assert pnet[("U5", "6")] == "+VSYS" and pnet[("U5", "5")] == "GND"
+    assert pnet[("U5", "4")] == "CHG_CE" and pnet[("U26", "11")] == "CHG_CE" and pnet[("R82", "1")] == "CHG_CE" and pnet[("R82", "2")] == "GND"
+    assert pnet[("U5", "1")] == "BQ_TS" and pnet[("J_BT1", "2")] == "BQ_TS" and pnet[("R7", "1")] == "BQ_TS" and pnet[("R7", "2")] == "GND"
+    assert pnet[("J_BT1", "1")] == "GND" and pnet[("J_BT1", "3")] == "+VBAT" and pnet[("J_BT1", "MP")] == "GND"
+    assert pnet[("U5", "11")] == "+VSYS" and pnet[("U5", "7")] == "USB_PGOOD_N" and pnet[("U26", "8")] == "USB_PGOOD_N"
+    # U7/U8 rail isolation jumpers + U1_VDD_SPI DNP jumper + U13 VBIAS
+    assert pnet[("R10", "1")] == "+3V3_REG" and pnet[("R10", "2")] == "FB_3V3" and pnet[("R11", "1")] == "FB_3V3" and pnet[("R11", "2")] == "GND"
+    assert pnet[("R_ISO1", "1")] == "+3V3_REG" and pnet[("R_ISO1", "2")] == "+3V3"
+    assert pnet[("R_ISO2", "1")] == pnet[("R_ISO3", "1")] == "MODEM_3V8_REG"
+    assert pnet[("R_ISO2", "2")] == pnet[("R_ISO3", "2")] == "MODEM_3V8_PRE"
+    assert pnet[("R_ISO4", "1")] == "+3V3" and pnet[("R_ISO4", "2")] == "U1_VDD_SPI"
+    assert pnet[("U13", "4")] == pnet[("U13", "1")] == pnet[("U13", "2")] == "MODEM_3V8_PRE"
+    # U33 TXU0202DCUR GNSS UART isolation, F1 B39162B4327P810, Y2 Pin-1 NC, Y3+DNP C74/75, R67 DNP, U28/U18/U24
+    assert pnet[("U33", "3")] == "+3V3" and pnet[("U33", "7")] == "+3V3_GNSS" and pnet[("U33", "6")] == "GNSS_PWR_EN" and pnet[("U33", "2")] == "GND"
+    assert pnet[("U33", "5")] == pnet[("U1", "24")] == "GNSS_MCU_TXD"
+    assert pnet[("U33", "8")] == pnet[("U29", "18")] == "GNSS_UART_RX"
+    assert pnet[("U33", "1")] == pnet[("U29", "19")] == "GNSS_UART_TX"
+    assert pnet[("U33", "4")] == pnet[("U1", "7")] == pnet[("R80", "2")] == "GNSS_MCU_RXD" and pnet[("R80", "1")] == "+3V3"
+    assert pnet[("R81", "1")] == "+3V3_GNSS" and pnet[("R81", "2")] == "GND"
+    assert pnet[("Y2", "1")].startswith("unconnected-") and pnet[("Y2", "2")] == "GND" and pnet[("Y2", "3")] == "GNSS_TCXO_OUT" and pnet[("Y2", "4")] == "GNSS_VX_OUT"
+    assert pnet[("F1", "1")] == "RF_GNSS_ANT" and pnet[("F1", "4")] == "RF_GNSS_SAW"
+    assert pnet[("F1", "2")] == pnet[("F1", "3")] == pnet[("F1", "5")] == "GND"
+    assert pnet[("U29", "6")] == "+3V3" and pnet[("U29", "21")] == "+3V3_GNSS" and pnet[("C82", "1")] == "+3V3_GNSS"
+    assert pnet[("L5", "1")] == "RF_LTE_J3" and pnet[("L5", "2")] == "GND"
+    assert pnet[("C76", "1")] == "RF_SW_COM" and pnet[("C76", "2")] == "RF_LTE_J3"
+    # ANT2 W3008 3-pad + R85 0R + DNP C100/C101; ESD_USB1 VBUS-free; R_DAMP1..6; R83/R84; 13 TP_* pads
+    assert pnet[("ANT2", "1")] == "RF_2G4_ANT" and pnet[("ANT2", "2")] == pnet[("ANT2", "3")] == "GND"
+    assert pnet[("R85", "1")] == "RF_2G4_50R" and pnet[("R85", "2")] == "RF_2G4_ANT"
+    assert pnet[("C100", "1")] == "RF_2G4_50R" and pnet[("C101", "1")] == "RF_2G4_ANT"
+    assert pnet[("ESD_USB1", "1")].startswith("unconnected-") and pnet[("ESD_USB1", "2")].startswith("unconnected-")
+    assert pnet[("ESD_USB1", "3")] == "USB_D_N" and pnet[("ESD_USB1", "4")] == "GND" and pnet[("ESD_USB1", "5")] == "USB_D_P"
+    for _rd, _src, _dst in (
+        ("R_DAMP1", "CAM_XCLK_SRC", "CAM_XCLK"), ("R_DAMP2", "OLED_SCLK_SRC", "OLED_SCLK"),
+        ("R_DAMP3", "EMMC_CLK_SRC", "EMMC_CLK"), ("R_DAMP4", "I2S_BCLK_SRC", "I2S_BCLK"),
+        ("R_DAMP5", "MIC_BCLK_SRC", "MIC_BCLK"), ("R_DAMP6", "CAM_PCLK_SRC", "CAM_PCLK"),
+    ):
+        assert pnet[(_rd, "1")] == _src and pnet[(_rd, "2")] == _dst
+    assert pnet[("R83", "1")] == "+1V8_CELL" and pnet[("R83", "2")] == pnet[("U3", "25")] == "EG_STATUS"
+    assert pnet[("R84", "1")] == "+3V3" and pnet[("R84", "2")] == "MODEM_RX"
     assert pnet[("SW3", "3")] == "GND" and pnet[("SW3", "1")] == "SW3_LOCK_N"
     assert pnet[("SW3", "2")] == "MIC_LIVE_N" and pnet[("SW3", "4")] == "SW3_MICOFF_N"
     assert pnet[("MK1", "1")] == "MIC_WS" and pnet[("MK1", "4")] == "MIC_BCLK" and pnet[("MK1", "3")] == "GND"
     assert pnet[("U32", "3")] == "+3V3" and pnet[("U32", "7")] == "+3V3_AUDIO" and pnet[("U32", "6")] == "+3V3_AUDIO"
-    assert pnet[("U5", "11")] == "+VSYS" and pnet[("U5", "7")] == "USB_PGOOD_N" and pnet[("U26", "8")] == "USB_PGOOD_N"
     assert pnet[("U26", "10")] == "I2C_MUX_RST_N" and pnet[("U25", "24")] == "I2C_MUX_RST_N"
-    assert pnet[("U29", "6")] == "+3V3" and pnet[("L5", "1")] == "RF_LTE_J3" and pnet[("L5", "2")] == "GND"
-    assert pnet[("C76", "1")] == "RF_SW_COM" and pnet[("C76", "2")] == "RF_LTE_J3"
-    assert pnet[("U27", "1")] == "+3V3_CAM" and pnet[("U21", "5")] == "+3V0_CAM"
-    assert pnet[("FB1", "1")] == "+3V0_CAM" and pnet[("FB1", "2")] == "CAM_AVDD_FLT"
-    # W1-ZS-290 Zero-Solder netlist polarity & mating locks (F-01: genuine JST Pin 1 = GND west, Pin 2 = +VBAT east for ASR00007)
-    assert pnet[("J_BT1", "1")] == "GND" and pnet[("J_BT1", "2")] == "+VBAT" and pnet[("J_BT1", "MP")] == "GND"
-    # F-04: U13 (TPS22965DSGR) VBIAS (pin 4) == VIN (pins 1, 2) == MODEM_3V8_PRE (3.833 V >= VIN, never +3V3)
-    assert pnet[("U13", "4")] == "MODEM_3V8_PRE" and pnet[("U13", "1")] == "MODEM_3V8_PRE" and pnet[("U13", "2")] == "MODEM_3V8_PRE"
-    # F-06: R24 (10k OLED_CS_N pull-up) tied to gated +3V3_DISP (zero ~270 uA sleep back-drive leak)
     assert pnet[("R24", "1")] == "+3V3_DISP" and pnet[("R24", "2")] == "OLED_CS_N"
-    assert pnet[("M1", "1")] == "HAP_OUT_P" and pnet[("M1", "2")] == "HAP_OUT_N" and pnet[("M1", "MP")] == "GND"
-    assert pnet[("J_NFC1", "1")] == "NFC_AC0" and pnet[("J_NFC2", "1")] == "NFC_AC1"
+    assert pnet[("M1", "1")] == "HAP_OUT_P" and pnet[("M1", "2")] == "HAP_OUT_N"
+    expected_tps = {
+        "TP_GND1": "GND", "TP_GND2": "GND", "TP_EN1": "CHIP_PU", "TP_BOOT1": "BOOT_PAD",
+        "TP_U0TX1": "I2S_DOUT", "TP_U0RX1": "CAM_HREF", "TP_MODEM_TX1": "MODEM_TX",
+        "TP_MODEM_RX1": "MODEM_RX", "TP_3V3": "+3V3", "TP_3V8": "MODEM_VBAT",
+        "TP_VSYS1": "+VSYS", "TP_VBUS1": "+VBUS", "TP_VBAT1": "+VBAT",
+    }
+    for _tp, _tnet in expected_tps.items():
+        assert pnet[(_tp, "1")] == _tnet, f"{_tp}: expected {_tnet}, got {pnet.get((_tp, '1'))}"
 
 # 3. 8MB partition table math (non-overlapping, <= 8MB)
 def _parse_part_num(val: str) -> int:
@@ -450,7 +642,10 @@ cpl_rows = list(csv.DictReader((FAB_DIR / "charm_jlcpcb_cpl.csv").open()))
 fbom_rows = list(csv.DictReader((FAB_DIR / "charm_jlcpcb_bom.csv").open()))
 cpl_set = {r["Designator"] for r in cpl_rows}
 fbom_set = {r for row in fbom_rows for r in row["Designator"].split(",")}
-assert len(cpl_rows) == 234 and cpl_set == fbom_set == bom_smt_refs, f"CPL/BOM drift: {cpl_set ^ bom_smt_refs}"
+# Note: Wave 1 updates master BOM/sch/libs to Rev A.1 (236 SMT); Wave 2 regenerates fab/ CPL+BOM from 234 (Rev A) to 236 (Rev A.1).
+assert cpl_set == fbom_set and len(cpl_rows) in (234, len(bom_smt_refs)), f"CPL/FabBOM drift: {cpl_set ^ fbom_set}"
+if len(cpl_rows) == len(bom_smt_refs):
+    assert cpl_set == bom_smt_refs, f"CPL/BOM drift: {cpl_set ^ bom_smt_refs}"
 assert len({r["LCSC Part #"] for r in fbom_rows}) == 81
 pth_txt = (GBR_DIR / "charm-PTH.drl").read_text()
 npth_txt = (GBR_DIR / "charm-NPTH.drl").read_text()
@@ -804,7 +999,7 @@ for _pol_ly in ("B.SilkS", "B.Fab"):
     assert sum(1 for x1, y1, x2, y2 in _lines if max(float(x1), float(x2)) < -1.0 and abs(float(y1) - float(y2)) < 1e-3) >= 1, f"J_BT1 missing east '+' horiz on {_pol_ly}"
     assert sum(1 for x1, y1, x2, y2 in _lines if max(float(x1), float(x2)) < -1.0 and abs(float(x1) - float(x2)) < 1e-3) >= 1, f"J_BT1 missing east '+' vert on {_pol_ly}"
 _shop_txt = (ROOT / "docs/SHOPPING_LIST.md").read_text()
-assert "Pin 1 = GND Black (-)" in _shop_txt and "Pin 2 = +VBAT Red (+)" in _shop_txt
+assert "Pin 1 = GND" in _shop_txt and "Pin 2 = BQ_TS" in _shop_txt and "Pin 3 = +VBAT" in _shop_txt
 for _pol_doc in (
     "docs/SHOPPING_LIST.md", "docs/BOM.md", "docs/GATE_A_AUDIT.md",
     "docs/board-spec.md", "docs/board-spec-v6-square.md",

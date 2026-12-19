@@ -74,7 +74,7 @@ extern "C" {
  * -------------------------------------------------------------------------- */
 #define CHARM_GPIO_BOOT_PAD          GPIO_NUM_0   /* Recovery strap pad (PU=1 SPI boot) */
 #define CHARM_GPIO_BTN_POWER_N       GPIO_NUM_1   /* SW4 POWER, dedicated native RTC wake, ext 10k PU */
-#define CHARM_GPIO_GNSS_RXD          GPIO_NUM_2   /* UART2 RX <- AT6558R-5N32 TXD (freed FP1 pin) */
+#define CHARM_GPIO_GNSS_RXD          GPIO_NUM_2   /* UART2 RX <- U33 TXU0202DCUR <- U29 AT6558R-5N32 TXD */
 
 /* Display QSPI (SPI2_HOST — dedicated to 1.78" DO0180FMST08 368x448 SH8601/CO5300 AMOLED) */
 #define CHARM_GPIO_OLED_D0           GPIO_NUM_4
@@ -84,7 +84,7 @@ extern "C" {
 #define CHARM_GPIO_OLED_CS_N         GPIO_NUM_8   /* ext 10k PU */
 #define CHARM_GPIO_OLED_SCLK         GPIO_NUM_9
 
-/* Direct 8-bit DVP Camera (J6 OV5640-FF 5MP / OV2640 fallback via LCD_CAM; SCCB on +3V0_CAM behind U25 Ch1) */
+/* Direct 8-bit DVP Camera (J6 OV5640-FF 5MP / OV2640 fallback via LCD_CAM; SCCB on +2V8_CAM behind U25 Ch1) */
 #define CHARM_GPIO_CAM_D0            GPIO_NUM_3   /* Y2 (JTAG strap safe: OV2640 off at boot) */
 #define CHARM_GPIO_CAM_D1            GPIO_NUM_10  /* Y3 */
 #define CHARM_GPIO_CAM_D2            GPIO_NUM_12  /* Y4 */
@@ -107,7 +107,7 @@ extern "C" {
 /* Cellular Cat-1 bis 2-wire UART1 (via U17 SN74AVC4T774RSVR) & G1 Standalone GNSS UART2 */
 #define CHARM_GPIO_MODEM_TX          GPIO_NUM_16  /* 2-wire UART1 TX -> U17 -> EG800Q-NA */
 #define CHARM_GPIO_MODEM_RX          GPIO_NUM_17  /* 2-wire UART1 RX <- U17 <- EG800Q-NA */
-#define CHARM_GPIO_GNSS_TXD          GPIO_NUM_18  /* UART2 TX -> AT6558R-5N32 RXD (freed FP1 pin) */
+#define CHARM_GPIO_GNSS_TXD          GPIO_NUM_18  /* UART2 TX -> U33 TXU0202DCUR -> U29 AT6558R-5N32 RXD */
 #define CHARM_GPIO_USB_D_N           GPIO_NUM_19  /* USB-C D- (USB Serial/JTAG + OTG) */
 #define CHARM_GPIO_USB_D_P           GPIO_NUM_20  /* USB-C D+ (USB Serial/JTAG + OTG) */
 #define CHARM_GPIO_STRAPPING_45      GPIO_NUM_45  /* VDD_SPI=3.3V strap: ext 10k PD R56 kept on PCB (spare, never pull HIGH at boot) */
@@ -134,12 +134,12 @@ extern "C" {
  * -------------------------------------------------------------------------- */
 #define CHARM_EXP_LCD_RST_N          (1u << 0)   /* P0.0 Out: DISP1 DO0180FMST08 RESET# (J4 Pin 1) */
 #define CHARM_EXP_TP_RST_N           (1u << 1)   /* P0.1 Out: TP1 FT3168/CST820 RESET# (J4 Pin 14) */
-#define CHARM_EXP_CAM_PWR_EN         (1u << 2)   /* P0.2 Out: U18/U21/U27 (+3V3_CAM / +3V0_CAM DOVDD+AVDD / +1V5_CAM DVDD) */
+#define CHARM_EXP_CAM_PWR_EN         (1u << 2)   /* P0.2 Out: U18 TPS22916CNYFPR + U21 TLV75728P (+2V8_CAM AVDD+DOVDD) + U27 TLV75515P (+1V5_CAM DVDD) */
 #define CHARM_EXP_CHG_STAT_N         (1u << 3)   /* P0.3 In : U5 BQ24074 CHG#, 100k PU */
 #define CHARM_EXP_MODEM_EN           (1u << 4)   /* P0.4 Out: U8 EN + U13 ON, 100k PD (S2 J8 Nano-SIM) */
-#define CHARM_EXP_DISP_PWR_EN        (1u << 5)   /* P0.5 Out: U24 TPS22916 +3V3_DISP gate (J4 VCI/VDDIO/DSI_PWR_EN/IM1:0) */
+#define CHARM_EXP_DISP_PWR_EN        (1u << 5)   /* P0.5 Out: U24 TPS22916CNYFPR +3V3_DISP gate (J4 VCI/VDDIO/DSI_PWR_EN/IM1:0) */
 #define CHARM_EXP_MODEM_RST_CTL      (1u << 6)   /* P0.6 Out: Q4 gate -> U3 RESET_N, 100k PD */
-#define CHARM_EXP_GNSS_PWR_EN        (1u << 7)   /* P0.7 Out: U28 TPS22916BYFPR +3V3_GNSS gate, 100k PD */
+#define CHARM_EXP_GNSS_PWR_EN        (1u << 7)   /* P0.7 Out: U28 TPS22916CNYFPR +3V3_GNSS gate + U33 TXU0202DCUR OE, R64 100k PD */
 #define CHARM_EXP_AMP_SD_N           (1u << 8)   /* P1.0 Out: U9 MAX98357A SD_MODE#, 100k PD */
 #define CHARM_EXP_GNSS_1PPS          (1u << 9)   /* P1.1 In : U29 AT6558R-5N32 1PPS pulse */
 #define CHARM_EXP_LCD_TE             (1u << 10)  /* P1.2 In : DISP1 DO0180FMST08 LCD_TE (J4 Pin 2) */
@@ -165,28 +165,44 @@ extern "C" {
 #define CHARM_EXP2_SW1_TALK_N        (1u << 0)   /* P0.0 In : SW1 TALK button, 100k PU -> U26 INT# */
 #define CHARM_EXP2_SW2_SNAP_N        (1u << 1)   /* P0.1 In : SW2 SNAP button, 100k PU -> U26 INT# */
 #define CHARM_EXP2_MODEM_PWRKEY_CTL  (1u << 2)   /* P0.2 Out: Q3 -> U3 PWRKEY, 100k PD */
-#define CHARM_EXP2_GNSS_RST_N        (1u << 3)   /* P0.3 Out: U29 AT6558R-5N32 RST_N (active-LOW) */
+#define CHARM_EXP2_GNSS_RST_N        (1u << 3)   /* P0.3 OD : U29 AT6558R-5N32 RST_N (active-LOW open-drain, R67 DNP; Hi-Z in sleep/run) */
 #define CHARM_EXP2_CAM_PWDN          (1u << 4)   /* P0.4 Out: J6 OV5640-FF PWDN (0=Norm, 1=Sleep, 10k PD) */
 #define CHARM_EXP2_CAM_RST_N         (1u << 5)   /* P0.5 Out: J6 OV5640-FF RESET# (0=Reset, 1=Norm, 10k PD) */
 #define CHARM_EXP2_RF_SW_GNSS        (1u << 6)   /* P0.6 Out: U31 BGS12P2L6E6327 CTRL (0=LTE RF1, 1=GNSS RF2, 10k PD) */
 #define CHARM_EXP2_USB_PGOOD_N       (1u << 7)   /* P0.7 In : U5 BQ24074 PGOOD# (active-LOW VBUS good, R9 100k PU) */
 #define CHARM_EXP2_I2C_MUX_RST_N     (1u << 8)   /* P1.0 Out: U25 TCA9548A RESET# (active-LOW, R75 100k PU; boot=1) */
+#define CHARM_EXP2_CHG_CE            (1u << 9)   /* P1.1 Out: U5 BQ24074 /CE (net CHG_CE, R82 100k PD; 0=charge, 1=inhibit >=43C) */
+
+/* GNSS_RST_N is emulated open-drain (Hi-Z input unless actively driving LOW) to avoid 32-64 uA sleep drain into U29 internal RSTN PU. */
+#define CHARM_EXP2_OPEN_DRAIN_MASK   CHARM_EXP2_GNSS_RST_N
 
 #define CHARM_EXP2_OUTPUT_MASK ( \
-    CHARM_EXP2_MODEM_PWRKEY_CTL | CHARM_EXP2_GNSS_RST_N | \
+    CHARM_EXP2_MODEM_PWRKEY_CTL | \
     CHARM_EXP2_CAM_PWDN | CHARM_EXP2_CAM_RST_N | \
-    CHARM_EXP2_RF_SW_GNSS | CHARM_EXP2_I2C_MUX_RST_N)
+    CHARM_EXP2_RF_SW_GNSS | CHARM_EXP2_I2C_MUX_RST_N | \
+    CHARM_EXP2_CHG_CE)
 
 #define CHARM_EXP2_INPUT_MASK ((uint16_t)(~CHARM_EXP2_OUTPUT_MASK))
-/* Keep U25 TCA9548A RESET# deasserted HIGH (0 uA across R75 100k PU); P1.1..P1.7 inputs held LOW by R76 100k PD. */
+/* Keep U25 TCA9548A RESET# deasserted HIGH (0 uA across R75 100k PU) and CHG_CE LOW (charge enabled, 0 uA across R82); P1.2..P1.7 held LOW by R76 100k PD. */
 #define CHARM_EXP2_BOOT_OUTPUT_STATE CHARM_EXP2_I2C_MUX_RST_N
 
-/* BQ24074 (U5) Rev A Krypton charger programming (R4=3.9k -> 228 mA ~0.60C; R3=3.4k -> 456 mA USB2 SDP). */
-#define CHARM_BQ24074_ICHG_MA        228u
-#define CHARM_BQ24074_ILIM_MA        456u
+/* Rev A.1 BQ24074 (U5): EN1=+VSYS, EN2=GND (USB500 + 4.50V VIN-DPM); R4=3.3k C25890 -> 270 mA typ / 298 mA max (<=0.75C on 400 mAh);
+ * R3=3.4k -> 456 mA; TS -> J_BT1.2 (RT1 MF52B103F3950L100 C5439719, R7 DNP); U5.4 /CE -> U26 P1.1 (CHG_CE, inhibit >=43.0C / resume <=40.0C via U10 BMI270 + U1). */
+#define CHARM_BQ24074_ICHG_MA            270u
+#define CHARM_BQ24074_ICHG_MAX_MA        298u
+#define CHARM_BQ24074_ILIM_MA            456u
+#define CHARM_BQ24074_VINDPM_MV          4500u
+#define CHARM_CHG_THERMAL_INHIBIT_C_X10  430   /* 43.0 C: drive U26 P1.1 CHG_CE HIGH */
+#define CHARM_CHG_THERMAL_RESUME_C_X10   400   /* 40.0 C: drive U26 P1.1 CHG_CE LOW (3.0 C hysteresis) */
+
+/* Rev A.1 regulated rails: U7 TPS63020 R10=1.0M/R11=187k 0.1% -> 3.174V nom (3.137-3.211V PWM, <=3.338V PFM < U31 3.40V);
+ * U21 TLV75728PDBVR -> 2.80V (+2V8_CAM AVDD+DOVDD); U27 TLV75515PDBVR -> 1.50V (+1V5_CAM DVDD). */
+#define CHARM_RAIL_3V3_NOM_MV            3174u
+#define CHARM_RAIL_CAM_2V8_MV            2800u
+#define CHARM_RAIL_CAM_1V5_MV            1500u
 
 /* --------------------------------------------------------------------------
- * Shared I2C0 Addresses (400 kHz on GPIO14 SCL / GPIO15 SDA)
+ * Shared I2C0 Addresses (400 kHz on GPIO14 SCL / GPIO15 SDA; R28/R29 = 3.6k C25891; NFC dropped in Rev A.1)
  * -------------------------------------------------------------------------- */
 #define CHARM_BOARD_NAME             "charm-v6"
 #define CHARM_I2C_PORT               0
@@ -202,16 +218,21 @@ extern "C" {
 #define CHARM_I2C_ADDR_MAX17048      0x36u
 #define CHARM_I2C_ADDR_CAM_OV5640    0x3Cu      /* J6 OV5640-FF 5MP primary SCCB behind U25 Ch1 */
 #define CHARM_I2C_ADDR_CAM           CHARM_I2C_ADDR_CAM_OV5640
-#define CHARM_I2C_ADDR_ST25DV_USER   0x53u
-#define CHARM_I2C_ADDR_ST25DV_SYS    0x57u
 #define CHARM_I2C_ADDR_HAPTIC        0x5Au      /* U12 DRV2605L behind U25 Ch0 (SD0/SC0) */
 #define CHARM_I2C_ADDR_DRV2605L      CHARM_I2C_ADDR_HAPTIC
-#define CHARM_I2C_ADDR_BMI270        0x68u      /* U10 BMI270 6-axis IMU */
+#define CHARM_I2C_ADDR_BMI270        0x68u      /* U10 BMI270 6-axis IMU + on-chip temp (0.5 C/LSB) */
 #define CHARM_I2C_ADDR_MUX           0x70u      /* U25 TCA9548APWR (all ch off at POR) */
 #define CHARM_I2C_MUX_CH_HAPTIC      0x01u      /* U25 channel 0 (SD0/SC0 -> DRV2605L) */
 #define CHARM_I2C_MUX_CH_CAM         0x02u      /* U25 channel 1 (SD1/SC1 -> OV5640/OV2640 SCCB) */
 #define CHARM_I2C_MUX_CH_TOUCH       0x04u      /* U25 channel 2 (SD2/SC2 -> FT3168 0x38 / CST820 0x15) */
 #define CHARM_I2C_MUX_CH_NONE        0x00u
+
+/* U12 DRV2605LDGSR locked Rev A.1 closed-loop LRA registers for M1 LEADER LD0832AA-0099F (C2682305, 1.8 Vrms, 235 Hz). */
+#define CHARM_DRV2605L_LRA_LIB           0x06u  /* Reg 0x03: LRA ROM waveform library */
+#define CHARM_DRV2605L_LRA_RATED_VOLT    0x46u  /* Reg 0x16: 1.80 Vrms closed-loop rated voltage */
+#define CHARM_DRV2605L_LRA_OD_CLAMP      0x7Eu  /* Reg 0x17: 2.68 Vpk overdrive clamp */
+#define CHARM_DRV2605L_LRA_FEEDBACK      0xB6u  /* Reg 0x1A: N_ERM_LRA=1 (LRA), FB_BRAKE=3x, LOOP_GAIN=high */
+#define CHARM_DRV2605L_LRA_CONTROL1      0x90u  /* Reg 0x1B: STARTUP_BOOST=1, DRIVE_TIME=16 (f0=235 Hz) */
 
 /* --------------------------------------------------------------------------
  * Display QSPI (SPI2), eMMC, Radio, Auth & Power Params
@@ -239,11 +260,22 @@ extern "C" {
 
 #define CHARM_WIFI_OUTAGE_WAKE_MS    (120u * 1000u)  /* 2 min offline -> wake modem */
 #define CHARM_WIFI_STABLE_OFF_MS     (300u * 1000u)  /* 5 min Wi-Fi stable -> modem OFF */
-#define CHARM_BATTERY_CELL_MODEL     "TY552325"
-#define CHARM_BATTERY_NOMINAL_MAH    290u       /* W1-ZS-290 zero-solder TinyCircuits TY552325 LiPo w/ JST-SH 1.0mm (280-300 mAh) */
-#define CHARM_BATTERY_MIN_MAH        280u
-#define CHARM_BATTERY_MAX_MAH        300u
-#define CHARM_BATTERY_SHUTDOWN_MV    3250
+#define CHARM_BATTERY_CELL_MODEL         "DTP502535"
+#define CHARM_BATTERY_NOMINAL_MAH        400u       /* Rev A.1 SparkFun PRT-13851 / DTP502535 400 mAh LiPo + RT1 NTC on J_BT1 BM03B-ACHSS-GAN-ETF (450/500 mAh alts) */
+#define CHARM_BATTERY_MIN_MAH            400u
+#define CHARM_BATTERY_MAX_MAH            500u
+#define CHARM_BATTERY_SHUTDOWN_MV        3250
+
+/* Rev A.1 Radio & Cold-Pack Arbiter (kn-039084 v5 §1.3):
+ *  - Mutual exclusion: LTE TX inhibited during concurrent Wi-Fi TX or high-volume U9 speaker audio (P_in <= 4.22 W, I_BAT < 1.57 A < 2.0 A J_BT1).
+ *  - U6 MAX17048 unloaded V_OCV >= 3450 mV at >= 15.0 C, >= 3700 mV below 15.0 C (U10 BMI270 + U1 temp + U3 AT+QTEMP), battery-present required.
+ *  - <= 25% 60 s rolling LTE uplink duty cycle on 1C-rated PRT-13851; prefer >= 824 MHz bands (B2/B4/B66/B25/B5/B26) with B12/B13 fallback on B2 BW4GFNX39-15B1.
+ *  - F1 B39162B4327P810 (C2650956) widens GNSS passband to full GPS+BDS+GLO+GAL ($PCAS04,7). */
+#define CHARM_LTE_TX_MIN_OCV_WARM_MV     3450u
+#define CHARM_LTE_TX_MIN_OCV_COLD_MV     3700u
+#define CHARM_LTE_TX_COLD_THRESH_C_X10   150        /* 15.0 C cold-pack threshold */
+#define CHARM_LTE_TX_MAX_DUTY_PCT        25u        /* <= 25% 60 s rolling LTE uplink duty cycle */
+#define CHARM_GNSS_DEFAULT_PCAS04_MASK   7u         /* $PCAS04,7: GPS + BDS + GLONASS (+ Galileo via B39162B4327P810) */
 
 esp_err_t board_charm_init(void);
 void board_charm_deinit(void);

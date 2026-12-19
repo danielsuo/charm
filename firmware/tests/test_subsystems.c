@@ -316,8 +316,8 @@ static void test_display(charm_exp_t *exp)
     assert(CHARM_OLED_H_RES == 368 && CHARM_OLED_V_RES == 448);
     assert(CHARM_OLED_DRAW_BUF_LINES == 112u && (CHARM_OLED_V_RES % CHARM_OLED_DRAW_BUF_LINES) == 0);
     assert(CHARM_EXP_LCD_TE == (1u << 10));
-    assert(strcmp(CHARM_BATTERY_CELL_MODEL, "TY552325") == 0);
-    assert(CHARM_BATTERY_NOMINAL_MAH == 290u && CHARM_BATTERY_MIN_MAH == 280u && CHARM_BATTERY_MAX_MAH == 300u);
+    assert(strcmp(CHARM_BATTERY_CELL_MODEL, "DTP502535") == 0);
+    assert(CHARM_BATTERY_NOMINAL_MAH == 400u && CHARM_BATTERY_MIN_MAH == 400u && CHARM_BATTERY_MAX_MAH == 500u);
     assert(charm_display_x_gap_for_touch(CHARM_TOUCH_IC_CST820) == 16u);
     assert(charm_display_x_gap_for_touch(CHARM_TOUCH_IC_FT3168) == 0u);
     assert(charm_display_x_gap_for_touch(CHARM_TOUCH_IC_NONE) == 0u);
@@ -601,7 +601,9 @@ static void test_gnss(sub_pca_t *pca, charm_exp_t *exp, charm_exp_t *exp2)
     assert(gnss.baud == CHARM_GNSS_BAUD_FAST && mg.baud == CHARM_GNSS_BAUD_FAST);
     assert(!mg.pins_sleeping && mg.sleep_false_calls == 1);
     assert((charm_exp_get_output_shadow(exp) & CHARM_EXP_GNSS_PWR_EN) != 0u);
-    assert((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_GNSS_RST_N) != 0u);
+    /* Rev A.1 open-drain GNSS_RST_N (U26 P0.3, R67 DNP): released to Hi-Z input, never latched push-pull HIGH. */
+    assert((charm_exp_get_output_mask(exp2) & CHARM_EXP2_GNSS_RST_N) == 0u);
+    assert((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_GNSS_RST_N) == 0u);
     assert((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_RF_SW_GNSS) != 0u);
     assert(strstr(mg.tx_buf, "$PCAS04,7*1E\r\n") != NULL);
     assert(strstr(mg.tx_buf, "$PCAS01,5*19\r\n") != NULL);

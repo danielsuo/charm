@@ -34,7 +34,6 @@ typedef struct {
     uint8_t ft_regs[8];
     bool touch_cst820;
     bool touch_ft3168;
-    uint8_t nfc_uid[8];
     int write_count;
 } fake_i2c0_bus_t;
 
@@ -244,18 +243,6 @@ static esp_err_t fake_i2c_write_read(void *ctx, uint8_t addr7,
         }
         return ESP_ERR_INVALID_STATE;
     }
-    if (addr7 == CHARM_I2C_ADDR_ST25DV_USER && tx_len == 2) {
-        memset(rx, 0, rx_len);
-        return ESP_OK;
-    }
-    if (addr7 == CHARM_I2C_ADDR_ST25DV_SYS && tx_len == 2) {
-        if (tx[0] == 0x00u && tx[1] == 0x18u && rx_len == 8) {
-            memcpy(rx, bus->nfc_uid, 8);
-            return ESP_OK;
-        }
-        memset(rx, 0, rx_len);
-        return ESP_OK;
-    }
     return ESP_ERR_NOT_FOUND;
 }
 
@@ -283,9 +270,6 @@ static void init_fake_bus(fake_i2c0_bus_t *bus, charm_i2c_ops_t *ops)
     /* SOC = 82.5% -> 0x5280 */
     bus->fg_regs[0x04u] = 0x52u;
     bus->fg_regs[0x05u] = 0x80u;
-    /* NFC UID */
-    const uint8_t uid[8] = {0xE0u, 0x02u, 0x24u, 0x01u, 0xAAu, 0xBBu, 0xCCu, 0xDDu};
-    memcpy(bus->nfc_uid, uid, 8);
 
     ops->write = fake_i2c_write;
     ops->write_read = fake_i2c_write_read;
@@ -312,8 +296,10 @@ static void test_pca9535_boot_and_masks(void)
     assert((CHARM_EXP_INPUT_MASK | CHARM_EXP_OUTPUT_MASK) == 0xFFFFu);
     assert((CHARM_EXP_OUTPUT_MASK & CHARM_EXP_GNSS_PWR_EN) != 0u);
     assert((CHARM_EXP_INPUT_MASK & CHARM_EXP_GNSS_1PPS) != 0u);
-    assert((CHARM_EXP2_OUTPUT_MASK & CHARM_EXP2_GNSS_RST_N) != 0u);
+    assert((CHARM_EXP2_OPEN_DRAIN_MASK & CHARM_EXP2_GNSS_RST_N) != 0u);
+    assert((CHARM_EXP2_INPUT_MASK & CHARM_EXP2_GNSS_RST_N) != 0u);
     assert((CHARM_EXP2_OUTPUT_MASK & CHARM_EXP2_RF_SW_GNSS) != 0u);
+    assert((CHARM_EXP2_OUTPUT_MASK & CHARM_EXP2_CHG_CE) != 0u);
 
     /* Setting input bits must be ignored by update_outputs */
     assert(charm_exp_update_outputs(&exp, CHARM_EXP_LCD_TE | CHARM_EXP_CAM_PWR_EN, 0u) == ESP_OK);
@@ -362,7 +348,38 @@ static void test_pca9535_boot_and_masks(void)
     assert((charm_exp_get_output_shadow(&exp2) & CHARM_EXP2_CAM_RST_N) != 0u);
     assert(charm_exp_prepare_sleep2(&exp2) == ESP_OK);
     assert(charm_exp_get_output_shadow(&exp2) == CHARM_EXP2_I2C_MUX_RST_N);
-    assert(CHARM_BQ24074_ICHG_MA == 228u && CHARM_BQ24074_ILIM_MA == 456u);
+    /* Rev A.1 open-drain GNSS_RST_N (U26 P0.3, R67 DNP): drives LOW via CONFIG0, releases to Hi-Z without ever latching HIGH. */
+    assert(charm_exp_set_open_drain_low(&exp2, CHARM_EXP2_GNSS_RST_N, true) == ESP_OK);
+    assert((charm_exp_get_output_shadow(&exp2) & CHARM_EXP2_GNSS_RST_N) == 0u);
+    assert((charm_exp_get_output_mask(&exp2) & CHARM_EXP2_GNSS_RST_N) != 0u);
+    cfg2 = (uint16_t)bus.pca2_regs[PCA9535_REG_CONFIG0] |
+           ((uint16_t)bus.pca2_regs[PCA9535_REG_CONFIG1] << 8);
+    assert((cfg2 & CHARM_EXP2_GNSS_RST_N) == 0u);
+    assert(charm_exp_set_open_drain_low(&exp2, CHARM_EXP2_GNSS_RST_N, false) == ESP_OK);
+    assert((charm_exp_get_output_shadow(&exp2) & CHARM_EXP2_GNSS_RST_N) == 0u);
+    assert((charm_exp_get_output_mask(&exp2) & CHARM_EXP2_GNSS_RST_N) == 0u);
+    cfg2 = (uint16_t)bus.pca2_regs[PCA9535_REG_CONFIG0] |
+           ((uint16_t)bus.pca2_regs[PCA9535_REG_CONFIG1] << 8);
+    assert((cfg2 & CHARM_EXP2_GNSS_RST_N) != 0u);
+    /* Rev A.1 U5 BQ24074: R4=3.3k -> 270 mA typ / 298 mA max, USB500 456 mA / 4.50V VIN-DPM, U26 P1.1 CHG_CE 43C/40C hysteresis. */
+    assert(CHARM_BQ24074_ICHG_MA == 270u && CHARM_BQ24074_ICHG_MAX_MA == 298u);
+    assert(CHARM_BQ24074_ILIM_MA == 456u && CHARM_BQ24074_VINDPM_MV == 4500u);
+    bool chg_inh = false;
+    assert(charm_power_update_chg_thermal_inhibit(&exp2, 429, &chg_inh) == ESP_OK && !chg_inh);
+    assert((charm_exp_get_output_shadow(&exp2) & CHARM_EXP2_CHG_CE) == 0u);
+    assert(charm_power_update_chg_thermal_inhibit(&exp2, 430, &chg_inh) == ESP_OK && chg_inh);
+    assert((charm_exp_get_output_shadow(&exp2) & CHARM_EXP2_CHG_CE) != 0u);
+    assert(charm_power_update_chg_thermal_inhibit(&exp2, 410, &chg_inh) == ESP_OK && chg_inh);
+    assert(charm_power_update_chg_thermal_inhibit(&exp2, 400, &chg_inh) == ESP_OK && !chg_inh);
+    assert((charm_exp_get_output_shadow(&exp2) & CHARM_EXP2_CHG_CE) == 0u);
+    /* Rev A.1 Radio & Cold-Pack Arbiter (kn-039084 v5 §1.3). */
+    assert(charm_power_lte_tx_allowed(3450u, 150, true, false, 24u));
+    assert(!charm_power_lte_tx_allowed(3449u, 150, true, false, 0u));
+    assert(!charm_power_lte_tx_allowed(3699u, 149, true, false, 0u));
+    assert(charm_power_lte_tx_allowed(3700u, 149, true, false, 0u));
+    assert(!charm_power_lte_tx_allowed(4000u, 250, false, false, 0u)); /* USB-only no battery */
+    assert(!charm_power_lte_tx_allowed(4000u, 250, true, true, 0u));   /* Wi-Fi / loud speaker mutex */
+    assert(!charm_power_lte_tx_allowed(4000u, 250, true, false, 25u)); /* 25% 60s duty cap */
 
     /* P1 regression: U26 INT# clears on Tick 1 read before 2-tick debounce completes;
      * wait timeout MUST cap to <= CHARM_EXP_BTN_DEBOUNCE_WAIT_MS (10ms) while pending. */
@@ -430,8 +447,7 @@ static void test_i2c0_sensors_and_power(void)
     charm_i2c0_inventory_t inv;
     assert(charm_i2c0_scan(&ops, &inv) == ESP_OK);
     assert(inv.pca9535 && inv.pca9535_2 && inv.max17048 && inv.bmi270 && inv.tca9548 &&
-           inv.drv2605 && inv.ov5640 && inv.ov2640 && inv.cst820 && !inv.ft3168 &&
-           inv.st25dv_user && inv.st25dv_sys);
+           inv.drv2605 && inv.ov5640 && inv.ov2640 && inv.cst820 && !inv.ft3168);
     assert(bus.mux_mask == CHARM_I2C_MUX_CH_NONE);
 
     charm_fg_reading_t fg;
@@ -451,15 +467,18 @@ static void test_i2c0_sensors_and_power(void)
     assert(charm_power_is_low_bat(3390u, 15u));
     assert(charm_power_is_critical_bat(3100u));
 
-    /* BMI270 IMU + U25-isolated DRV2605L (Ch0 ERM) + FT3168/CST820 (Ch2 0x38/0x15) + ST25DV NFC */
+    /* BMI270 IMU + U25-isolated DRV2605L (Ch0 LRA LD0832AA-0099F) + FT3168/CST820 (Ch2 0x38/0x15); NFC dropped */
     assert(charm_imu_init(&ops) == ESP_OK);
     assert(bus.bmi_regs[0x7Du] == 0x0Eu);
 
     /* Simulate active display session: default U25 mask is Ch2 (FT3168/CST820). */
     charm_i2c0_set_default_mux_mask(CHARM_I2C_MUX_CH_TOUCH);
-    assert(charm_haptics_init(&ops, false) == ESP_OK);
-    assert(bus.drv_regs[0x1Au] == 0x36u); /* P1 #3: M1 C0820B006F ERM feedback (not LRA 0xB6) */
-    assert(bus.drv_regs[0x03u] == 0x01u); /* P1 #3: ERM ROM library 1 (not LRA 0x06) */
+    assert(charm_haptics_init(&ops, true) == ESP_OK);
+    assert(bus.drv_regs[0x16u] == 0x46u); /* Rev A.1 M1 LD0832AA-0099F: 1.80 Vrms rated */
+    assert(bus.drv_regs[0x17u] == 0x7Eu); /* Rev A.1 M1 LD0832AA-0099F: 2.68 Vpk OD clamp */
+    assert(bus.drv_regs[0x1Au] == 0xB6u); /* Rev A.1 M1 LD0832AA-0099F: closed-loop LRA feedback */
+    assert(bus.drv_regs[0x1Bu] == 0x90u); /* Rev A.1 M1 LD0832AA-0099F: DRIVE_TIME=16 (235 Hz) */
+    assert(bus.drv_regs[0x03u] == 0x06u); /* Rev A.1 M1 LD0832AA-0099F: LRA ROM library 6 */
     assert(bus.mux_mask == CHARM_I2C_MUX_CH_TOUCH); /* Restored back to active touch channel */
     assert(charm_haptics_play_effect(&ops, 14u) == ESP_OK);
     assert(bus.drv_regs[0x04u] == 14u && bus.drv_regs[0x0Cu] == 1u);
@@ -536,9 +555,10 @@ static void test_i2c0_sensors_and_power(void)
     bus.touch_cst820 = true;
     charm_touch_reset_detected_ic();
 
-    uint8_t uid[8] = {0};
-    assert(charm_nfc_read_uid(&ops, uid) == ESP_OK);
-    assert(uid[0] == 0xE0u && uid[7] == 0xDDu);
+    /* Rev A.1: NFC removed completely — 0x53 / 0x57 must return ESP_ERR_NOT_FOUND. */
+    const uint8_t retired_nfc_reg[2] = {0x00u, 0x18u};
+    assert(ops.write_read(ops.ctx, 0x53u, retired_nfc_reg, 2, dummy_rx, 1) == ESP_ERR_NOT_FOUND);
+    assert(ops.write_read(ops.ctx, 0x57u, retired_nfc_reg, 2, dummy_rx, 1) == ESP_ERR_NOT_FOUND);
 
     /* Audio AMP_SD_N gating + Krypton MK1 ICS-43434 startup discard & privacy mute */
     assert(charm_audio_mic_startup_discard_frames(16000u) >= 800u); /* >= 50 ms wake settling */
@@ -603,13 +623,15 @@ static void test_i2c0_sensors_and_power(void)
     /* Krypton: charm_power_prepare_deep_sleep2 drops U15 GNSS_PWR_EN & U26 modem/GNSS/camera/RF pins LOW
      * while preserving I2C_MUX_RST_N HIGH (0 uA across R75 100k PU). */
     assert(charm_exp_update_outputs(&exp, CHARM_EXP_GNSS_PWR_EN, 0u) == ESP_OK);
+    assert(charm_exp_set_open_drain_low(&exp2, CHARM_EXP2_GNSS_RST_N, true) == ESP_OK);
     assert(charm_exp_update_outputs(&exp2,
-                                    CHARM_EXP2_MODEM_PWRKEY_CTL | CHARM_EXP2_GNSS_RST_N |
+                                    CHARM_EXP2_MODEM_PWRKEY_CTL |
                                     CHARM_EXP2_CAM_PWDN | CHARM_EXP2_CAM_RST_N |
                                     CHARM_EXP2_RF_SW_GNSS,
                                     0u) == ESP_OK);
     assert(charm_power_prepare_deep_sleep2(&exp, &exp2, &ops, true, false) == ESP_OK);
     assert((charm_exp_get_output_shadow(&exp) & CHARM_EXP_GNSS_PWR_EN) == 0u);
+    assert((charm_exp_get_output_mask(&exp2) & CHARM_EXP2_GNSS_RST_N) == 0u); /* Hi-Z open-drain in sleep */
     assert(charm_exp_get_output_shadow(&exp2) == CHARM_EXP2_I2C_MUX_RST_N);
     charm_i2c0_set_default_mux_mask(CHARM_I2C_MUX_CH_NONE);
     charm_exp_deinit(&exp2);

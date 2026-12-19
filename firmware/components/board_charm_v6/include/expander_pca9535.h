@@ -56,7 +56,10 @@ void charm_exp_deinit(charm_exp_t *exp);
 /* Atomically set and clear output bits (restricted to exp->output_mask). */
 esp_err_t charm_exp_update_outputs(charm_exp_t *exp, uint16_t set_mask, uint16_t clear_mask);
 esp_err_t charm_exp_set_pin(charm_exp_t *exp, uint16_t mask, bool high);
+/* Emulated open-drain pin control: drive_low=true forces output LOW; false switches pin to Hi-Z input (never drives HIGH). */
+esp_err_t charm_exp_set_open_drain_low(charm_exp_t *exp, uint16_t mask, bool drive_low);
 uint16_t charm_exp_get_output_shadow(const charm_exp_t *exp);
+uint16_t charm_exp_get_output_mask(const charm_exp_t *exp);
 
 /* Read all 16 input/port bits and optionally return rising/falling edge masks. */
 esp_err_t charm_exp_read_inputs(charm_exp_t *exp, uint16_t *out_inputs);

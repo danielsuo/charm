@@ -1382,20 +1382,20 @@
 			)
 		)
 	)
-	(symbol "TPS22916BYFPR"
+	(symbol "TPS22916CNYFPR"
 		(pin_names (offset 1.016))
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
 		(property "Reference" "U" (at -10.16 6.35 0) (effects (font (size 1.27 1.27)) (justify left)))
-		(property "Value" "TPS22916BYFPR" (at -10.16 -6.60 0) (effects (font (size 1.27 1.27)) (justify left)))
-		(property "Footprint" "charm:TI_TPS22916BYFPR_DSBGA-4" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/33404d4a4e83fbb3cc4c9a6b6e6c8d0c.pdf?productCode=C2150095" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Description" "2A 18mOhm Ultra-Small Load Switch DSBGA-4" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(symbol "TPS22916BYFPR_0_1"
+		(property "Value" "TPS22916CNYFPR" (at -10.16 -6.60 0) (effects (font (size 1.27 1.27)) (justify left)))
+		(property "Footprint" "charm:TI_TPS22916CNYFPR_DSBGA-4" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Datasheet" "https://www.ti.com/lit/ds/symlink/tps22916.pdf" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Description" "TI TPS22916CNYFPR 2A Slow-Slew No-QOD Load Switch DSBGA-4 (C2655476)" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(symbol "TPS22916CNYFPR_0_1"
 			(rectangle (start -10.16 5.08) (end 10.16 -5.08) (stroke (width 0.254) (type default)) (fill (type background)))
 		)
-		(symbol "TPS22916BYFPR_1_1"
+		(symbol "TPS22916CNYFPR_1_1"
 			(pin power_in line (at -12.70 2.54 0) (length 2.54)
 				(name "VIN" (effects (font (size 1.016 1.016))))
 				(number "A2" (effects (font (size 1.016 1.016))))
@@ -1691,7 +1691,7 @@
 		(property "Value" "TXU0102DCUR" (at -10.16 -6.60 0) (effects (font (size 1.27 1.27)) (justify left)))
 		(property "Footprint" "charm:VSSOP-8_2.3x2mm_P0.5mm" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/e6494b6a1dee8cbd61d3c3f0229e35c8.pdf?productCode=C5217871" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Description" "2-Bit Fixed-Direction Level Translator" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Description" "TI TXU0102DCUR 2-Bit Unidirectional Level Translator VSSOP-8 (C5217871)" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(symbol "TXU0102DCUR_0_1"
 			(rectangle (start -10.16 5.08) (end 10.16 -5.08) (stroke (width 0.254) (type default)) (fill (type background)))
 		)
@@ -1727,6 +1727,54 @@
 			(pin input line (at 12.70 -5.08 180) (length 2.54)
 				(name "OE" (effects (font (size 1.016 1.016))))
 				(number "6" (effects (font (size 1.016 1.016))))
+			)
+		)
+	)
+	(symbol "TXU0202DCUR"
+		(pin_names (offset 1.016))
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(property "Reference" "U" (at -10.16 8.89 0) (effects (font (size 1.27 1.27)) (justify left)))
+		(property "Value" "TXU0202DCUR" (at -10.16 -9.14 0) (effects (font (size 1.27 1.27)) (justify left)))
+		(property "Footprint" "charm:VSSOP-8_2.3x2mm_P0.5mm" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Datasheet" "https://www.ti.com/lit/ds/symlink/txu0202.pdf" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Description" "TI TXU0202DCUR 2-Bit Opposing-Direction UART Isolator/Translator w/ I_off VSSOP-8 (C5186957)" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(symbol "TXU0202DCUR_0_1"
+			(rectangle (start -10.16 7.62) (end 10.16 -7.62) (stroke (width 0.254) (type default)) (fill (type background)))
+		)
+		(symbol "TXU0202DCUR_1_1"
+			(pin power_in line (at -12.70 5.08 0) (length 2.54)
+				(name "VCCA" (effects (font (size 1.016 1.016))))
+				(number "3" (effects (font (size 1.016 1.016))))
+			)
+			(pin input line (at -12.70 2.54 0) (length 2.54)
+				(name "A1" (effects (font (size 1.016 1.016))))
+				(number "5" (effects (font (size 1.016 1.016))))
+			)
+			(pin tri_state line (at -12.70 0.00 0) (length 2.54)
+				(name "A2Y" (effects (font (size 1.016 1.016))))
+				(number "4" (effects (font (size 1.016 1.016))))
+			)
+			(pin input line (at -12.70 -2.54 0) (length 2.54)
+				(name "OE" (effects (font (size 1.016 1.016))))
+				(number "6" (effects (font (size 1.016 1.016))))
+			)
+			(pin power_in line (at -12.70 -5.08 0) (length 2.54)
+				(name "GND" (effects (font (size 1.016 1.016))))
+				(number "2" (effects (font (size 1.016 1.016))))
+			)
+			(pin power_in line (at 12.70 5.08 180) (length 2.54)
+				(name "VCCB" (effects (font (size 1.016 1.016))))
+				(number "7" (effects (font (size 1.016 1.016))))
+			)
+			(pin tri_state line (at 12.70 2.54 180) (length 2.54)
+				(name "B1Y" (effects (font (size 1.016 1.016))))
+				(number "8" (effects (font (size 1.016 1.016))))
+			)
+			(pin input line (at 12.70 0.00 180) (length 2.54)
+				(name "B2" (effects (font (size 1.016 1.016))))
+				(number "1" (effects (font (size 1.016 1.016))))
 			)
 		)
 	)
@@ -1958,22 +2006,22 @@
 			)
 		)
 	)
-	(symbol "RT9013-28GB"
+	(symbol "TLV75728PDBVR"
 		(pin_names (offset 1.016))
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
 		(property "Reference" "U" (at -10.16 6.35 0) (effects (font (size 1.27 1.27)) (justify left)))
-		(property "Value" "RT9013-28GB" (at -10.16 -6.60 0) (effects (font (size 1.27 1.27)) (justify left)))
+		(property "Value" "TLV75728PDBVR" (at -10.16 -6.60 0) (effects (font (size 1.27 1.27)) (justify left)))
 		(property "Footprint" "charm:SOT-23-5" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_1811092014_Richtek-Tech-RT9013-28GB_C2972227.pdf" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Description" "2.8V 500mA LDO Regulator SOT-23-5 (C2972227)" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(symbol "RT9013-28GB_0_1"
+		(property "Datasheet" "https://www.ti.com/lit/ds/symlink/tlv757p.pdf" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Description" "TI TLV75728PDBVR 2.80V +-1% 1A Low-Dropout LDO SOT-23-5 for OV5640 DOVDD+AVDD (C2863639)" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(symbol "TLV75728PDBVR_0_1"
 			(rectangle (start -10.16 5.08) (end 10.16 -5.08) (stroke (width 0.254) (type default)) (fill (type background)))
 		)
-		(symbol "RT9013-28GB_1_1"
+		(symbol "TLV75728PDBVR_1_1"
 			(pin power_in line (at -12.70 2.54 0) (length 2.54)
-				(name "VIN" (effects (font (size 1.016 1.016))))
+				(name "IN" (effects (font (size 1.016 1.016))))
 				(number "1" (effects (font (size 1.016 1.016))))
 			)
 			(pin input line (at -12.70 0.00 0) (length 2.54)
@@ -1985,7 +2033,7 @@
 				(number "2" (effects (font (size 1.016 1.016))))
 			)
 			(pin power_out line (at 12.70 2.54 180) (length 2.54)
-				(name "VOUT" (effects (font (size 1.016 1.016))))
+				(name "OUT" (effects (font (size 1.016 1.016))))
 				(number "5" (effects (font (size 1.016 1.016))))
 			)
 			(pin no_connect line (at 12.70 0.00 180) (length 2.54)
@@ -1994,22 +2042,22 @@
 			)
 		)
 	)
-	(symbol "RT9013-30GB"
+	(symbol "TLV75515PDBVR"
 		(pin_names (offset 1.016))
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
 		(property "Reference" "U" (at -10.16 6.35 0) (effects (font (size 1.27 1.27)) (justify left)))
-		(property "Value" "RT9013-30GB(Z00)" (at -10.16 -6.60 0) (effects (font (size 1.27 1.27)) (justify left)))
+		(property "Value" "TLV75515PDBVR" (at -10.16 -6.60 0) (effects (font (size 1.27 1.27)) (justify left)))
 		(property "Footprint" "charm:SOT-23-5" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Datasheet" "https://wmsc.lcsc.com/ftps/wm/product/detail?productCode=C130823" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Description" "3.0V 500mA LDO Regulator SOT-23-5 (C130823; OV5640 DOVDD+AVDD=3.0V so 3.28V XCLK <= DOVDD+0.3V)" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(symbol "RT9013-30GB_0_1"
+		(property "Datasheet" "https://www.ti.com/lit/ds/symlink/tlv755p.pdf" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Description" "TI TLV75515PDBVR 1.50V +-1% 500mA Low-Dropout LDO SOT-23-5 for OV5640 DVDD (C2867152)" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(symbol "TLV75515PDBVR_0_1"
 			(rectangle (start -10.16 5.08) (end 10.16 -5.08) (stroke (width 0.254) (type default)) (fill (type background)))
 		)
-		(symbol "RT9013-30GB_1_1"
+		(symbol "TLV75515PDBVR_1_1"
 			(pin power_in line (at -12.70 2.54 0) (length 2.54)
-				(name "VIN" (effects (font (size 1.016 1.016))))
+				(name "IN" (effects (font (size 1.016 1.016))))
 				(number "1" (effects (font (size 1.016 1.016))))
 			)
 			(pin input line (at -12.70 0.00 0) (length 2.54)
@@ -2021,43 +2069,7 @@
 				(number "2" (effects (font (size 1.016 1.016))))
 			)
 			(pin power_out line (at 12.70 2.54 180) (length 2.54)
-				(name "VOUT" (effects (font (size 1.016 1.016))))
-				(number "5" (effects (font (size 1.016 1.016))))
-			)
-			(pin no_connect line (at 12.70 0.00 180) (length 2.54)
-				(name "NC" (effects (font (size 1.016 1.016))))
-				(number "4" (effects (font (size 1.016 1.016))))
-			)
-		)
-	)
-	(symbol "RT9013-15GB"
-		(pin_names (offset 1.016))
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(property "Reference" "U" (at -10.16 6.35 0) (effects (font (size 1.27 1.27)) (justify left)))
-		(property "Value" "RT9013-15GB" (at -10.16 -6.60 0) (effects (font (size 1.27 1.27)) (justify left)))
-		(property "Footprint" "charm:SOT-23-5" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_1811092014_Richtek-Tech-RT9013-15GB_C22435115.pdf" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Description" "1.5V 500mA LDO Regulator SOT-23-5 for OV5640 DVDD (C22435115)" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(symbol "RT9013-15GB_0_1"
-			(rectangle (start -10.16 5.08) (end 10.16 -5.08) (stroke (width 0.254) (type default)) (fill (type background)))
-		)
-		(symbol "RT9013-15GB_1_1"
-			(pin power_in line (at -12.70 2.54 0) (length 2.54)
-				(name "VIN" (effects (font (size 1.016 1.016))))
-				(number "1" (effects (font (size 1.016 1.016))))
-			)
-			(pin input line (at -12.70 0.00 0) (length 2.54)
-				(name "EN" (effects (font (size 1.016 1.016))))
-				(number "3" (effects (font (size 1.016 1.016))))
-			)
-			(pin power_in line (at -12.70 -2.54 0) (length 2.54)
-				(name "GND" (effects (font (size 1.016 1.016))))
-				(number "2" (effects (font (size 1.016 1.016))))
-			)
-			(pin power_out line (at 12.70 2.54 180) (length 2.54)
-				(name "VOUT" (effects (font (size 1.016 1.016))))
+				(name "OUT" (effects (font (size 1.016 1.016))))
 				(number "5" (effects (font (size 1.016 1.016))))
 			)
 			(pin no_connect line (at 12.70 0.00 180) (length 2.54)
@@ -2222,8 +2234,8 @@
 		(property "Reference" "U" (at -10.16 11.43 0) (effects (font (size 1.27 1.27)) (justify left)))
 		(property "Value" "BMI270" (at -10.16 -11.68 0) (effects (font (size 1.27 1.27)) (justify left)))
 		(property "Footprint" "charm:Bosch_LGA-14_3x2.5mm_P0.5mm" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/3a58504f6333c054470bbde99576876b.pdf?productCode=C2836813" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Description" "6-Axis Low-Power IMU LGA-14" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/3a58504f6333c054470bbde99576876b.pdf?productCode=C783493" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Description" "Bosch BMI270 6-Axis Low-Power IMU w/ On-Chip Temperature Sensor LGA-14 (C783493)" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(symbol "BMI270_0_1"
 			(rectangle (start -10.16 10.16) (end 10.16 -10.16) (stroke (width 0.254) (type default)) (fill (type background)))
 		)
@@ -2283,62 +2295,6 @@
 			(pin no_connect line (at 12.70 -5.08 180) (length 2.54)
 				(name "OSDO" (effects (font (size 1.016 1.016))))
 				(number "11" (effects (font (size 1.016 1.016))))
-			)
-		)
-	)
-	(symbol "ST25DV04KC-JF6L3"
-		(pin_names (offset 1.016))
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(property "Reference" "U" (at -10.16 8.89 0) (effects (font (size 1.27 1.27)) (justify left)))
-		(property "Value" "ST25DV04KC-JF6L3" (at -10.16 -9.14 0) (effects (font (size 1.27 1.27)) (justify left)))
-		(property "Footprint" "charm:ST_ST25DV04KC_WLCSP-10" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/691a4de11e61fc96ddde7a039a766759.pdf?productCode=C5267457" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Description" "NFC Type 5 Dynamic Tag WLCSP-10" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(symbol "ST25DV04KC-JF6L3_0_1"
-			(rectangle (start -10.16 7.62) (end 10.16 -7.62) (stroke (width 0.254) (type default)) (fill (type background)))
-		)
-		(symbol "ST25DV04KC-JF6L3_1_1"
-			(pin power_in line (at -12.70 5.08 0) (length 2.54)
-				(name "VCC" (effects (font (size 1.016 1.016))))
-				(number "A1" (effects (font (size 1.016 1.016))))
-			)
-			(pin power_in line (at -12.70 2.54 0) (length 2.54)
-				(name "VDCG" (effects (font (size 1.016 1.016))))
-				(number "C1" (effects (font (size 1.016 1.016))))
-			)
-			(pin input line (at -12.70 0.00 0) (length 2.54)
-				(name "LPD" (effects (font (size 1.016 1.016))))
-				(number "C3" (effects (font (size 1.016 1.016))))
-			)
-			(pin power_in line (at -12.70 -2.54 0) (length 2.54)
-				(name "VSS" (effects (font (size 1.016 1.016))))
-				(number "E3" (effects (font (size 1.016 1.016))))
-			)
-			(pin no_connect line (at -12.70 -5.08 0) (length 2.54)
-				(name "V_EH" (effects (font (size 1.016 1.016))))
-				(number "A3" (effects (font (size 1.016 1.016))))
-			)
-			(pin input line (at 12.70 5.08 180) (length 2.54)
-				(name "SCL" (effects (font (size 1.016 1.016))))
-				(number "D2" (effects (font (size 1.016 1.016))))
-			)
-			(pin bidirectional line (at 12.70 2.54 180) (length 2.54)
-				(name "SDA" (effects (font (size 1.016 1.016))))
-				(number "E1" (effects (font (size 1.016 1.016))))
-			)
-			(pin no_connect line (at 12.70 0.00 180) (length 2.54)
-				(name "GPO" (effects (font (size 1.016 1.016))))
-				(number "B2" (effects (font (size 1.016 1.016))))
-			)
-			(pin passive line (at 12.70 -2.54 180) (length 2.54)
-				(name "AC0" (effects (font (size 1.016 1.016))))
-				(number "B4" (effects (font (size 1.016 1.016))))
-			)
-			(pin passive line (at 12.70 -5.08 180) (length 2.54)
-				(name "AC1" (effects (font (size 1.016 1.016))))
-				(number "D4" (effects (font (size 1.016 1.016))))
 			)
 		)
 	)
@@ -3486,27 +3442,31 @@
 			)
 		)
 	)
-	(symbol "2450AT42A100E"
+	(symbol "PulseLarsen_W3008"
 		(pin_names (offset 1.016))
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
 		(property "Reference" "ANT" (at -10.16 6.35 0) (effects (font (size 1.27 1.27)) (justify left)))
-		(property "Value" "2450AT42A100E" (at -10.16 -6.60 0) (effects (font (size 1.27 1.27)) (justify left)))
-		(property "Footprint" "charm:Johanson_2450AT42A100E" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/50f9abf5a1e2a90e1a710ca10a3c6ae4.pdf?productCode=C2917719" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Description" "Johanson 2.4GHz Ceramic Chip Antenna 5x2mm" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(symbol "2450AT42A100E_0_1"
+		(property "Value" "W3008" (at -10.16 -6.60 0) (effects (font (size 1.27 1.27)) (justify left)))
+		(property "Footprint" "charm:PulseLarsen_W3008" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Datasheet" "https://wmsc.lcsc.com/ftps/wm/product/detail?productCode=C581402" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Description" "PulseLarsen W3008 2.4GHz 3.2x1.6x1.1mm 3-Pad Ceramic Chip Antenna (C581402)" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(symbol "PulseLarsen_W3008_0_1"
 			(rectangle (start -10.16 5.08) (end 10.16 -5.08) (stroke (width 0.254) (type default)) (fill (type background)))
 		)
-		(symbol "2450AT42A100E_1_1"
+		(symbol "PulseLarsen_W3008_1_1"
 			(pin passive line (at -12.70 2.54 0) (length 2.54)
 				(name "FEED" (effects (font (size 1.016 1.016))))
 				(number "1" (effects (font (size 1.016 1.016))))
 			)
-			(pin no_connect line (at 12.70 2.54 180) (length 2.54)
-				(name "NC" (effects (font (size 1.016 1.016))))
+			(pin power_in line (at 12.70 2.54 180) (length 2.54)
+				(name "GND_EDGE" (effects (font (size 1.016 1.016))))
 				(number "2" (effects (font (size 1.016 1.016))))
+			)
+			(pin power_in line (at 12.70 0.00 180) (length 2.54)
+				(name "GND_WEST" (effects (font (size 1.016 1.016))))
+				(number "3" (effects (font (size 1.016 1.016))))
 			)
 		)
 	)
@@ -3534,20 +3494,20 @@
 			)
 		)
 	)
-	(symbol "KOTL_Z3OC1T8219731_ERM"
+	(symbol "LEADER_LD0832_LRA"
 		(pin_names (offset 1.016))
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
 		(property "Reference" "M" (at -10.16 6.35 0) (effects (font (size 1.27 1.27)) (justify left)))
-		(property "Value" "Z3OC1T8219731" (at -10.16 -6.60 0) (effects (font (size 1.27 1.27)) (justify left)))
-		(property "Footprint" "charm:KOTL_Z3OC1T8219731_ERM" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/e92b978e8eef6121d6ea19a1c33f3e74.pdf?productCode=C2894731" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Description" "KOTL Z3OC1T8219731 11.0x4.6x3.60mm 2.7V JLCPCB-SMT Reflowable Cylindrical ERM Motor (C2894731)" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(symbol "KOTL_Z3OC1T8219731_ERM_0_1"
+		(property "Value" "LD0832AA-0099F" (at -10.16 -6.60 0) (effects (font (size 1.27 1.27)) (justify left)))
+		(property "Footprint" "charm:LEADER_LD0832_WirePads_2P" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Datasheet" "https://wmsc.lcsc.com/ftps/wm/product/detail?productCode=C2682305" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Description" "LEADER LD0832AA-0099F D8.0x3.25mm 1.8Vrms 235Hz Sealed Z-Axis Coin LRA (C2682305 loose, rear-lid PSA, hand-solder to B.Cu pads)" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(symbol "LEADER_LD0832_LRA_0_1"
 			(rectangle (start -10.16 5.08) (end 10.16 -5.08) (stroke (width 0.254) (type default)) (fill (type background)))
 		)
-		(symbol "KOTL_Z3OC1T8219731_ERM_1_1"
+		(symbol "LEADER_LD0832_LRA_1_1"
 			(pin passive line (at -12.70 2.54 0) (length 2.54)
 				(name "+" (effects (font (size 1.016 1.016))))
 				(number "1" (effects (font (size 1.016 1.016))))
@@ -3555,10 +3515,6 @@
 			(pin passive line (at -12.70 0.00 0) (length 2.54)
 				(name "-" (effects (font (size 1.016 1.016))))
 				(number "2" (effects (font (size 1.016 1.016))))
-			)
-			(pin power_in line (at 12.70 2.54 180) (length 2.54)
-				(name "CASE_GND" (effects (font (size 1.016 1.016))))
-				(number "MP" (effects (font (size 1.016 1.016))))
 			)
 		)
 	)
@@ -3631,33 +3587,37 @@
 		(property "Value" "Assembly_Item" (at -10.16 -6.60 0) (effects (font (size 1.27 1.27)) (justify left)))
 		(property "Footprint" "charm:Charm_Assembly_Only" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Description" "Off-board / module BOM item (DISP1, TP1, CAM1, BT1, B2, L_NFC1)" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Description" "Off-board / module BOM item (DISP1, TP1, CAM1, BT1, RT1, B2)" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(symbol "Assembly_BOM_Item_0_1"
 			(rectangle (start -10.16 5.08) (end 10.16 -5.08) (stroke (width 0.254) (type default)) (fill (type background)))
 		)
 		(symbol "Assembly_BOM_Item_1_1"
 		)
 	)
-	(symbol "HCTL_HC-1.0-2PLT"
+	(symbol "JST_BM03B-ACHSS-GAN-ETF"
 		(pin_names (offset 1.016))
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
 		(property "Reference" "J" (at -10.16 6.35 0) (effects (font (size 1.27 1.27)) (justify left)))
-		(property "Value" "HC-1.0-2PLT" (at -10.16 -6.60 0) (effects (font (size 1.27 1.27)) (justify left)))
-		(property "Footprint" "charm:HCTL_HC-1.0-2PLT" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/5a59185390111d7685f8c4fdd9885988.pdf?productCode=C2845370" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Description" "HCTL HC-1.0-2PLT JST-SH 1.0mm 2P Vertical SMD Battery Header (C2845370, JST Pin 1=GND Black -, Pin 2=+VBAT Red + matching TinyCircuits ASR00007)" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(symbol "HCTL_HC-1.0-2PLT_0_1"
+		(property "Value" "BM03B-ACHSS-GAN-ETF(LF)(SN)" (at -10.16 -6.60 0) (effects (font (size 1.27 1.27)) (justify left)))
+		(property "Footprint" "charm:JST_BM03B-ACHSS-GAN-ETF" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Datasheet" "https://www.jst-mfg.com/product/pdf/eng/eACH.pdf" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Description" "JST BM03B-ACHSS-GAN-ETF(LF)(SN) 1.20mm 3P 2.0A H=1.40mm SMD Battery Header (C5118705: 1=GND, 2=BQ_TS, 3=+VBAT)" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(symbol "JST_BM03B-ACHSS-GAN-ETF_0_1"
 			(rectangle (start -10.16 5.08) (end 10.16 -5.08) (stroke (width 0.254) (type default)) (fill (type background)))
 		)
-		(symbol "HCTL_HC-1.0-2PLT_1_1"
+		(symbol "JST_BM03B-ACHSS-GAN-ETF_1_1"
 			(pin passive line (at -12.70 2.54 0) (length 2.54)
-				(name "+" (effects (font (size 1.016 1.016))))
+				(name "VBAT" (effects (font (size 1.016 1.016))))
+				(number "3" (effects (font (size 1.016 1.016))))
+			)
+			(pin passive line (at -12.70 0.00 0) (length 2.54)
+				(name "TS" (effects (font (size 1.016 1.016))))
 				(number "2" (effects (font (size 1.016 1.016))))
 			)
-			(pin power_in line (at -12.70 0.00 0) (length 2.54)
-				(name "-" (effects (font (size 1.016 1.016))))
+			(pin power_in line (at -12.70 -2.54 0) (length 2.54)
+				(name "GND" (effects (font (size 1.016 1.016))))
 				(number "1" (effects (font (size 1.016 1.016))))
 			)
 			(pin power_in line (at 12.70 2.54 180) (length 2.54)
@@ -3666,23 +3626,39 @@
 			)
 		)
 	)
-	(symbol "NFC_Pogo_1P"
+	(symbol "TPD2E2U06DRLR"
 		(pin_names (offset 1.016))
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
-		(property "Reference" "J" (at -5.08 6.35 0) (effects (font (size 1.27 1.27)) (justify left)))
-		(property "Value" "YTC1P-6030-01" (at -5.08 -6.60 0) (effects (font (size 1.27 1.27)) (justify left)))
-		(property "Footprint" "charm:YIYUAN_YTC1P-6030-01_Pogo" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/463d33d6e2f9c02c90bffbcde6f8fb06.pdf?productCode=C5221285" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Description" "YIYUAN YTC1P-6030-01 D2.0mm 7.50mm Working-H SMD Pogo Pin (C5221285, mates rear-lid Molex 1462360111)" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(symbol "NFC_Pogo_1P_0_1"
-			(rectangle (start -5.08 5.08) (end 5.08 -5.08) (stroke (width 0.254) (type default)) (fill (type background)))
+		(property "Reference" "D" (at -10.16 6.35 0) (effects (font (size 1.27 1.27)) (justify left)))
+		(property "Value" "TPD2E2U06DRLR" (at -10.16 -6.60 0) (effects (font (size 1.27 1.27)) (justify left)))
+		(property "Footprint" "charm:Texas_R-PDSO-N5_DRL-5" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Datasheet" "https://www.ti.com/lit/ds/symlink/tpd2e2u06.pdf" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Description" "TI TPD2E2U06DRLR VBUS-Free 2-Ch 1.5pF USB 2.0 ESD Protection SOT-553-5 (C1972959)" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(symbol "TPD2E2U06DRLR_0_1"
+			(rectangle (start -10.16 5.08) (end 10.16 -5.08) (stroke (width 0.254) (type default)) (fill (type background)))
 		)
-		(symbol "NFC_Pogo_1P_1_1"
-			(pin passive line (at -7.62 2.54 0) (length 2.54)
-				(name "1" (effects (font (size 1.016 1.016))))
+		(symbol "TPD2E2U06DRLR_1_1"
+			(pin passive line (at -12.70 2.54 0) (length 2.54)
+				(name "IO1" (effects (font (size 1.016 1.016))))
+				(number "3" (effects (font (size 1.016 1.016))))
+			)
+			(pin passive line (at -12.70 0.00 0) (length 2.54)
+				(name "IO2" (effects (font (size 1.016 1.016))))
+				(number "5" (effects (font (size 1.016 1.016))))
+			)
+			(pin power_in line (at 12.70 2.54 180) (length 2.54)
+				(name "GND" (effects (font (size 1.016 1.016))))
+				(number "4" (effects (font (size 1.016 1.016))))
+			)
+			(pin no_connect line (at 12.70 0.00 180) (length 2.54)
+				(name "NC1" (effects (font (size 1.016 1.016))))
 				(number "1" (effects (font (size 1.016 1.016))))
+			)
+			(pin no_connect line (at 12.70 -2.54 180) (length 2.54)
+				(name "NC2" (effects (font (size 1.016 1.016))))
+				(number "2" (effects (font (size 1.016 1.016))))
 			)
 		)
 	)
@@ -3692,10 +3668,10 @@
 		(in_bom yes)
 		(on_board yes)
 		(property "Reference" "TP" (at -5.08 6.35 0) (effects (font (size 1.27 1.27)) (justify left)))
-		(property "Value" "BOOT_PAD" (at -5.08 -6.60 0) (effects (font (size 1.27 1.27)) (justify left)))
+		(property "Value" "TestPad_1mm" (at -5.08 -6.60 0) (effects (font (size 1.27 1.27)) (justify left)))
 		(property "Footprint" "charm:Charm_TestPad_1P" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Description" "1mm exposed test/boot recovery pad" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Description" "1.0mm B.Cu-accessible bare-ENIG bring-up test pad" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(symbol "Boot_TestPad_0_1"
 			(rectangle (start -5.08 5.08) (end 5.08 -5.08) (stroke (width 0.254) (type default)) (fill (type background)))
 		)
@@ -3886,26 +3862,26 @@
 			)
 		)
 	)
-	(symbol "TCXO_4P"
+	(symbol "DAPU_T2016C_26MHz"
 		(pin_names (offset 1.016))
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
 		(property "Reference" "Y" (at -10.16 6.35 0) (effects (font (size 1.27 1.27)) (justify left)))
-		(property "Value" "1T026000VX" (at -10.16 -6.60 0) (effects (font (size 1.27 1.27)) (justify left)))
-		(property "Footprint" "charm:Crystal_SMD_2016-4Pin_2.0x1.6mm" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Datasheet" "https://wmsc.lcsc.com/ftps/wm/product/detail?productCode=C47018482" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Description" "HXC 1T026000VX 26.000MHz 1.8-3.3V +-0.5ppm Clipped-Sine TCXO 2.0x1.6mm -40~+85C (C47018482)" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(symbol "TCXO_4P_0_1"
+		(property "Value" "T2016C-A5A9-26.00MHz" (at -10.16 -6.60 0) (effects (font (size 1.27 1.27)) (justify left)))
+		(property "Footprint" "charm:DAPU_T2016C_2.0x1.6mm" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Datasheet" "https://wmsc.lcsc.com/ftps/wm/product/detail?productCode=C7503005" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Description" "DAPU T2016C-A5A9-26.00MHz 1.70-3.63V +-0.5ppm Clipped-Sine TCXO 2.05x1.65x0.70mm Pin1=NC (C7503005)" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(symbol "DAPU_T2016C_26MHz_0_1"
 			(rectangle (start -10.16 5.08) (end 10.16 -5.08) (stroke (width 0.254) (type default)) (fill (type background)))
 		)
-		(symbol "TCXO_4P_1_1"
+		(symbol "DAPU_T2016C_26MHz_1_1"
 			(pin power_in line (at -12.70 2.54 0) (length 2.54)
 				(name "VCC" (effects (font (size 1.016 1.016))))
 				(number "4" (effects (font (size 1.016 1.016))))
 			)
-			(pin power_in line (at -12.70 0.00 0) (length 2.54)
-				(name "GND1" (effects (font (size 1.016 1.016))))
+			(pin no_connect line (at -12.70 0.00 0) (length 2.54)
+				(name "NC" (effects (font (size 1.016 1.016))))
 				(number "1" (effects (font (size 1.016 1.016))))
 			)
 			(pin output line (at 12.70 2.54 180) (length 2.54)
@@ -3913,44 +3889,44 @@
 				(number "3" (effects (font (size 1.016 1.016))))
 			)
 			(pin power_in line (at 12.70 0.00 180) (length 2.54)
-				(name "GND2" (effects (font (size 1.016 1.016))))
+				(name "GND" (effects (font (size 1.016 1.016))))
 				(number "2" (effects (font (size 1.016 1.016))))
 			)
 		)
 	)
-	(symbol "TA0757A"
+	(symbol "B39162B4327P810"
 		(pin_names (offset 1.016))
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
 		(property "Reference" "F" (at -10.16 6.35 0) (effects (font (size 1.27 1.27)) (justify left)))
-		(property "Value" "TA0757A" (at -10.16 -6.60 0) (effects (font (size 1.27 1.27)) (justify left)))
-		(property "Footprint" "charm:SAW_5P_1.4x1.1mm" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/59e6d045e310a291a036c1330e489715.pdf?productCode=C498204" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Description" "TAI-SAW TA0757A 1575.42MHz GNSS SAW Filter 1.4x1.1x0.70mm (C498204)" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(symbol "TA0757A_0_1"
+		(property "Value" "B39162B4327P810" (at -10.16 -6.60 0) (effects (font (size 1.27 1.27)) (justify left)))
+		(property "Footprint" "charm:Qualcomm_B39162B4327P810_1.4x1.1mm" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Datasheet" "https://wmsc.lcsc.com/ftps/wm/product/detail?productCode=C2650956" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Description" "Qualcomm/RF360 B39162B4327P810 GPS/GAL/BDS/GLO Quad-GNSS SAW Filter 1.4x1.1x0.45mm (C2650956)" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(symbol "B39162B4327P810_0_1"
 			(rectangle (start -10.16 5.08) (end 10.16 -5.08) (stroke (width 0.254) (type default)) (fill (type background)))
 		)
-		(symbol "TA0757A_1_1"
+		(symbol "B39162B4327P810_1_1"
 			(pin passive line (at -12.70 2.54 0) (length 2.54)
 				(name "IN" (effects (font (size 1.016 1.016))))
-				(number "C" (effects (font (size 1.016 1.016))))
+				(number "1" (effects (font (size 1.016 1.016))))
 			)
 			(pin power_in line (at -12.70 0.00 0) (length 2.54)
-				(name "GND_B" (effects (font (size 1.016 1.016))))
-				(number "B" (effects (font (size 1.016 1.016))))
+				(name "GND2" (effects (font (size 1.016 1.016))))
+				(number "2" (effects (font (size 1.016 1.016))))
 			)
 			(pin passive line (at 12.70 2.54 180) (length 2.54)
 				(name "OUT" (effects (font (size 1.016 1.016))))
-				(number "A" (effects (font (size 1.016 1.016))))
+				(number "4" (effects (font (size 1.016 1.016))))
 			)
 			(pin power_in line (at 12.70 0.00 180) (length 2.54)
-				(name "GND_D" (effects (font (size 1.016 1.016))))
-				(number "D" (effects (font (size 1.016 1.016))))
+				(name "GND3" (effects (font (size 1.016 1.016))))
+				(number "3" (effects (font (size 1.016 1.016))))
 			)
 			(pin power_in line (at 12.70 -2.54 180) (length 2.54)
-				(name "GND_E" (effects (font (size 1.016 1.016))))
-				(number "E" (effects (font (size 1.016 1.016))))
+				(name "GND5" (effects (font (size 1.016 1.016))))
+				(number "5" (effects (font (size 1.016 1.016))))
 			)
 		)
 	)
@@ -5124,469 +5100,6 @@
 					)
 				)
 				(number "10"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
-		)
-		(embedded_fonts no)
-	)
-	(symbol "USBLC6-2SC6"
-		(pin_names
-			(hide yes)
-		)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(duplicate_pin_numbers_are_jumpers no)
-		(property "Reference" "U"
-			(at 0.635 5.715 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "USBLC6-2P6"
-			(at 0.635 3.81 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "charm:SOT-666"
-			(at 1.016 -6.731 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-					(italic yes)
-				)
-				(justify left)
-			)
-		)
-		(property "Datasheet" "https://www.st.com/resource/en/datasheet/usblc6-2.pdf"
-			(at 1.016 -8.636 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Description" "Very low capacitance ESD protection diode, 2 data-line, SOT-666"
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "ki_keywords" "usb ethernet video"
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "ki_fp_filters" "SOT?666*"
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(symbol "USBLC6-2SC6_0_0"
-			(circle
-				(center -1.524 0)
-				(radius 0.0001)
-				(stroke
-					(width 0.508)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(circle
-				(center -0.508 2.032)
-				(radius 0.0001)
-				(stroke
-					(width 0.508)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(circle
-				(center -0.508 -4.572)
-				(radius 0.0001)
-				(stroke
-					(width 0.508)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(circle
-				(center 0.508 2.032)
-				(radius 0.0001)
-				(stroke
-					(width 0.508)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(circle
-				(center 0.508 -4.572)
-				(radius 0.0001)
-				(stroke
-					(width 0.508)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(circle
-				(center 1.524 -2.54)
-				(radius 0.0001)
-				(stroke
-					(width 0.508)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-		)
-		(symbol "USBLC6-2SC6_0_1"
-			(polyline
-				(pts
-					(xy -2.54 0) (xy 2.54 0)
-				)
-				(stroke
-					(width 0)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(polyline
-				(pts
-					(xy -2.54 -2.54) (xy 2.54 -2.54)
-				)
-				(stroke
-					(width 0)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(polyline
-				(pts
-					(xy -2.032 0.508) (xy -1.016 0.508) (xy -1.524 1.524) (xy -2.032 0.508)
-				)
-				(stroke
-					(width 0)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(polyline
-				(pts
-					(xy -2.032 -3.048) (xy -1.016 -3.048)
-				)
-				(stroke
-					(width 0)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(polyline
-				(pts
-					(xy -1.016 1.524) (xy -2.032 1.524)
-				)
-				(stroke
-					(width 0)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(polyline
-				(pts
-					(xy -1.016 -4.064) (xy -2.032 -4.064) (xy -1.524 -3.048) (xy -1.016 -4.064)
-				)
-				(stroke
-					(width 0)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(polyline
-				(pts
-					(xy -0.508 -1.143) (xy -0.508 -0.762) (xy 0.508 -0.762)
-				)
-				(stroke
-					(width 0)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(polyline
-				(pts
-					(xy 0 2.54) (xy -0.508 2.032) (xy 0.508 2.032) (xy 0 1.524) (xy 0 -4.064) (xy -0.508 -4.572) (xy 0.508 -4.572)
-					(xy 0 -5.08)
-				)
-				(stroke
-					(width 0)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(polyline
-				(pts
-					(xy 0.508 -1.778) (xy -0.508 -1.778) (xy 0 -0.762) (xy 0.508 -1.778)
-				)
-				(stroke
-					(width 0)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(polyline
-				(pts
-					(xy 1.016 1.524) (xy 2.032 1.524)
-				)
-				(stroke
-					(width 0)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(polyline
-				(pts
-					(xy 1.016 -3.048) (xy 2.032 -3.048)
-				)
-				(stroke
-					(width 0)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(polyline
-				(pts
-					(xy 2.032 0.508) (xy 1.016 0.508) (xy 1.524 1.524) (xy 2.032 0.508)
-				)
-				(stroke
-					(width 0)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(polyline
-				(pts
-					(xy 2.032 -4.064) (xy 1.016 -4.064) (xy 1.524 -3.048) (xy 2.032 -4.064)
-				)
-				(stroke
-					(width 0)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-		)
-		(symbol "USBLC6-2SC6_1_1"
-			(rectangle
-				(start -2.54 2.794)
-				(end 2.54 -5.334)
-				(stroke
-					(width 0.254)
-					(type default)
-				)
-				(fill
-					(type background)
-				)
-			)
-			(polyline
-				(pts
-					(xy -0.508 2.032) (xy -1.524 2.032) (xy -1.524 -4.572) (xy -0.508 -4.572)
-				)
-				(stroke
-					(width 0)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(polyline
-				(pts
-					(xy 0.508 -4.572) (xy 1.524 -4.572) (xy 1.524 2.032) (xy 0.508 2.032)
-				)
-				(stroke
-					(width 0)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(pin passive line
-				(at -5.08 0 0)
-				(length 2.54)
-				(name "I/O1"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "1"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at 0 -7.62 90)
-				(length 2.54)
-				(name "GND"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "2"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at -5.08 -2.54 0)
-				(length 2.54)
-				(name "I/O2"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "3"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at 5.08 -2.54 180)
-				(length 2.54)
-				(name "I/O2"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "4"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at 0 5.08 270)
-				(length 2.54)
-				(name "VBUS"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "5"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at 5.08 0 180)
-				(length 2.54)
-				(name "I/O1"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "6"
 					(effects
 						(font
 							(size 1.27 1.27)
@@ -9366,6 +8879,145 @@
 		)
 		(embedded_fonts no)
 	)
+	(symbol "+3V3_REG"
+		(power global)
+		(pin_numbers
+			(hide yes)
+		)
+		(pin_names
+			(offset 0)
+			(hide yes)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "#PWR"
+			(at 0 -3.81 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "+3V3_REG"
+			(at 0 3.556 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"+3V3\""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "global power"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "+3V3_REG_0_1"
+			(polyline
+				(pts
+					(xy -0.762 1.27) (xy 0 2.54)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 0 2.54) (xy 0.762 1.27)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 0 0) (xy 0 2.54)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "+3V3_REG_1_1"
+			(pin power_in line
+				(at 0 0 90)
+				(length 0)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
 	(symbol "+3V3_DISP"
 		(power global)
 		(pin_numbers
@@ -10040,145 +9692,6 @@
 			)
 		)
 		(symbol "+2V8_CAM_1_1"
-			(pin power_in line
-				(at 0 0 90)
-				(length 0)
-				(name ""
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "1"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
-		)
-		(embedded_fonts no)
-	)
-	(symbol "+3V0_CAM"
-		(power global)
-		(pin_numbers
-			(hide yes)
-		)
-		(pin_names
-			(offset 0)
-			(hide yes)
-		)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(duplicate_pin_numbers_are_jumpers no)
-		(property "Reference" "#PWR"
-			(at 0 -3.81 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "+3V0_CAM"
-			(at 0 3.556 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"+3V3\""
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "ki_keywords" "global power"
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(symbol "+3V0_CAM_0_1"
-			(polyline
-				(pts
-					(xy -0.762 1.27) (xy 0 2.54)
-				)
-				(stroke
-					(width 0)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(polyline
-				(pts
-					(xy 0 2.54) (xy 0.762 1.27)
-				)
-				(stroke
-					(width 0)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(polyline
-				(pts
-					(xy 0 0) (xy 0 2.54)
-				)
-				(stroke
-					(width 0)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-		)
-		(symbol "+3V0_CAM_1_1"
 			(pin power_in line
 				(at 0 0 90)
 				(length 0)
