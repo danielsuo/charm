@@ -468,7 +468,7 @@ esp_err_t charm_gnss_set_rf_switch(charm_gnss_t *ctx, bool gnss_path)
     }
     /* Cold-switch interlock: NEVER switch U31 BGS12P2L6E6327 to GNSS RF2 (CTRL=1) while
      * U3 EG800Q-NA RF TX is unquiesced (protects U31 against +23 dBm hot-switching and
-     * keeps F1 TA0757A SAW behind 40-54 dB isolation). */
+     * keeps F1 B39162B4327P810 SAW behind 40-54 dB isolation). */
     if (gnss_path && ctx->lte_tx_active) {
         return ESP_ERR_INVALID_STATE;
     }
@@ -518,6 +518,7 @@ esp_err_t charm_gnss_power_on(charm_gnss_t *ctx,
     }
     err = charm_exp_set_pin(ctx->exp, CHARM_EXP_GNSS_PWR_EN, true);
     if (err != ESP_OK) {
+        (void)charm_exp_set_open_drain_low(ctx->exp2, CHARM_EXP2_GNSS_RST_N, false);
         ctx->state = CHARM_GNSS_STATE_ERROR;
         return err;
     }

@@ -172,6 +172,8 @@ class Sheet:
             mfr = meta_mfr
             if bom == "SMT":
                 bom = f"SMT ({meta_tier})"
+        if dnp:
+            bom = "DNP"
         dnp_line = "\t\t(dnp yes)\n" if dnp else ""
         extra_fields = ""
         fy = y + 3.81
@@ -350,9 +352,9 @@ class Sheet:
             f'\t(paper "A3")\n'
             f'\t(title_block\n'
             f'\t\t(title "{self.title}")\n'
-            f'\t\t(date "2026-12-09")\n'
-            f'\t\t(rev "v6-RevA-Krypton")\n'
-            f'\t\t(company "Charm Hardware — 37.6x47.3x13.35mm Stacked Rev A + G1 (8L 1.00mm JLC08101H-3313)")\n'
+            f'\t\t(date "2026-12-19")\n'
+            f'\t\t(rev "v6-RevA.1")\n'
+            f'\t\t(company "Charm Hardware — 37.60x55.00x15.80mm Stacked Rev A.1 + G1 (8L 1.00mm JLC08101H-3313, NFC Removed)")\n'
             f'\t)\n'
             f'\t(lib_symbols\n{lib_syms}\t)\n'
             + "".join(self.items)
@@ -486,10 +488,10 @@ def main():
         s2.add_pwr("PWR_FLAG", px - 5.08, py)
         s2.wire(px - 5.08, py, px, py)
         s2.add_pwr(net, px, py)
-    # PWR_FLAG on MODEM_3V8_PRE downstream of 2x parallel 0R 0805 jumpers R_ISO2/R_ISO3
+    # PWR_FLAG on VSYS_U8 downstream of 2x parallel 0R 0805 jumpers R_ISO2/R_ISO3 (+VSYS -> U8, kn-039084 v5 §1.3/§5/§7)
     s2.add_pwr("PWR_FLAG", snap(254.00), snap(139.70))
     s2.wire(snap(254.00), snap(139.70), snap(259.08), snap(139.70))
-    s2.g_label("MODEM_3V8_PRE", snap(259.08), snap(139.70), ang=0)
+    s2.g_label("VSYS_U8", snap(259.08), snap(139.70), ang=0)
 
     # USB-C (J1.S1 widened to 1.10mm for >=0.25mm slot ring) & VBUS-free ESD_USB1 (TI TPD2E2U06DRLR C1972959, 0.00V VBUS back-feed)
     j1 = s2.add_sym("MC-109-C16-EP16", "J1", "MC-109-C16-EP16", 45, 55, lcsc="C22374573", mpn="MC-109-C16-EP16", mfr="Hanbo")
@@ -567,24 +569,24 @@ def main():
     s2.place_two_pin_vert("C", "C11", "10pF", 104, 195, "+3V3_REG", "FB_3V3", "charm:C_0402_1005Metric", lcsc="C32949", mpn="CL05C100JB5NNNC", mfr="Samsung")
     s2.place_two_pin_horiz("R", "R_ISO1", "0R", 122, 212, "+3V3_REG", "+3V3", "charm:R_0603_1608Metric", lcsc="C21189", mpn="0603WAF0000T5E", mfr="UNI-ROYAL")
 
-    # U8 TPS63020DSJR (+3.83V modem buck-boost) -> R_ISO2||R_ISO3 (2x 0R 0805 C17477, 4A rated / <25mOhm WC) -> MODEM_3V8_PRE -> U13 TPS22965DSGR -> CBULK1..5 -> MODEM_VBAT
+    # +VSYS -> R_ISO2||R_ISO3 (2x 0R 0805 C17477, 4A rated / <25mOhm WC; kn-039084 v5 §1.3/§5/§7 2x_parallel_0805_VSYS_U8) -> VSYS_U8 -> U8 TPS63020DSJR (+3.833V, 0mV post-FB drop) -> MODEM_3V8_PRE -> U13 TPS22965DSGR -> CBULK1..5 -> MODEM_VBAT
+    s2.place_two_pin_horiz("R", "R_ISO2", "0R", 252, 200, "+VSYS", "VSYS_U8", "charm:R_0805_2012Metric", lcsc="C17477", mpn="0805W8F0000T5E", mfr="UNI-ROYAL")
+    s2.place_two_pin_horiz("R", "R_ISO3", "0R", 252, 214, "+VSYS", "VSYS_U8", "charm:R_0805_2012Metric", lcsc="C17477", mpn="0805W8F0000T5E", mfr="UNI-ROYAL")
     u8 = s2.add_sym("TPS63020DSJR", "U8", "TPS63020DSJR", 175, 165, lcsc="C15483", mpn="TPS63020DSJR", mfr="TI")
     s2.bind_all(u8, {
-        "1": "+VSYS", "10": "+VSYS", "11": "+VSYS", "12": "MODEM_EN", "13": "GND", "2": "GND", "15": "GND",
+        "1": "VSYS_U8", "10": "VSYS_U8", "11": "VSYS_U8", "12": "MODEM_EN", "13": "GND", "2": "GND", "15": "GND",
         "8": "SW1_3V8", "9": "SW1_3V8", "6": "SW2_3V8", "7": "SW2_3V8",
-        "4": "MODEM_3V8_REG", "5": "MODEM_3V8_REG", "3": "FB_3V8", "14": "NC",
+        "4": "MODEM_3V8_PRE", "5": "MODEM_3V8_PRE", "3": "FB_3V8", "14": "NC",
     })
     s2.place_two_pin_horiz("L", "L2", "1.5uH", 215, 140, "SW1_3V8", "SW2_3V8", "charm:YSMC0320H-1R5MB_3x3", lcsc="C41405950", mpn="YSMC0320H-1R5MB", mfr="YJYCOIN")
     s2.place_two_pin_vert("R", "R14", "100k", 145, 185, "MODEM_EN", "GND", "charm:R_0402_1005Metric", lcsc="C25741")
-    s2.place_two_pin_vert("C", "C12", "10uF", 145, 160, "+VSYS", "GND", "charm:C_0603_1608Metric", lcsc="C96446")
-    s2.place_two_pin_vert("C", "C13", "10uF", 158, 160, "+VSYS", "GND", "charm:C_0603_1608Metric", lcsc="C96446")
-    s2.place_two_pin_vert("C", "C14", "22uF", 220, 165, "MODEM_3V8_REG", "GND", "charm:C_0805_2012Metric", lcsc="C45783")
-    s2.place_two_pin_vert("C", "C15", "22uF", 233, 165, "MODEM_3V8_REG", "GND", "charm:C_0805_2012Metric", lcsc="C45783")
-    s2.place_two_pin_vert("R", "R12", "1.0M", 210, 195, "MODEM_3V8_REG", "FB_3V8", "charm:R_0402_1005Metric", lcsc="C26083", mpn="0402WGF1004TCE", mfr="UNI-ROYAL")
+    s2.place_two_pin_vert("C", "C12", "10uF", 145, 160, "VSYS_U8", "GND", "charm:C_0603_1608Metric", lcsc="C96446")
+    s2.place_two_pin_vert("C", "C13", "10uF", 158, 160, "VSYS_U8", "GND", "charm:C_0603_1608Metric", lcsc="C96446")
+    s2.place_two_pin_vert("C", "C14", "22uF", 220, 165, "MODEM_3V8_PRE", "GND", "charm:C_0805_2012Metric", lcsc="C45783")
+    s2.place_two_pin_vert("C", "C15", "22uF", 233, 165, "MODEM_3V8_PRE", "GND", "charm:C_0805_2012Metric", lcsc="C45783")
+    s2.place_two_pin_vert("R", "R12", "1.0M", 210, 195, "MODEM_3V8_PRE", "FB_3V8", "charm:R_0402_1005Metric", lcsc="C26083", mpn="0402WGF1004TCE", mfr="UNI-ROYAL")
     s2.place_two_pin_vert("R", "R13", "150k", 210, 212, "FB_3V8", "GND", "charm:R_0402_1005Metric", lcsc="C25755", mpn="0402WGF1503TCE", mfr="UNI-ROYAL")
-    s2.place_two_pin_vert("C", "C16", "10pF", 224, 195, "MODEM_3V8_REG", "FB_3V8", "charm:C_0402_1005Metric", lcsc="C32949", mpn="CL05C100JB5NNNC", mfr="Samsung")
-    s2.place_two_pin_horiz("R", "R_ISO2", "0R", 252, 200, "MODEM_3V8_REG", "MODEM_3V8_PRE", "charm:R_0805_2012Metric", lcsc="C17477", mpn="0805W8F0000T5E", mfr="UNI-ROYAL")
-    s2.place_two_pin_horiz("R", "R_ISO3", "0R", 252, 214, "MODEM_3V8_REG", "MODEM_3V8_PRE", "charm:R_0805_2012Metric", lcsc="C17477", mpn="0805W8F0000T5E", mfr="UNI-ROYAL")
+    s2.place_two_pin_vert("C", "C16", "10pF", 224, 195, "MODEM_3V8_PRE", "FB_3V8", "charm:C_0402_1005Metric", lcsc="C32949", mpn="CL05C100JB5NNNC", mfr="Samsung")
 
     # U13 TPS22965DSGR (F-04: VBIAS pin 4 = MODEM_3V8_PRE == VIN = 3.833V per SLVSBJ0 VIN<=VBIAS; C17=10nF -> ~14ms slew, 0uA off-state VBIAS) + 5x 100uF 10V 70mOhm KEMET T520 -> MODEM_VBAT
     u13 = s2.add_sym("TPS22965DSGR", "U13", "TPS22965DSGR", 280, 165, lcsc="C122837", mpn="TPS22965DSGR", mfr="TI")

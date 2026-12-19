@@ -88,7 +88,9 @@ EXPECTED_MACROS = {
     "CHARM_BATTERY_NOMINAL_MAH": "400u",
     "CHARM_BQ24074_ICHG_MA": "270u",
     "CHARM_BQ24074_ICHG_MAX_MA": "298u",
-    "CHARM_BQ24074_ILIM_MA": "456u",
+    "CHARM_BQ24074_USB500_MIN_MA": "450u",
+    "CHARM_BQ24074_USB500_MAX_MA": "500u",
+    "CHARM_BQ24074_RILIM_MA": "456u",
     "CHARM_BQ24074_VINDPM_MV": "4500u",
     "CHARM_CHG_THERMAL_INHIBIT_C_X10": "430",
     "CHARM_CHG_THERMAL_RESUME_C_X10": "400",
@@ -103,6 +105,10 @@ for macro, expected in EXPECTED_MACROS.items():
     m = re.search(rf"#define\s+{re.escape(macro)}\s+(\S+)", HEADER)
     assert m, f"Missing macro {macro} in board_charm_v6.h"
     assert m.group(1) == expected, f"{macro}: expected {expected}, got {m.group(1)}"
+
+# P2-8: verify exact bit positions of U26 P0.3 GNSS_RST_N, P0.6 RF_SW_GNSS, and P1.1 CHG_CE (bit 9)
+for bit_macro, bit_idx in (("CHARM_EXP2_GNSS_RST_N", 3), ("CHARM_EXP2_RF_SW_GNSS", 6), ("CHARM_EXP2_CHG_CE", 9)):
+    assert re.search(rf"#define\s+{bit_macro}\s+\(\s*1u\s*<<\s*{bit_idx}\s*\)", HEADER), f"Bad bit for {bit_macro}"
 
 # NFC completely removed in Rev A.1 (kn-039046 / post-124775 / kn-039084 v5)
 for removed_nfc in ("ST25DV", "0x53", "0x57", "CHARM_I2C_ADDR_ST25DV", "charm_st25dv", "nfc_present"):
@@ -148,7 +154,12 @@ RETIRED_REV_A1_SKUS = (
     "C2150095", "C5267457", "C5221285", "C17350773", "C2894731", "C2917719",
     "C498204", "C47018482", "C32346", "C130823", "C22435115", "C7519", "C2845370",
 )
-RETIRED_REV_A1_TOKENS = RETIRED_REV_A1_SKUS + ("ST25DV", "J_NFC", "L_NFC", "NFC_AC", "TY552325")
+RETIRED_REV_A1_TOKENS = RETIRED_REV_A1_SKUS + (
+    "ST25DV", "J_NFC", "L_NFC", "NFC_AC", "TY552325",
+    "ASR00007", "RT9013-30", "TP_NTC1", "EN1 = GND", "C783493",
+    "DRV2605LDGSR", "TPS22916B", "TA0757", "USBLC6", "SY6280",
+)
+RETIRED_REV_A1_DOC_TOKENS = RETIRED_REV_A1_TOKENS + ("RT9013",)
 REV_A1_LOCKED_PARTS = (
     "AT6558R-5N32", "C500608", "BGS12P2L6E6327", "C3312945",
     "B39162B4327P810", "C2650956", "MAX2659ELT+T", "C28043",
@@ -174,6 +185,48 @@ for doc_text in (SPEC, SPEC_V6):
         assert locked_part in doc_text, f"Missing Rev A.1 locked part {locked_part} in spec"
     for stale in RETIRED_REV_A1_TOKENS:
         assert stale not in doc_text, f"Stale pre-Rev-A.1 token {stale} in board-spec"
+# P1-2 & P2-8: extend retired-token, \bU11\b, and empty-backtick checks to docs/BOM.md, docs/SHOPPING_LIST.md, docs/firmware-architecture.md, and board-spec
+for _doc_rel in ("docs/board-spec.md", "docs/board-spec-v6-square.md", "docs/BOM.md", "docs/SHOPPING_LIST.md", "docs/firmware-architecture.md"):
+    _dt = (ROOT / _doc_rel).read_text()
+    _dt_nofence = re.sub(r"```.*?```", "", _dt, flags=re.S)
+    for _st in RETIRED_REV_A1_DOC_TOKENS:
+        assert _st not in _dt, f"Stale pre-Rev-A.1 token {_st} in {_doc_rel}"
+    assert not re.search(r"\bU11\b", _dt), f"Stale deleted NFC U11 in {_doc_rel}"
+    assert not re.search(r"(?<!`)``(?!`)", _dt_nofence), f"Empty inline backticks `` in {_doc_rel}"
+# P1-3, P2-3 & P2-4: verify BMI270 C2836813, zero dangling charm:* footprints in charm.kicad_sym, and >=0.15mm F.SilkS dot-to-pad clearance in charm.pretty
+_sym_txt = (ROOT / "hardware/kicad/libs/charm.kicad_sym").read_text()
+assert "C783493" not in _sym_txt and "C2836813" in _sym_txt, "BMI270 symbol must reference locked C2836813"
+_pretty_dir = ROOT / "hardware/kicad/libs/charm.pretty"
+for _fp_ref in set(re.findall(r'\(property "Footprint" "charm:([^"]+)"', _sym_txt)):
+    assert (_pretty_dir / f"{_fp_ref}.kicad_mod").is_file(), f"Dangling symbol footprint charm:{_fp_ref}"
+_total_silk_circles = 0
+for _fp_path in sorted(_pretty_dir.glob("*.kicad_mod")):
+    _ft = _fp_path.read_text()
+    _circles = [
+        (float(m[1]), float(m[2]), ((float(m[3]) - float(m[1])) ** 2 + (float(m[4]) - float(m[2])) ** 2) ** 0.5 + 0.5 * float(m[5]))
+        for m in re.finditer(
+            r'\(fp_circle\s+\(center\s+([-\d.]+)\s+([-\d.]+)\)\s+\(end\s+([-\d.]+)\s+([-\d.]+)\)\s+\(stroke\s+\(width\s+([-\d.]+)\)\s+\(type\s+\w+\)\)(?:\s+\(fill\s+\w+\))?\s+\(layer\s+"F\.SilkS"\)',
+            _ft,
+        )
+    ]
+    if not _circles:
+        continue
+    _total_silk_circles += len(_circles)
+    _pads = []
+    for m in re.finditer(
+        r'\(pad\s+"[^"]+"\s+\S+\s+\S+\s+\(at\s+([-\d.]+)\s+([-\d.]+)(?:\s+([-\d.]+))?\)\s+\(size\s+([-\d.]+)\s+([-\d.]+)\)',
+        _ft,
+    ):
+        px, py, rot, sx, sy = float(m[1]), float(m[2]), float(m[3] or 0.0) % 180.0, float(m[4]), float(m[5])
+        if abs(rot - 90.0) < 1e-3:
+            sx, sy = sy, sx
+        _pads.append((px, py, 0.5 * sx, 0.5 * sy))
+    for cx, cy, r_out in _circles:
+        for px, py, hx, hy in _pads:
+            dx, dy = max(abs(cx - px) - hx, 0.0), max(abs(cy - py) - hy, 0.0)
+            gap = (dx * dx + dy * dy) ** 0.5 - r_out
+            assert gap >= 0.15 - 1e-6, f"{_fp_path.name}: F.SilkS dot ({cx},{cy}) gap {gap:.3f}mm < 0.15mm to pad ({px},{py})"
+assert _total_silk_circles >= 15, f"Expected >=15 F.SilkS pin-1 dots across charm.pretty, parsed {_total_silk_circles}"
 import csv, io
 for bom_text in (BOM, BOM_V6):
     assert "ESP32-S3FN8" in bom_text and "APS6404L-3SQR-ZR" in bom_text
@@ -304,7 +357,7 @@ assert '(pad "MP" smd roundrect (at 2.3500 1.9000) (size 0.7000 0.8000)' in jbt_
 m1_fp = (PRETTY / "LEADER_LD0832_WirePads_2P.kicad_mod").read_text()
 assert '(pad "1" smd rect (at 0.0000 -1.2500) (size 1.6000 1.2000) (layers "F.Cu" "F.Mask"))' in m1_fp
 assert '(pad "2" smd rect (at 0.0000 1.2500) (size 1.6000 1.2000) (layers "F.Cu" "F.Mask"))' in m1_fp
-assert "exclude_from_pos_files" in m1_fp and "dnp" in m1_fp
+assert "exclude_from_pos_files" in m1_fp and "exclude_from_bom" in m1_fp and "dnp" not in m1_fp
 tp_fp = (PRETTY / "Charm_TestPad_1P.kicad_mod").read_text()
 assert '(pad "1" smd circle (at 0.0000 0.0000) (size 1.0000 1.0000) (layers "F.Cu" "F.Mask"))' in tp_fp
 # J1 MC-109-C16-EP16 (C22374573, P0-DFM-01): widened 1.100mm S1 slot pads (>=0.250mm annular ring around 0.600mm slot)
@@ -444,6 +497,19 @@ if _kicad_cli:
     sch_bare_pcb = {c.attrib["ref"] for c in sch_comps if c.find("property[@name='exclude_from_bom']") is not None}
     sch_dnp_refs = {c.attrib["ref"] for c in sch_comps if c.find("property[@name='dnp']") is not None}
     assert len(sch_refs) == len(set(sch_refs)) == 275 and all("?" not in r for r in sch_refs)
+    # P1-1: every dnp=True symbol MUST export BOM_Type == "DNP" (never "SMT (...)") even without --exclude-dnp
+    with tempfile.NamedTemporaryFile(suffix=".csv") as tmp_sbom:
+        subprocess.run(
+            [_kicad_cli, "sch", "export", "bom",
+             "--fields", "Reference,Value,Footprint,LCSC,MPN,Manufacturer,BOM_Type",
+             "--group-by", "", "-o", tmp_sbom.name, str(ROOT / "hardware/kicad/charm.kicad_sch")],
+            check=True, capture_output=True, text=True,
+        )
+        _sbom = {r["Reference"]: r for r in csv.DictReader(pathlib.Path(tmp_sbom.name).open())}
+    for _dref in sch_dnp_refs:
+        assert _sbom[_dref]["BOM_Type"] == "DNP", f"DNP ref {_dref} exported BOM_Type={_sbom[_dref]['BOM_Type']!r}"
+    _sbom_smt = {ref for ref, r in _sbom.items() if r["LCSC"].startswith("C") and r["BOM_Type"].startswith("SMT")}
+    assert _sbom_smt == bom_smt_refs and len(_sbom_smt) == 239, f"Exported SMT set drift: {_sbom_smt ^ bom_smt_refs}"
     assert len(sch_bare_pcb) == 18 and sch_dnp_refs == bom_dnp_refs
     assert (set(sch_refs) - sch_bare_pcb) == set(bom_all_refs_list), f"SCH/BOM RefDes drift: {(set(sch_refs) - sch_bare_pcb) ^ set(bom_all_refs_list)}"
     sch_lcsc = {}
@@ -494,8 +560,12 @@ if _kicad_cli:
     # U7/U8 rail isolation jumpers + U1_VDD_SPI DNP jumper + U13 VBIAS
     assert pnet[("R10", "1")] == "+3V3_REG" and pnet[("R10", "2")] == "FB_3V3" and pnet[("R11", "1")] == "FB_3V3" and pnet[("R11", "2")] == "GND"
     assert pnet[("R_ISO1", "1")] == "+3V3_REG" and pnet[("R_ISO1", "2")] == "+3V3"
-    assert pnet[("R_ISO2", "1")] == pnet[("R_ISO3", "1")] == "MODEM_3V8_REG"
-    assert pnet[("R_ISO2", "2")] == pnet[("R_ISO3", "2")] == "MODEM_3V8_PRE"
+    # P2-6 (kn-039084 v5 §1.3/§5/§7): R_ISO2 || R_ISO3 2x 0R 0805 on +VSYS -> VSYS_U8 (upstream of U8.1/10/11 & C12/C13, 0 mV post-FB drop)
+    assert pnet[("R_ISO2", "1")] == pnet[("R_ISO3", "1")] == "+VSYS"
+    assert pnet[("R_ISO2", "2")] == pnet[("R_ISO3", "2")] == "VSYS_U8"
+    assert pnet[("U8", "1")] == pnet[("U8", "10")] == pnet[("U8", "11")] == pnet[("C12", "1")] == pnet[("C13", "1")] == "VSYS_U8"
+    assert pnet[("U8", "4")] == pnet[("U8", "5")] == pnet[("C14", "1")] == pnet[("C15", "1")] == pnet[("R12", "1")] == "MODEM_3V8_PRE"
+    assert "MODEM_3V8_REG" not in all_net_names
     assert pnet[("R_ISO4", "1")] == "+3V3" and pnet[("R_ISO4", "2")] == "U1_VDD_SPI"
     assert pnet[("U13", "4")] == pnet[("U13", "1")] == pnet[("U13", "2")] == "MODEM_3V8_PRE"
     # U33 TXU0202DCUR GNSS UART isolation, F1 B39162B4327P810, Y2 Pin-1 NC, Y3+DNP C74/75, R67 DNP, U28/U18/U24
@@ -642,7 +712,7 @@ cpl_rows = list(csv.DictReader((FAB_DIR / "charm_jlcpcb_cpl.csv").open()))
 fbom_rows = list(csv.DictReader((FAB_DIR / "charm_jlcpcb_bom.csv").open()))
 cpl_set = {r["Designator"] for r in cpl_rows}
 fbom_set = {r for row in fbom_rows for r in row["Designator"].split(",")}
-# Note: Wave 1 updates master BOM/sch/libs to Rev A.1 (236 SMT); Wave 2 regenerates fab/ CPL+BOM from 234 (Rev A) to 236 (Rev A.1).
+# Note: Wave 1 updates master BOM/sch/libs to Rev A.1 (239 SMT / 83 feeders); Wave 2 regenerates fab/ CPL+BOM from 234 (Rev A) to 239 (Rev A.1).
 assert cpl_set == fbom_set and len(cpl_rows) in (234, len(bom_smt_refs)), f"CPL/FabBOM drift: {cpl_set ^ fbom_set}"
 if len(cpl_rows) == len(bom_smt_refs):
     assert cpl_set == bom_smt_refs, f"CPL/BOM drift: {cpl_set ^ bom_smt_refs}"

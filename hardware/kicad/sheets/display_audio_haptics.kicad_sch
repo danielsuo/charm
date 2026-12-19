@@ -6,9 +6,9 @@
 	(paper "A3")
 	(title_block
 		(title "Sheet 5: 1.78in DO0180FMST08 AMOLED+Touch (J4 C49451423, U25 Ch2), MAX98357A, ICS-43434+Q1 & DRV2605L")
-		(date "2026-12-09")
-		(rev "v6-RevA-Krypton")
-		(company "Charm Hardware — 37.6x47.3x13.35mm Stacked Rev A + G1 (8L 1.00mm JLC08101H-3313)")
+		(date "2026-12-19")
+		(rev "v6-RevA.1")
+		(company "Charm Hardware — 37.60x55.00x15.80mm Stacked Rev A.1 + G1 (8L 1.00mm JLC08101H-3313, NFC Removed)")
 	)
 	(lib_symbols
 		(symbol "charm:+3V3"

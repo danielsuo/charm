@@ -62,6 +62,21 @@ static charm_gnss_transport_t s_gnss_tr;
 static charm_gnss_t s_gnss;
 static SemaphoreHandle_t s_gnss_mu = NULL;
 static int64_t s_last_gnss_poll_ms = 0;
+static int64_t s_last_thermal_poll_ms = 0;
+static charm_lte_duty_t s_lte_duty = {0};
+
+static int64_t charm_esp_now_ms(void);
+
+static bool charm_runtime_lte_tx_allowed(void *ctx)
+{
+    (void)ctx;
+    const charm_i2c_ops_t *i2c = (const charm_i2c_ops_t *)board_charm_i2c_ops();
+    const charm_audio_t *audio = (const charm_audio_t *)board_charm_audio();
+    bool wifi_or_audio = s_radio.wifi_connected || (audio && audio->initialized && audio->amp_enabled);
+    uint8_t duty_pct = charm_power_lte_duty_update(&s_lte_duty, charm_esp_now_ms(),
+                                                   charm_cellular_is_rf_tx_active(&s_cellular));
+    return charm_power_lte_tx_gate_check(i2c, wifi_or_audio, duty_pct);
+}
 
 static void charm_runtime_gnss_lock(void)
 {
@@ -383,6 +398,7 @@ static esp_err_t charm_muse_init(void)
                                       &s_modem_tr,
                                       CONFIG_CHARM_CELLULAR_DEFAULT_APN);
             charm_cellular_set_pre_power_on_hook(&s_cellular, charm_runtime_pre_lte_power_on, NULL);
+            charm_cellular_set_tx_gate(&s_cellular, charm_runtime_lte_tx_allowed, NULL);
         }
         charm_cellular_bind_hysteresis(&s_radio);
         charm_radio_bind_sdk_hook(&s_radio, &s_cellular);
@@ -427,6 +443,12 @@ static esp_err_t charm_muse_audio_init(esp_codec_dev_handle_t *spk,
 
 static void charm_muse_audio_power(bool on)
 {
+    if (on && charm_cellular_is_rf_tx_active(&s_cellular)) {
+        /* Rev A.1 radio/audio mutual exclusion: quiesce LTE PA before enabling U9 MAX98357A speaker amp. */
+        if (charm_cellular_set_rf_quiesced(&s_cellular, true) != ESP_OK) {
+            (void)charm_cellular_power_off(&s_cellular);
+        }
+    }
     charm_audio_t *audio = (charm_audio_t *)board_charm_audio();
     if (audio && audio->initialized) {
         (void)charm_audio_set_amp_enabled(audio, on);
@@ -453,6 +475,16 @@ static unsigned charm_muse_poll_buttons(void)
     if ((now_ms - s_last_gnss_poll_ms) >= 200) {
         s_last_gnss_poll_ms = now_ms;
         bool lte_active = charm_cellular_is_rf_tx_active(&s_cellular);
+        uint8_t lte_duty_pct = charm_power_lte_duty_update(&s_lte_duty, now_ms, lte_active);
+        bool wifi_or_audio = s_radio.wifi_connected || (audio && audio->initialized && audio->amp_enabled);
+        if (lte_active && (wifi_or_audio || lte_duty_pct > CHARM_LTE_TX_MAX_DUTY_PCT)) {
+            /* Rev A.1 radio/audio & <=25% 60 s uplink duty arbiter: quiesce LTE PA (AT+CFUN=4)
+             * or shut modem down if active PPP refuses flight-mode quiesce. */
+            if (charm_cellular_set_rf_quiesced(&s_cellular, true) != ESP_OK) {
+                (void)charm_cellular_power_off(&s_cellular);
+            }
+            lte_active = charm_cellular_is_rf_tx_active(&s_cellular);
+        }
         charm_runtime_gnss_lock();
         if (s_gnss.initialized) {
             (void)charm_gnss_sync_rf_switch(&s_gnss, lte_active);
@@ -461,6 +493,15 @@ static unsigned charm_muse_poll_buttons(void)
             }
         }
         charm_runtime_gnss_unlock();
+    }
+    if ((now_ms - s_last_thermal_poll_ms) >= 5000 && exp2 && exp2->initialized) {
+        s_last_thermal_poll_ms = now_ms;
+        const charm_i2c_ops_t *i2c = (const charm_i2c_ops_t *)board_charm_i2c_ops();
+        int16_t temp_c_x10 = 0;
+        if (i2c && charm_imu_read_temp_c_x10(i2c, &temp_c_x10) == ESP_OK) {
+            bool inh = ((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_CHG_CE) != 0u);
+            (void)charm_power_update_chg_thermal_inhibit(exp2, temp_c_x10, &inh);
+        }
     }
 
     (void)muse_gpio_button_poll(&s_btn_exp_int);

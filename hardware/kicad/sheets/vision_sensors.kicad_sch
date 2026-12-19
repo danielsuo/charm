@@ -6,9 +6,9 @@
 	(paper "A3")
 	(title_block
 		(title "Sheet 6: Direct 24-Pin OV5640-FF DVP (J6 C2856821 Bottom-Contact, +2V8_CAM/+1V5_CAM) & U10 BMI270 6-Axis IMU")
-		(date "2026-12-09")
-		(rev "v6-RevA-Krypton")
-		(company "Charm Hardware — 37.6x47.3x13.35mm Stacked Rev A + G1 (8L 1.00mm JLC08101H-3313)")
+		(date "2026-12-19")
+		(rev "v6-RevA.1")
+		(company "Charm Hardware — 37.60x55.00x15.80mm Stacked Rev A.1 + G1 (8L 1.00mm JLC08101H-3313, NFC Removed)")
 	)
 	(lib_symbols
 		(symbol "charm:+1V5_CAM"
@@ -439,8 +439,8 @@
 			(property "Reference" "U" (at -10.16 11.43 0) (effects (font (size 1.27 1.27)) (justify left)))
 			(property "Value" "BMI270" (at -10.16 -11.68 0) (effects (font (size 1.27 1.27)) (justify left)))
 			(property "Footprint" "charm:Bosch_LGA-14_3x2.5mm_P0.5mm" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-			(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/3a58504f6333c054470bbde99576876b.pdf?productCode=C783493" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-			(property "Description" "Bosch BMI270 6-Axis Low-Power IMU w/ On-Chip Temperature Sensor LGA-14 (C783493)" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+			(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2410121930_Bosch-Sensortec-BMI270_C2836813.pdf" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+			(property "Description" "Bosch BMI270 6-Axis Low-Power IMU w/ On-Chip Temperature Sensor LGA-14 (C2836813)" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(symbol "BMI270_0_1"
 				(rectangle (start -10.16 10.16) (end 10.16 -10.16) (stroke (width 0.254) (type default)) (fill (type background)))
 			)

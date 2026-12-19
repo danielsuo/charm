@@ -411,6 +411,7 @@ esp_err_t charm_fg_quick_start(const charm_i2c_ops_t *i2c)
 #define BMI270_REG_CHIP_ID          0x00u
 #define BMI270_REG_DATA_8           0x0Cu
 #define BMI270_REG_INTERNAL_STATUS  0x21u
+#define BMI270_REG_TEMPERATURE_0    0x22u  /* LE int16 (0x22..0x23): 23.0 C + raw/512 K; 0x8000 = invalid */
 #define BMI270_REG_FEAT_PAGE        0x2Fu
 #define BMI270_REG_ANYMO_1          0x3Cu  /* Page 1: [10:0] duration (20ms/LSB), [15:13] x/y/z_en */
 #define BMI270_REG_ACC_CONF         0x40u
@@ -562,6 +563,27 @@ esp_err_t charm_imu_read(const charm_i2c_ops_t *i2c, charm_imu_sample_t *out)
     return ESP_OK;
 }
 
+esp_err_t charm_imu_read_temp_c_x10(const charm_i2c_ops_t *i2c, int16_t *out_temp_c_x10)
+{
+    if (!i2c || !i2c->write_read || !out_temp_c_x10) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    uint8_t reg = BMI270_REG_TEMPERATURE_0;
+    uint8_t raw[2] = {0};
+    esp_err_t err = i2c->write_read(i2c->ctx, CHARM_I2C_ADDR_BMI270, &reg, 1, raw, sizeof(raw));
+    if (err != ESP_OK) {
+        return err;
+    }
+    uint16_t u = (uint16_t)raw[0] | ((uint16_t)raw[1] << 8);
+    if (u == 0x8000u) {
+        return ESP_ERR_INVALID_STATE; /* BST-BMI270-DS000 §5.3.18: 0x8000 = invalid / not ready */
+    }
+    int32_t s = (int32_t)(int16_t)u;
+    int32_t num = s * 10 + ((s >= 0) ? 256 : -256);
+    *out_temp_c_x10 = (int16_t)(230 + (num / 512));
+    return ESP_OK;
+}
+
 esp_err_t charm_imu_sleep(const charm_i2c_ops_t *i2c, bool enable_wake_irq)
 {
     if (!i2c || !i2c->write) {
@@ -604,7 +626,7 @@ esp_err_t charm_imu_sleep(const charm_i2c_ops_t *i2c, bool enable_wake_irq)
     return err;
 }
 
-/* --- U12 DRV2605LDGSR (0x5A behind U25 TCA9548APWR Ch0; M1 LD0832AA-0099F 1.8 Vrms 235 Hz LRA) --- */
+/* --- U12 DRV2605LDGST (0x5A behind U25 TCA9548APWR Ch0; M1 LD0832AA-0099F 1.8 Vrms 235 Hz LRA) --- */
 #define DRV2605_REG_MODE       0x01u
 #define DRV2605_REG_LIB        0x03u
 #define DRV2605_REG_WAVESEQ1   0x04u

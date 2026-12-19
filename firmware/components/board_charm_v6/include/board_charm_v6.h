@@ -186,11 +186,15 @@ extern "C" {
 /* Keep U25 TCA9548A RESET# deasserted HIGH (0 uA across R75 100k PU) and CHG_CE LOW (charge enabled, 0 uA across R82); P1.2..P1.7 held LOW by R76 100k PD. */
 #define CHARM_EXP2_BOOT_OUTPUT_STATE CHARM_EXP2_I2C_MUX_RST_N
 
-/* Rev A.1 BQ24074 (U5): EN1=+VSYS, EN2=GND (USB500 + 4.50V VIN-DPM); R4=3.3k C25890 -> 270 mA typ / 298 mA max (<=0.75C on 400 mAh);
- * R3=3.4k -> 456 mA; TS -> J_BT1.2 (RT1 MF52B103F3950L100 C5439719, R7 DNP); U5.4 /CE -> U26 P1.1 (CHG_CE, inhibit >=43.0C / resume <=40.0C via U10 BMI270 + U1). */
+/* Rev A.1 BQ24074 (U5, SLUS974G p.8-10): EN1=+VSYS, EN2=GND selects USB500 mode (internal 450-500 mA IIN limit + 4.50 V VIN-DPM;
+ * R3=3.4k C25892 on ILIM pin 12 is retained/inactive in USB500 and sets 456 mA typ only when EN2=HI, EN1=LO);
+ * R4=3.3k C25890 -> 270 mA typ / 298 mA max (0.67C typ / 0.75C max on 400 mAh); TS -> J_BT1.2 (RT1 MF52B103F3950L100 C5439719, R7 DNP);
+ * U5.4 /CE -> U26 P1.1 (CHG_CE, R82 100k PD; inhibit >=43.0 C / resume <=40.0 C via U10 BMI270). */
 #define CHARM_BQ24074_ICHG_MA            270u
 #define CHARM_BQ24074_ICHG_MAX_MA        298u
-#define CHARM_BQ24074_ILIM_MA            456u
+#define CHARM_BQ24074_USB500_MIN_MA      450u
+#define CHARM_BQ24074_USB500_MAX_MA      500u  /* Active input limit in Rev A.1 USB500 (EN1=HI, EN2=LO) */
+#define CHARM_BQ24074_RILIM_MA           456u  /* R3=3.4k (K_ILIM/R3), inactive while EN1=HI, EN2=LO */
 #define CHARM_BQ24074_VINDPM_MV          4500u
 #define CHARM_CHG_THERMAL_INHIBIT_C_X10  430   /* 43.0 C: drive U26 P1.1 CHG_CE HIGH */
 #define CHARM_CHG_THERMAL_RESUME_C_X10   400   /* 40.0 C: drive U26 P1.1 CHG_CE LOW (3.0 C hysteresis) */
@@ -220,19 +224,19 @@ extern "C" {
 #define CHARM_I2C_ADDR_CAM           CHARM_I2C_ADDR_CAM_OV5640
 #define CHARM_I2C_ADDR_HAPTIC        0x5Au      /* U12 DRV2605L behind U25 Ch0 (SD0/SC0) */
 #define CHARM_I2C_ADDR_DRV2605L      CHARM_I2C_ADDR_HAPTIC
-#define CHARM_I2C_ADDR_BMI270        0x68u      /* U10 BMI270 6-axis IMU + on-chip temp (0.5 C/LSB) */
+#define CHARM_I2C_ADDR_BMI270        0x68u      /* U10 BMI270 6-axis IMU + on-chip temp (0x22..0x23, 1/512 K/LSB, 0x0000=23 C) */
 #define CHARM_I2C_ADDR_MUX           0x70u      /* U25 TCA9548APWR (all ch off at POR) */
 #define CHARM_I2C_MUX_CH_HAPTIC      0x01u      /* U25 channel 0 (SD0/SC0 -> DRV2605L) */
 #define CHARM_I2C_MUX_CH_CAM         0x02u      /* U25 channel 1 (SD1/SC1 -> OV5640/OV2640 SCCB) */
 #define CHARM_I2C_MUX_CH_TOUCH       0x04u      /* U25 channel 2 (SD2/SC2 -> FT3168 0x38 / CST820 0x15) */
 #define CHARM_I2C_MUX_CH_NONE        0x00u
 
-/* U12 DRV2605LDGSR locked Rev A.1 closed-loop LRA registers for M1 LEADER LD0832AA-0099F (C2682305, 1.8 Vrms, 235 Hz). */
+/* U12 DRV2605LDGST (C425927) locked Rev A.1 closed-loop LRA registers for M1 LEADER LD0832AA-0099F (C2682305, 1.8 Vrms, 235 Hz). */
 #define CHARM_DRV2605L_LRA_LIB           0x06u  /* Reg 0x03: LRA ROM waveform library */
-#define CHARM_DRV2605L_LRA_RATED_VOLT    0x46u  /* Reg 0x16: 1.80 Vrms closed-loop rated voltage */
-#define CHARM_DRV2605L_LRA_OD_CLAMP      0x7Eu  /* Reg 0x17: 2.68 Vpk overdrive clamp */
-#define CHARM_DRV2605L_LRA_FEEDBACK      0xB6u  /* Reg 0x1A: N_ERM_LRA=1 (LRA), FB_BRAKE=3x, LOOP_GAIN=high */
-#define CHARM_DRV2605L_LRA_CONTROL1      0x90u  /* Reg 0x1B: STARTUP_BOOST=1, DRIVE_TIME=16 (f0=235 Hz) */
+#define CHARM_DRV2605L_LRA_RATED_VOLT    0x46u  /* Reg 0x16: 1.79 Vrms closed-loop @ f0=235 Hz, t_SAMPLE=300 us */
+#define CHARM_DRV2605L_LRA_OD_CLAMP      0x7Eu  /* Reg 0x17: 2.69 Vpk closed-loop overdrive clamp */
+#define CHARM_DRV2605L_LRA_FEEDBACK      0xB6u  /* Reg 0x1A: N_ERM_LRA=1 (LRA), FB_BRAKE=4x, LOOP_GAIN=med, BEMF_GAIN=2 */
+#define CHARM_DRV2605L_LRA_CONTROL1      0x90u  /* Reg 0x1B: STARTUP_BOOST=1, DRIVE_TIME=16 (2.1 ms ~ 1/(2*235 Hz)) */
 
 /* --------------------------------------------------------------------------
  * Display QSPI (SPI2), eMMC, Radio, Auth & Power Params
@@ -271,6 +275,7 @@ extern "C" {
  *  - U6 MAX17048 unloaded V_OCV >= 3450 mV at >= 15.0 C, >= 3700 mV below 15.0 C (U10 BMI270 + U1 temp + U3 AT+QTEMP), battery-present required.
  *  - <= 25% 60 s rolling LTE uplink duty cycle on 1C-rated PRT-13851; prefer >= 824 MHz bands (B2/B4/B66/B25/B5/B26) with B12/B13 fallback on B2 BW4GFNX39-15B1.
  *  - F1 B39162B4327P810 (C2650956) widens GNSS passband to full GPS+BDS+GLO+GAL ($PCAS04,7). */
+#define CHARM_BATTERY_PRESENT_MIN_MV     2500u      /* Below 2.50 V (PCM UVLO) treated as battery absent/disconnected */
 #define CHARM_LTE_TX_MIN_OCV_WARM_MV     3450u
 #define CHARM_LTE_TX_MIN_OCV_COLD_MV     3700u
 #define CHARM_LTE_TX_COLD_THRESH_C_X10   150        /* 15.0 C cold-pack threshold */

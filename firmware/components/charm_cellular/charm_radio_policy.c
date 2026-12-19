@@ -41,12 +41,16 @@ charm_radio_state_t charm_radio_hysteresis_tick(charm_radio_hysteresis_t *h,
             h->state = CHARM_RADIO_WIFI_ONLY;
             h->transition_start_ms = 0;
         } else if ((now_ms - h->transition_start_ms) >= (int64_t)CHARM_WIFI_OUTAGE_WAKE_MS) {
+            if (cell && cell->initialized) {
+                if (cell->tx_allowed && !cell->tx_allowed(cell->tx_allowed_ctx)) {
+                    /* Hold in WIFI_OUTAGE_PENDING while Rev A.1 cold-pack/OCV/audio/duty gate vetoes LTE TX. */
+                    break;
+                }
+                (void)charm_cellular_connect_at(cell, true);
+            }
             h->state = CHARM_RADIO_CELLULAR_ACTIVE;
             h->transition_start_ms = now_ms;
             h->cellular_wake_requested = true;
-            if (cell && cell->initialized) {
-                (void)charm_cellular_connect_at(cell, true);
-            }
         }
         break;
 
@@ -54,6 +58,16 @@ charm_radio_state_t charm_radio_hysteresis_tick(charm_radio_hysteresis_t *h,
         if (wifi_up) {
             h->state = CHARM_RADIO_WIFI_RECOVERING;
             h->transition_start_ms = now_ms;
+        } else if (cell && cell->initialized && charm_cellular_is_rf_tx_active(cell) &&
+                   cell->tx_allowed && !cell->tx_allowed(cell->tx_allowed_ctx)) {
+            /* Enforce Rev A.1 OCV/cold-pack/audio/duty gate on already-active LTE session. */
+            if (charm_cellular_set_rf_quiesced(cell, true) != ESP_OK) {
+                (void)charm_cellular_power_off(cell);
+                h->ppp_connected = false;
+                h->cellular_shutdown_requested = true;
+                h->state = CHARM_RADIO_WIFI_OUTAGE_PENDING;
+                h->transition_start_ms = now_ms - (int64_t)CHARM_WIFI_OUTAGE_WAKE_MS;
+            }
         }
         break;
 

@@ -65,8 +65,11 @@ esp_err_t charm_exp_init_cfg(charm_exp_t *exp, const charm_i2c_ops_t *i2c,
     memset(exp, 0, sizeof(*exp));
     exp->i2c = *i2c;
     exp->addr7 = addr7 ? addr7 : CHARM_I2C_ADDR_PCA9535;
+    exp->open_drain_mask = (exp->addr7 == CHARM_I2C_ADDR_PCA9535_2)
+                               ? (uint16_t)(CHARM_EXP2_OPEN_DRAIN_MASK & ~output_mask)
+                               : 0u;
     exp->output_mask = output_mask;
-    exp->out_shadow = boot_output_state & output_mask;
+    exp->out_shadow = (uint16_t)(boot_output_state & output_mask & ~exp->open_drain_mask);
 
 #if defined(ESP_PLATFORM)
     exp->lock = xSemaphoreCreateMutex();
@@ -130,10 +133,12 @@ esp_err_t charm_exp_update_outputs(charm_exp_t *exp, uint16_t set_mask, uint16_t
     if (!exp || !exp->initialized) {
         return ESP_ERR_INVALID_STATE;
     }
-    uint16_t masked_set = set_mask & exp->output_mask;
-    uint16_t masked_clear = clear_mask & exp->output_mask;
 
     exp_lock_take(exp);
+    /* Read output_mask under lock and exclude open_drain_mask from set_mask so simulated
+     * open-drain pins (e.g. U26 P0.3 GNSS_RST_N) can never be driven push-pull HIGH. */
+    uint16_t masked_set = (uint16_t)(set_mask & exp->output_mask & ~exp->open_drain_mask);
+    uint16_t masked_clear = (uint16_t)(clear_mask & exp->output_mask);
     uint16_t next = (uint16_t)((exp->out_shadow & ~masked_clear) | masked_set);
     esp_err_t err = ESP_OK;
     if (next != exp->out_shadow) {
@@ -157,6 +162,10 @@ esp_err_t charm_exp_set_open_drain_low(charm_exp_t *exp, uint16_t mask, bool dri
         return ESP_ERR_INVALID_ARG;
     }
     exp_lock_take(exp);
+    if ((mask & ~exp->open_drain_mask) != 0u) {
+        exp_lock_give(exp);
+        return ESP_ERR_INVALID_ARG;
+    }
     esp_err_t err = ESP_OK;
     /* Ensure output latch bit is 0 BEFORE enabling output driver so pin never drives HIGH. */
     uint16_t next_out = (uint16_t)(exp->out_shadow & ~mask);

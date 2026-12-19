@@ -5,8 +5,8 @@ menu "Charm Standalone GNSS (G1 AT6558R-5N32)"
         default y
         help
             Enables the AT6558R-5N32 multi-constellation GNSS receiver on UART2
-            (GPIO2 RXD / GPIO18 TXD) power-gated via U15 P0.7 (TPS22916BYFPR
-            +3V3_GNSS) with U15 P1.1 1PPS and U26 P0.3 RST_N.
+            (GPIO2 RXD / GPIO18 TXD) power-gated via U15 P0.7 (U28 TPS22916CNYFPR
+            +3V3_GNSS + U33 TXU0202DCUR) with U15 P1.1 1PPS and open-drain U26 P0.3 RST_N.
 
     config CHARM_GNSS_BAUD_INIT
         int "Initial AT6558R-5N32 UART baud rate"

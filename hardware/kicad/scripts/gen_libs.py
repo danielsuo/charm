@@ -218,7 +218,7 @@ def gen_all_footprints():
     ]
     for nm, x, w in usbc_pads:
         b += pad_smd(nm, x, -0.125, w, 0.95)
-    b += silk_dot(-3.85, -0.45)
+    b += silk_dot(-3.92, -0.45)
     b += pad_tht_slot("S1", -5.62, 1.15, 1.10, 1.60, 0.60, 1.10)
     b += pad_tht_slot("S1",  5.62, 1.15, 1.10, 1.60, 0.60, 1.10)
     b += pad_tht_slot("S1", -5.62, 5.15, 1.10, 2.00, 0.60, 1.50)
@@ -257,10 +257,10 @@ def gen_all_footprints():
     )
     b += rect_lines(-4.85, -1.65, 4.85, 1.65, "F.CrtYd", 0.05)
     b += rect_lines(-4.65, -1.25, 4.65, 1.25, "F.Fab", 0.1)
-    b += silk_dot(-3.20, p1_s * 1.85, r=0.125)
+    b += silk_dot(-3.20, p1_s * 1.85, r=0.10)
     for lyr in ("F.SilkS", "F.Fab"):
-        b += f'\t(fp_line (start -3.450 {p1_s * 2.150:.3f}) (end -3.200 {p1_s * 1.980:.3f}) (stroke (width 0.120) (type solid)) (layer "{lyr}"))\n'
-        b += f'\t(fp_line (start -2.950 {p1_s * 2.150:.3f}) (end -3.200 {p1_s * 1.980:.3f}) (stroke (width 0.120) (type solid)) (layer "{lyr}"))\n'
+        b += f'\t(fp_line (start -3.450 {p1_s * 2.380:.3f}) (end -3.200 {p1_s * 2.180:.3f}) (stroke (width 0.120) (type solid)) (layer "{lyr}"))\n'
+        b += f'\t(fp_line (start -2.950 {p1_s * 2.380:.3f}) (end -3.200 {p1_s * 2.180:.3f}) (stroke (width 0.120) (type solid)) (layer "{lyr}"))\n'
     for k in range(17):
         x = (k - 8) * 0.40
         b += pad_smd(str(2 * k + 1), x, y_odd,  0.22, 0.50, paste_ratio=-0.08)
@@ -298,7 +298,7 @@ def gen_all_footprints():
     b += rect_lines(-1.75, -1.20, 1.75, 1.20, "F.CrtYd", 0.05)
     b += rect_lines(-1.50, -1.00, 1.50, 1.00, "F.Fab", 0.1)
     b += rect_lines(-0.10, -0.80, 0.10, 0.80, "F.Fab", 0.08)   # Exposed 0.20x1.60mm center paddle (no copper/vias underneath)
-    b += silk_dot(-1.72, -0.75, 0.10)
+    b += silk_dot(-2.00, -0.75, 0.10)
     for i in range(4):
         y = (i - 1.5) * 0.50
         b += pad_smd(str(i + 1), -1.275, y, 0.65, 0.25)   # Left: 1..4
@@ -385,7 +385,7 @@ def gen_all_footprints():
     b = fp_header("PulseLarsen_W3008", "PulseLarsen W3008 2.4GHz 3.2x1.6x1.1mm 3-pad ceramic antenna (C581402)", "antenna 2.4g w3008 C581402", ref_y=-1.4, val_y=1.4)
     b += rect_lines(-2.10, -0.90, 2.10, 0.90, "F.CrtYd", 0.05)
     b += rect_lines(-1.60, -0.80, 1.60, 0.80, "F.Fab", 0.1)
-    b += silk_dot(2.18, 0.475, 0.10)              # Pad 1 (50R Feed) marker outside courtyard
+    b += silk_dot(1.60, 1.20, 0.10)               # Pad 1 (50R Feed) marker outside courtyard (>=0.225mm pad clearance)
     b += pad_smd("1",  1.6000,  0.4750, 0.80, 0.65)  # Feed (50R CPWG; [+1.20..+2.00, +0.15..+0.80])
     b += pad_smd("2",  1.6000, -0.4750, 0.80, 0.65)  # GND (board-edge shunt-GND; [+1.20..+2.00, -0.80..-0.15], 0.30mm Y gap to Pad 1)
     b += pad_smd("3", -1.6000,  0.0000, 0.80, 1.60)  # GND (west anchor; [-2.00..-1.20, -0.80..+0.80])
@@ -395,7 +395,7 @@ def gen_all_footprints():
     b = fp_header("TI_TPS22916CNYFPR_DSBGA-4", "TI TPS22916CNYFPR DSBGA-4 0.78x0.78mm P0.40mm slow-slew no-QOD load switch (C2655476)", "dsbga4 tps22916cn C2655476", ref_y=-1.0, val_y=1.0)
     b += rect_lines(-0.55, -0.55, 0.55, 0.55, "F.CrtYd", 0.05)
     b += rect_lines(-0.39, -0.39, 0.39, 0.39, "F.Fab", 0.1)
-    b += silk_dot(-0.52, -0.52, 0.10)
+    b += silk_dot(-0.60, -0.60, 0.10)
     for nm, x, y in [("A1", -0.2000, -0.2000), ("A2", 0.2000, -0.2000), ("B1", -0.2000, 0.2000), ("B2", 0.2000, 0.2000)]:
         b += pad_smd(nm, x, y, 0.220, 0.220, shape="circle", mask_margin=0.0300)
     write_fp("TI_TPS22916CNYFPR_DSBGA-4", b)
@@ -450,7 +450,7 @@ def gen_all_footprints():
     b = fp_header("InvenSense_ICS-43434_LGA-6", "TDK InvenSense ICS-43434 I2S MEMS mic DS-000069 (C5656610)", "lga6 mic")
     b += rect_lines(-1.95, -1.525, 1.95, 1.525, "F.CrtYd", 0.05)
     b += rect_lines(-1.75, -1.325, 1.75, 1.325, "F.Fab", 0.1)
-    b += silk_dot(1.92, -1.25, 0.10)  # Pin 1 (WS) top-right corner per Fig 3 rotated 90 deg CCW (port at -X)
+    b += silk_dot(2.02, -1.25, 0.10)  # Pin 1 (WS) top-right corner per Fig 3 rotated 90 deg CCW (port at -X)
     # 5 rectangular 1:1 signal/power pads (0.522 x 0.600mm) in U-pattern; exact offsets from Fig 13 & Fig 15
     mic_pads = [
         ("1", 1.3640, -0.9000),  # WS (outer top-right, Pin 1)
@@ -508,22 +508,22 @@ def gen_all_footprints():
     write_fp("K3-1311S-F1", b)
 
     # 18. LEADER LD0832AA-0099F Sealed Z-Axis Coin LRA Wire Solder Pads (C2682305, D8.0x3.25mm non-reflow on rear-lid 3M 9448HK PSA; kn-039084 v5 §2.1)
-    # 2x bare-ENIG 1.60x1.20mm B.Cu wire pads at 2.50mm pitch (at B.Cu (29.10, 24.25, 0 deg) -> M1.1=(29.10,23.00) HAP_OUT_P, M1.2=(29.10,25.50) HAP_OUT_N);
-    # excluded from JLCPCB SMT BOM & CPL (hand-tack 32 AWG tinned leads <=350C <=2s after reflow; NEVER pass coin LRA through SMT reflow).
+    # 2x bare-ENIG 1.60x1.20mm B.Cu wire pads at 2.50mm pitch (at B.Cu (29.10, 24.25, 180 deg) -> M1.1=(29.10,23.00) HAP_OUT_P, M1.2=(29.10,25.50) HAP_OUT_N; at 0 deg on B.Cu local Y mirrors so M1.1=25.50, M1.2=23.00);
+    # excluded from JLCPCB SMT BOM & CPL (hand-tack 32 AWG tinned leads <=350C <=2s after reflow; NEVER pass coin LRA through SMT reflow; active loose BOM item so NOT dnp).
     b = fp_header(
         "LEADER_LD0832_WirePads_2P",
-        "LEADER LD0832AA-0099F D8.0x3.25mm Coin LRA 2x 1.60x1.20mm B.Cu hand-solder wire pads (C2682305 loose, rear-lid PSA, DNP on SMT CPL)",
+        "LEADER LD0832AA-0099F D8.0x3.25mm Coin LRA 2x 1.60x1.20mm B.Cu hand-solder wire pads (C2682305 loose, rear-lid PSA, excluded from SMT BOM/CPL)",
         "lra haptic wirepads hand-solder rear-lid-psa C2682305",
-        attrs=("smd", "exclude_from_pos_files", "exclude_from_bom", "dnp"),
+        attrs=("smd", "exclude_from_pos_files", "exclude_from_bom"),
         ref_y=-2.5, val_y=2.5,
     )
     b += rect_lines(-0.95, -2.00, 0.95, 2.00, "F.CrtYd", 0.05)
     b += rect_lines(-0.80, -1.85, 0.80, 1.85, "F.Fab", 0.1)
     for pol_lyr in ("F.SilkS", "F.Fab"):
-        # '+' marker adjacent to Pad 1 (y=-1.25, HAP_OUT_P Red) and '-' adjacent to Pad 2 (y=+1.25, HAP_OUT_N Black)
-        b += f'\t(fp_line (start -1.450 -1.250) (end -1.050 -1.250) (stroke (width 0.150) (type solid)) (layer "{pol_lyr}"))\n'
-        b += f'\t(fp_line (start -1.250 -1.450) (end -1.250 -1.050) (stroke (width 0.150) (type solid)) (layer "{pol_lyr}"))\n'
-        b += f'\t(fp_line (start -1.450  1.250) (end -1.050  1.250) (stroke (width 0.150) (type solid)) (layer "{pol_lyr}"))\n'
+        # '+' marker adjacent to Pad 1 (y=-1.25, HAP_OUT_P Red) and '-' adjacent to Pad 2 (y=+1.25, HAP_OUT_N Black), >=0.225mm pad clearance
+        b += f'\t(fp_line (start -1.500 -1.250) (end -1.100 -1.250) (stroke (width 0.150) (type solid)) (layer "{pol_lyr}"))\n'
+        b += f'\t(fp_line (start -1.300 -1.450) (end -1.300 -1.050) (stroke (width 0.150) (type solid)) (layer "{pol_lyr}"))\n'
+        b += f'\t(fp_line (start -1.500  1.250) (end -1.100  1.250) (stroke (width 0.150) (type solid)) (layer "{pol_lyr}"))\n'
     b += pad_smd_nopaste("1", 0.0000, -1.2500, 1.60, 1.20)  # M+ (HAP_OUT_P, Red 32 AWG, rear-lid PSA LRA)
     b += pad_smd_nopaste("2", 0.0000,  1.2500, 1.60, 1.20)  # M- (HAP_OUT_N, Black 32 AWG, rear-lid PSA LRA)
     write_fp("LEADER_LD0832_WirePads_2P", b)
@@ -555,13 +555,13 @@ def gen_all_footprints():
         ref_y=-3.0, val_y=3.0,
     )
     b += rect_lines(-2.95, -2.55, 2.95, 2.55, "F.CrtYd", 0.05)
-    b += rect_lines(-2.70, -2.15, 2.70, 2.15, "F.Fab", 0.1)
-    b += silk_dot(-1.95, -2.15, 0.12)
+    b += rect_lines(-2.70, -2.00, 2.70, 2.30, "F.Fab", 0.1)  # JST ACH p.1 5.40x4.30mm mated envelope (Y=-2.00 signal edge to +2.30 tab outer edge)
+    b += silk_dot(-1.95, -2.35, 0.10)  # Pin 1 (GND) marker outside housing (>=0.275mm pad clearance)
     for pol_lyr in ("F.SilkS", "F.Fab"):
-        # '-' at Pin 1 (x=-1.20, GND) and '+' at Pin 3 (x=+1.20, +VBAT)
-        b += f'\t(fp_line (start -2.550 -1.875) (end -1.950 -1.875) (stroke (width 0.180) (type solid)) (layer "{pol_lyr}"))\n'
-        b += f'\t(fp_line (start  1.950 -1.875) (end  2.550 -1.875) (stroke (width 0.180) (type solid)) (layer "{pol_lyr}"))\n'
-        b += f'\t(fp_line (start  2.250 -2.175) (end  2.250 -1.575) (stroke (width 0.180) (type solid)) (layer "{pol_lyr}"))\n'
+        # Visible external '-' at Pin 1 (x=-1.20, GND) and '+' at Pin 3 (x=+1.20, +VBAT) outside +-2.70mm housing (>=1.37mm pad clearance, zero overlap)
+        b += f'\t(fp_line (start -3.450 -1.875) (end -2.950 -1.875) (stroke (width 0.160) (type solid)) (layer "{pol_lyr}"))\n'
+        b += f'\t(fp_line (start  2.950 -1.875) (end  3.450 -1.875) (stroke (width 0.160) (type solid)) (layer "{pol_lyr}"))\n'
+        b += f'\t(fp_line (start  3.200 -2.125) (end  3.200 -1.625) (stroke (width 0.160) (type solid)) (layer "{pol_lyr}"))\n'
     b += pad_smd("1",  -1.2000, -1.8750, 0.60, 0.85)  # Pin 1 = GND (Black -, RT1 return)
     b += pad_smd("2",   0.0000, -1.8750, 0.60, 0.85)  # Pin 2 = BQ_TS (RT1 10k B=3950K pouch NTC)
     b += pad_smd("3",   1.2000, -1.8750, 0.60, 0.85)  # Pin 3 = +VBAT (Red +)
@@ -599,7 +599,7 @@ def gen_all_footprints():
     b = fp_header("QFN-40-1EP_5x5mm_P0.4mm_EP3.4x3.4mm", "AT6558R-5N32 QFN-40 5x5x0.90mm P0.4mm EP3.4x3.4mm (C500608)", "qfn40 at6558r gnss", ref_y=-3.2, val_y=3.2)
     b += rect_lines(-2.85, -2.85, 2.85, 2.85, "F.CrtYd", 0.05)
     b += rect_lines(-2.50, -2.50, 2.50, 2.50, "F.Fab", 0.1)
-    b += '\t(fp_circle (center -2.70 -2.20) (end -2.60 -2.20) (stroke (width 0.12) (type solid)) (fill yes) (layer "F.SilkS"))\n'
+    b += silk_dot(-2.70, -2.35, 0.10)  # Pin 1 corner dot (>=0.265mm pad clearance)
     for i in range(10):
         off = (i - 4.5) * 0.40
         b += pad_smd(str(i + 1),  -2.40,  off, 0.65, 0.22)       # Left: 1..10 (top->bot)
@@ -614,7 +614,7 @@ def gen_all_footprints():
     b = fp_header("Qualcomm_B39162B4327P810_1.4x1.1mm", "Qualcomm/RF360 B39162B4327P810 GPS/GAL/BDS/GLO SAW Filter 1.4x1.1x0.45mm (C2650956)", "saw gnss b4327 C2650956", ref_y=-1.2, val_y=1.2)
     b += rect_lines(-0.90, -0.75, 0.90, 0.75, "F.CrtYd", 0.05)
     b += rect_lines(-0.70, -0.55, 0.70, 0.55, "F.Fab", 0.1)
-    b += silk_dot(-0.88, 0.42, 0.10)  # Pin 1 marking dot per Fig. 2 Top View
+    b += silk_dot(-0.95, 0.48, 0.10)  # Pin 1 marking dot per Fig. 2 Top View (>=0.240mm pad clearance)
     b += pad_smd("1", -0.5000,  0.0000, 0.300, 0.375)  # Input (left center)
     b += pad_smd("2",  0.0000,  0.2875, 0.300, 0.375)  # GND (bottom middle)
     b += pad_smd("3",  0.5000,  0.2875, 0.300, 0.375)  # GND (bottom right)
@@ -627,7 +627,7 @@ def gen_all_footprints():
     b = fp_header("DAPU_T2016C_2.0x1.6mm", "DAPU T2016C-A5A9-26.00MHz +-0.5ppm TCXO 2.05x1.65x0.70mm Pin1=NC (C7503005)", "tcxo 26mhz 2016 dapu C7503005", ref_y=-1.5, val_y=1.5)
     b += rect_lines(-1.35, -1.15, 1.35, 1.15, "F.CrtYd", 0.05)
     b += rect_lines(-1.025, -0.825, 1.025, 0.825, "F.Fab", 0.1)
-    b += silk_dot(-1.42, 0.612, 0.10)  # Pin 1 bottom-left dot outside courtyard
+    b += silk_dot(-1.62, 0.6125, 0.10)  # Pin 1 bottom-left dot outside courtyard (>=0.220mm pad clearance)
     b += pad_smd("1", -0.9100,  0.6125, 0.630, 0.825)  # NC (strictly floating — do not tie to GND!)
     b += pad_smd("2",  0.9100,  0.6125, 0.630, 0.825)  # GND
     b += pad_smd("3",  0.9100, -0.6125, 0.630, 0.825)  # OUTPUT (26.000 MHz clipped sine)
@@ -638,7 +638,7 @@ def gen_all_footprints():
     b = fp_header("Texas_R-PDSO-N5_DRL-5", "TI TPD2E2U06DRLR SOT-5X3 DRL0005A 1.6x1.2x0.6mm VBUS-free USB ESD TVS (C1972959)", "tvs esd usb sot553 drl5 C1972959", ref_y=-1.3, val_y=1.3)
     b += rect_lines(-1.25, -0.95, 1.25, 0.95, "F.CrtYd", 0.05)
     b += rect_lines(-0.60, -0.80, 0.60, 0.80, "F.Fab", 0.1)
-    b += silk_dot(-1.35, -0.50, 0.10)
+    b += silk_dot(-1.48, -0.50, 0.10)  # Pin 1 dot outside courtyard (>=0.230mm pad clearance)
     b += pad_smd("1", -0.7400, -0.5000, 0.670, 0.300)  # NC
     b += pad_smd("2", -0.7400,  0.0000, 0.670, 0.300)  # NC
     b += pad_smd("3", -0.7400,  0.5000, 0.670, 0.300)  # IO1 (USB_D_N)
@@ -650,7 +650,7 @@ def gen_all_footprints():
     b = fp_header("Maxim_uDFN-6_1.5x1.0mm_P0.5mm", "Maxim MAX2659ELT+T GNSS LNA uDFN-6 1.0x1.5x0.75mm (C28043)", "udfn6 lna max2659", ref_y=-1.2, val_y=1.2)
     b += rect_lines(-1.00, -0.88, 1.00, 0.88, "F.CrtYd", 0.05)
     b += rect_lines(-0.50, -0.75, 0.50, 0.75, "F.Fab", 0.1)
-    b += '\t(fp_circle (center -0.85 -0.65) (end -0.78 -0.65) (stroke (width 0.12) (type solid)) (fill yes) (layer "F.SilkS"))\n'
+    b += silk_dot(-1.20, -0.50, 0.10)  # Pin 1 dot outside courtyard (>=0.215mm pad clearance)
     b += pad_smd("1", -0.50, -0.50, 0.62, 0.25)  # GND
     b += pad_smd("2", -0.50,  0.00, 0.62, 0.25)  # GND
     b += pad_smd("3", -0.50,  0.50, 0.62, 0.25)  # RFIN
@@ -663,7 +663,7 @@ def gen_all_footprints():
     b = fp_header("Infineon_TSLP-6-4_0.7x1.1mm", "Infineon BGS12P2L6 RF SPDT TSLP-6-4 0.7x1.1x0.31mm", "RF SPDT Switch TSLP-6-4", ref_y=-1.0, val_y=1.0)
     b += rect_lines(-0.35, -0.55, 0.35, 0.55, "F.Fab", 0.1)
     b += rect_lines(-0.48, -0.68, 0.48, 0.68, "F.CrtYd", 0.05)
-    b += '\t(fp_circle (center -0.52 -0.52) (end -0.47 -0.52) (stroke (width 0.12) (type solid)) (fill yes) (layer "F.SilkS"))\n'
+    b += silk_dot(-0.72, -0.40, 0.10)  # Pin 1 dot outside courtyard (>=0.220mm pad clearance)
     b += pad_smd("1", -0.20, -0.40, 0.25, 0.25)  # RF2
     b += pad_smd("2", -0.20,  0.00, 0.25, 0.25)  # GND
     b += pad_smd("3", -0.20,  0.40, 0.25, 0.25)  # RF1
@@ -1228,37 +1228,13 @@ def gen_symbol_lib():
     ))
     blocks.append(make_custom_sym(
         "BMI270", "U", "BMI270", "charm:Bosch_LGA-14_3x2.5mm_P0.5mm",
-        "https://datasheet.lcsc.com/datasheet/pdf/3a58504f6333c054470bbde99576876b.pdf?productCode=C783493",
-        "Bosch BMI270 6-Axis Low-Power IMU w/ On-Chip Temperature Sensor LGA-14 (C783493)",
+        "https://www.lcsc.com/datasheet/lcsc_datasheet_2410121930_Bosch-Sensortec-BMI270_C2836813.pdf",
+        "Bosch BMI270 6-Axis Low-Power IMU w/ On-Chip Temperature Sensor LGA-14 (C2836813)",
         [("VDD", "8", "power_in"), ("VDDIO", "5", "power_in"), ("GND", "7", "power_in"), ("GNDIO", "6", "power_in"),
          ("SDO", "1", "input"), ("CSB", "12", "input"), ("ASDx", "2", "no_connect"), ("ASCx", "3", "no_connect")],
         [("SCx", "13", "input"), ("SDx", "14", "bidirectional"), ("INT1", "4", "output"),
          ("INT2", "9", "no_connect"), ("OCSB", "10", "input"), ("OSDO", "11", "no_connect")],
         width=22.86
-    ))
-    # HX6538-A WLCSP-65 (active interfaces + Himax NDA note on ball map)
-    hx_l = [
-        ("VDD33", "A1", "power_in"), ("VDD18_IO", "A2", "power_in"), ("VDDCORE", "A3", "power_out"),
-        ("SPI_S_DI", "B1", "input"), ("SPI_S_DO", "B2", "output"), ("SPI_S_CLK", "B3", "input"),
-        ("SPI_S_CS", "B4", "input"), ("AON_GPIO0", "B5", "output"), ("RESET_N", "B6", "input"),
-        ("XIN", "C1", "input"), ("XOUT", "C2", "output"),
-        ("GND_1", "E1", "power_in"), ("GND_2", "E2", "power_in"),
-    ]
-    hx_r = [
-        ("QSPI_CS", "D1", "output"), ("QSPI_CLK", "D2", "output"), ("QSPI_IO0", "D3", "bidirectional"),
-        ("QSPI_IO1", "D4", "bidirectional"), ("QSPI_IO2", "D5", "bidirectional"), ("QSPI_IO3", "D6", "bidirectional"),
-        ("MIPI_CKP", "C8", "input"), ("MIPI_CKN", "C9", "input"),
-        ("MIPI_DP0", "C10", "input"), ("MIPI_DN0", "C11", "input"),
-        ("MIPI_DP1", "D10", "input"), ("MIPI_DN1", "D11", "input"),
-        ("SEN_SCL", "D12", "output"), ("SEN_SDA", "D13", "bidirectional"), ("SEN_MCLK", "E12", "output"), ("SEN_PWDN", "E13", "output"),
-    ]
-    used_hx = {p[1] for p in hx_l + hx_r}
-    all_hx_balls = [f"{r}{c}" for r in "ABCDE" for c in range(1, 14)]
-    nc_hx = [(f"NC_{b}", b, "no_connect") for b in all_hx_balls if b not in used_hx]
-    blocks.append(make_custom_sym(
-        "HX6538-A", "U", "HX6538-A", "charm:Himax_HX6538-A_WLCSP-65",
-        "", "Himax WiseEye2 Vision Coprocessor WLCSP-65 (verify NDA ball map pre-fab)",
-        hx_l + nc_hx[:18], hx_r + nc_hx[18:], width=30.48
     ))
     blocks.append(make_custom_sym(
         "W25Q16JVUXIQ", "U", "W25Q16JVUXIQ", "Package_SON:Winbond_USON-8-1EP_3x2mm_P0.5mm_EP0.2x1.6mm",
@@ -1347,14 +1323,6 @@ def gen_symbol_lib():
         "Nexperia PESD5V0S1BL,315 Bidirectional 5V ESD TVS SOD-882/DFN1006-2 (C84374)",
         [("A1", "1", "passive")], [("A2", "2", "passive")],
         width=12.70
-    ))
-    blocks.append(make_custom_sym(
-        "SN74LVC2G34", "U", "SN74LVC2G34DCKR", "charm:SOT-363_SC-70-6",
-        "https://www.ti.com/lit/ds/symlink/sn74lvc2g34.pdf",
-        "TI SN74LVC2G34DCKR Dual Non-Inverting Buffer w/ I_off Partial-Power-Down SC-70-6 (C14461)",
-        [("1A", "1", "input"), ("2A", "3", "input"), ("GND", "2", "power_in")],
-        [("1Y", "6", "output"), ("2Y", "4", "output"), ("VCC", "5", "power_in")],
-        width=17.78
     ))
     blocks.append(make_custom_sym(
         "Fiducial_JLC", "FID", "Fiducial_1mm", "charm:Charm_Fiducial_1mm_Mask2mm",

@@ -23,8 +23,14 @@ typedef struct {
     uint8_t regs[8];
     uint8_t regs2[8];
     uint8_t mux_mask;
+    bool fail_exp1_writes;
     bool fail_exp2_writes;
 } sub_pca_t;
+
+static bool test_tx_gate_cb(void *ctx)
+{
+    return ctx && *(const bool *)ctx;
+}
 
 static esp_err_t sub_pca_write(void *ctx, uint8_t addr7, const uint8_t *tx, size_t len)
 {
@@ -35,6 +41,9 @@ static esp_err_t sub_pca_write(void *ctx, uint8_t addr7, const uint8_t *tx, size
     }
     uint8_t *regs = NULL;
     if (addr7 == CHARM_I2C_ADDR_PCA9535) {
+        if (p->fail_exp1_writes) {
+            return ESP_ERR_TIMEOUT;
+        }
         regs = p->regs;
     } else if (addr7 == CHARM_I2C_ADDR_PCA9535_2) {
         if (p->fail_exp2_writes) {
@@ -308,6 +317,21 @@ static void test_cellular_profiles(charm_exp_t *exp)
 
     charm_radio_handle_remote_command(&rh, true, true);
     assert(rh.locate_active && rh.wipe_pending);
+
+    /* 4. Rev A.1 (P2-7) tx_gate veto blocks cellular wake and shuts down active PPP on cold/OCV/audio/duty fault. */
+    bool gate_ok = false;
+    charm_cellular_set_tx_gate(&cell3, test_tx_gate_cb, &gate_ok);
+    assert(charm_cellular_power_on(&cell3) == ESP_ERR_INVALID_STATE);
+    assert(charm_radio_hysteresis_tick(&rh, false, 1000000, &cell3) == CHARM_RADIO_WIFI_OUTAGE_PENDING);
+    assert(charm_radio_hysteresis_tick(&rh, false, 1130000, &cell3) == CHARM_RADIO_WIFI_OUTAGE_PENDING);
+    assert(cell3.state == CHARM_MODEM_STATE_OFF);
+    gate_ok = true;
+    assert(charm_radio_hysteresis_tick(&rh, false, 1131000, &cell3) == CHARM_RADIO_CELLULAR_ACTIVE);
+    assert(cell3.state == CHARM_MODEM_STATE_PPP_UP);
+    gate_ok = false;
+    assert(charm_radio_hysteresis_tick(&rh, false, 1132000, &cell3) == CHARM_RADIO_WIFI_OUTAGE_PENDING);
+    assert(rh.cellular_shutdown_requested && cell3.state == CHARM_MODEM_STATE_OFF);
+    charm_cellular_set_tx_gate(&cell3, NULL, NULL);
 }
 
 /* --- Display DO0180FMST08 (SH8601+FT3168 V1 / CO5300+CST820 V2) 368x448 Helpers & Rail Tests --- */
@@ -595,6 +619,14 @@ static void test_gnss(sub_pca_t *pca, charm_exp_t *exp, charm_exp_t *exp2)
     assert(charm_gnss_init(&gnss, exp, exp2, &tr) == ESP_OK);
     assert(gnss.state == CHARM_GNSS_STATE_OFF && !gnss.powered);
     assert(mg.pins_sleeping && mg.sleep_true_calls == 1);
+
+    /* P2-2: if U15 GNSS_PWR_EN write fails after pulling U26 P0.3 GNSS_RST_N LOW,
+     * rollback MUST release GNSS_RST_N back to Hi-Z input (0 uA leak across U29 nRST PU). */
+    pca->fail_exp1_writes = true;
+    assert(charm_gnss_power_on(&gnss, 7u, CHARM_GNSS_BAUD_FAST) == ESP_ERR_TIMEOUT);
+    assert((charm_exp_get_output_mask(exp2) & CHARM_EXP2_GNSS_RST_N) == 0u);
+    assert((pca->regs2[PCA9535_REG_CONFIG0] & CHARM_EXP2_GNSS_RST_N) != 0u);
+    pca->fail_exp1_writes = false;
 
     assert(charm_gnss_power_on(&gnss, 7u, CHARM_GNSS_BAUD_FAST) == ESP_OK);
     assert(gnss.powered && gnss.rf_gnss_active && gnss.state == CHARM_GNSS_STATE_ACQUIRING);

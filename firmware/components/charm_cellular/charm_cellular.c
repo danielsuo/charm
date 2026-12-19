@@ -284,9 +284,23 @@ void charm_cellular_set_pre_power_on_hook(charm_cellular_t *ctx,
     ctx->pre_power_on_ctx = hook_ctx;
 }
 
+void charm_cellular_set_tx_gate(charm_cellular_t *ctx,
+                                bool (*tx_allowed)(void *ctx),
+                                void *gate_ctx)
+{
+    if (!ctx) {
+        return;
+    }
+    ctx->tx_allowed = tx_allowed;
+    ctx->tx_allowed_ctx = gate_ctx;
+}
+
 esp_err_t charm_cellular_power_on(charm_cellular_t *ctx)
 {
     if (!ctx || !ctx->initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (ctx->tx_allowed && !ctx->tx_allowed(ctx->tx_allowed_ctx)) {
         return ESP_ERR_INVALID_STATE;
     }
     if (ctx->pre_power_on) {
@@ -377,6 +391,9 @@ esp_err_t charm_cellular_set_rf_quiesced(charm_cellular_t *ctx, bool quiesce)
     }
     if (quiesce && ctx->state == CHARM_MODEM_STATE_PPP_UP) {
         /* Never drop active PPP data carrier to steal the shared antenna. */
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (!quiesce && ctx->tx_allowed && !ctx->tx_allowed(ctx->tx_allowed_ctx)) {
         return ESP_ERR_INVALID_STATE;
     }
     if (!quiesce && ctx->pre_power_on) {

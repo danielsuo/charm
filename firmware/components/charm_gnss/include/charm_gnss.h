@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * G1 Standalone GNSS driver for AT6558R-5N32 (C500608) over UART2
- * (GPIO2 RXD <- AT6558R TXD, GPIO18 TXD -> AT6558R RXD), power-gated via
- * U15 P0.7 (TPS22916BYFPR +3V3_GNSS), U15 P1.1 (1PPS), U26 P0.3 (RST_N).
+ * (GPIO2 RXD <- U33 <- AT6558R TXD, GPIO18 TXD -> U33 -> AT6558R RXD), power-gated via
+ * U15 P0.7 (U28 TPS22916CNYFPR +3V3_GNSS), U15 P1.1 (1PPS), open-drain U26 P0.3 (RST_N).
  */
 #pragma once
 

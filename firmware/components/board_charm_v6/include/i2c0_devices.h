@@ -85,9 +85,10 @@ esp_err_t charm_fg_quick_start(const charm_i2c_ops_t *i2c);
 #define CHARM_BMI270_CHIP_ID_VAL 0x24u
 esp_err_t charm_imu_init(const charm_i2c_ops_t *i2c);
 esp_err_t charm_imu_read(const charm_i2c_ops_t *i2c, charm_imu_sample_t *out);
+esp_err_t charm_imu_read_temp_c_x10(const charm_i2c_ops_t *i2c, int16_t *out_temp_c_x10);
 esp_err_t charm_imu_sleep(const charm_i2c_ops_t *i2c, bool enable_wake_irq);
 
-/* U12 DRV2605LDGSR (0x5A behind U25 TCA9548APWR Ch0 = 0x01) */
+/* U12 DRV2605LDGST (0x5A behind U25 TCA9548APWR Ch0 = 0x01) */
 esp_err_t charm_haptics_init(const charm_i2c_ops_t *i2c, bool lra_mode);
 esp_err_t charm_haptics_play_effect(const charm_i2c_ops_t *i2c, uint8_t waveform_id);
 esp_err_t charm_haptics_standby(const charm_i2c_ops_t *i2c);

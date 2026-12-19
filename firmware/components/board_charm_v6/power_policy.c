@@ -54,13 +54,59 @@ bool charm_power_lte_tx_allowed(uint16_t v_ocv_mv, int16_t temp_c_x10,
                                 uint8_t duty_60s_pct)
 {
     if (!battery_present || wifi_or_loud_audio_active ||
-        duty_60s_pct >= CHARM_LTE_TX_MAX_DUTY_PCT) {
+        duty_60s_pct > CHARM_LTE_TX_MAX_DUTY_PCT) {
         return false;
     }
     uint16_t min_ocv = (temp_c_x10 >= CHARM_LTE_TX_COLD_THRESH_C_X10)
                            ? CHARM_LTE_TX_MIN_OCV_WARM_MV
                            : CHARM_LTE_TX_MIN_OCV_COLD_MV;
     return v_ocv_mv >= min_ocv;
+}
+
+#define CHARM_LTE_DUTY_WINDOW_MASK ((UINT64_C(1) << 60) - UINT64_C(1))
+
+uint8_t charm_power_lte_duty_update(charm_lte_duty_t *duty, int64_t now_ms, bool lte_tx_active)
+{
+    if (!duty) {
+        return 0u;
+    }
+    int64_t sec = (now_ms >= 0) ? (now_ms / 1000) : 0;
+    if (!duty->initialized) {
+        duty->initialized = true;
+        duty->last_sec = sec;
+        duty->active_mask_60s = 0u;
+    } else if (sec > duty->last_sec) {
+        int64_t delta = sec - duty->last_sec;
+        duty->active_mask_60s = (delta >= 60)
+                                    ? 0u
+                                    : ((duty->active_mask_60s << (unsigned)delta) & CHARM_LTE_DUTY_WINDOW_MASK);
+        duty->last_sec = sec;
+    }
+    if (lte_tx_active) {
+        duty->active_mask_60s |= UINT64_C(1);
+    }
+    uint32_t active_secs = (uint32_t)__builtin_popcountll(duty->active_mask_60s & CHARM_LTE_DUTY_WINDOW_MASK);
+    /* Ceil-round (active_secs / 60) * 100 so 15/60 s -> 25% (allowed) and 16/60 s -> 27% (blocked). */
+    return (uint8_t)((active_secs * 100u + 59u) / 60u);
+}
+
+bool charm_power_lte_tx_gate_check(const charm_i2c_ops_t *i2c,
+                                   bool wifi_or_loud_audio_active,
+                                   uint8_t duty_60s_pct)
+{
+    if (!i2c) {
+        return false;
+    }
+    charm_fg_reading_t fg = {0};
+    if (charm_fg_read(i2c, &fg) != ESP_OK) {
+        return false; /* Fail-safe: block LTE TX when U6 MAX17048 is unreachable / pack absent. */
+    }
+    bool battery_present = (fg.vcell_mv >= CHARM_BATTERY_PRESENT_MIN_MV);
+    /* Fail-safe to cold threshold (<15.0 C -> 3700 mV floor) if U10 BMI270 temp is not yet valid. */
+    int16_t temp_c_x10 = 0;
+    (void)charm_imu_read_temp_c_x10(i2c, &temp_c_x10);
+    return charm_power_lte_tx_allowed(fg.vcell_mv, temp_c_x10, battery_present,
+                                      wifi_or_loud_audio_active, duty_60s_pct);
 }
 
 esp_err_t charm_power_sample_status(charm_exp_t *exp, const charm_i2c_ops_t *i2c,
@@ -107,7 +153,31 @@ esp_err_t charm_power_sample_status2(charm_exp_t *exp, charm_exp_t *exp2,
         /* U5 BQ24074 PGOOD# is active-low open-drain on U26 P0.7. */
         vbus = ((exp2_in & CHARM_EXP2_USB_PGOOD_N) == 0u);
     }
-    return charm_power_sample_status(exp, i2c, vbus, out);
+    esp_err_t err = charm_power_sample_status(exp, i2c, vbus, out);
+    if (err != ESP_OK) {
+        return err;
+    }
+    if (exp2 && exp2->initialized) {
+        bool inhibited = ((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_CHG_CE) != 0u);
+        int16_t temp_c_x10 = 0;
+        if (charm_imu_read_temp_c_x10(i2c, &temp_c_x10) == ESP_OK) {
+            out->board_temp_valid = true;
+            out->board_temp_c_x10 = temp_c_x10;
+            bool prev = inhibited;
+            (void)charm_power_update_chg_thermal_inhibit(exp2, temp_c_x10, &inhibited);
+#if defined(ESP_PLATFORM)
+            if (inhibited != prev) {
+                ESP_LOGW(TAG, "U5 BQ24074 /CE thermal inhibit %s at %d.%d C",
+                         inhibited ? "ASSERTED" : "CLEARED",
+                         temp_c_x10 / 10, (temp_c_x10 >= 0 ? temp_c_x10 : -temp_c_x10) % 10);
+            }
+#else
+            (void)prev;
+#endif
+        }
+        out->chg_thermal_inhibited = inhibited;
+    }
+    return ESP_OK;
 }
 
 esp_err_t charm_power_prepare_deep_sleep2(charm_exp_t *exp, charm_exp_t *exp2,

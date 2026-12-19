@@ -35,12 +35,17 @@ typedef struct {
     bool touch_cst820;
     bool touch_ft3168;
     int write_count;
+    int retired_nfc_accesses;
 } fake_i2c0_bus_t;
 
 static esp_err_t fake_i2c_write(void *ctx, uint8_t addr7, const uint8_t *tx, size_t tx_len)
 {
     fake_i2c0_bus_t *bus = (fake_i2c0_bus_t *)ctx;
     bus->write_count++;
+    if (addr7 == 0x53u || addr7 == 0x57u) {
+        bus->retired_nfc_accesses++;
+        return ESP_ERR_NOT_FOUND;
+    }
     if (addr7 == CHARM_I2C_ADDR_PCA9535 && tx_len >= 2) {
         uint8_t reg = tx[0];
         for (size_t i = 1; i < tx_len && (reg + i - 1) < 8; i++) {
@@ -165,6 +170,10 @@ static esp_err_t fake_i2c_write_read(void *ctx, uint8_t addr7,
             rx[i] = bus->pca_regs[reg + i];
         }
         return ESP_OK;
+    }
+    if (addr7 == 0x53u || addr7 == 0x57u) {
+        bus->retired_nfc_accesses++;
+        return ESP_ERR_NOT_FOUND;
     }
     if (addr7 == CHARM_I2C_ADDR_PCA9535_2 && tx_len == 1) {
         uint8_t reg = tx[0];
@@ -361,9 +370,19 @@ static void test_pca9535_boot_and_masks(void)
     cfg2 = (uint16_t)bus.pca2_regs[PCA9535_REG_CONFIG0] |
            ((uint16_t)bus.pca2_regs[PCA9535_REG_CONFIG1] << 8);
     assert((cfg2 & CHARM_EXP2_GNSS_RST_N) != 0u);
-    /* Rev A.1 U5 BQ24074: R4=3.3k -> 270 mA typ / 298 mA max, USB500 456 mA / 4.50V VIN-DPM, U26 P1.1 CHG_CE 43C/40C hysteresis. */
+    /* Rev A.1 U5 BQ24074: R4=3.3k -> 270 mA typ / 298 mA max, USB500 internal 450-500 mA limit
+     * (R3=3.4k -> 456 mA retained/inactive while EN1=+VSYS, EN2=GND), 4.50 V VIN-DPM,
+     * U26 P1.1 CHG_CE (bit 9) 43.0 C / 40.0 C hysteresis, and open-drain mask guards. */
+    assert(CHARM_EXP2_CHG_CE == (1u << 9));
     assert(CHARM_BQ24074_ICHG_MA == 270u && CHARM_BQ24074_ICHG_MAX_MA == 298u);
-    assert(CHARM_BQ24074_ILIM_MA == 456u && CHARM_BQ24074_VINDPM_MV == 4500u);
+    assert(CHARM_BQ24074_USB500_MIN_MA == 450u && CHARM_BQ24074_USB500_MAX_MA == 500u);
+    assert(CHARM_BQ24074_RILIM_MA == 456u && CHARM_BQ24074_VINDPM_MV == 4500u);
+    /* P2-1: open-drain API rejects non-open-drain bits and never lets set_pin drive GNSS_RST_N push-pull HIGH. */
+    assert(charm_exp_set_open_drain_low(&exp2, CHARM_EXP2_CHG_CE, true) == ESP_ERR_INVALID_ARG);
+    assert(charm_exp_set_open_drain_low(&exp2, CHARM_EXP2_GNSS_RST_N, true) == ESP_OK);
+    assert(charm_exp_set_pin(&exp2, CHARM_EXP2_GNSS_RST_N, true) == ESP_OK);
+    assert((charm_exp_get_output_shadow(&exp2) & CHARM_EXP2_GNSS_RST_N) == 0u);
+    assert(charm_exp_set_open_drain_low(&exp2, CHARM_EXP2_GNSS_RST_N, false) == ESP_OK);
     bool chg_inh = false;
     assert(charm_power_update_chg_thermal_inhibit(&exp2, 429, &chg_inh) == ESP_OK && !chg_inh);
     assert((charm_exp_get_output_shadow(&exp2) & CHARM_EXP2_CHG_CE) == 0u);
@@ -372,14 +391,21 @@ static void test_pca9535_boot_and_masks(void)
     assert(charm_power_update_chg_thermal_inhibit(&exp2, 410, &chg_inh) == ESP_OK && chg_inh);
     assert(charm_power_update_chg_thermal_inhibit(&exp2, 400, &chg_inh) == ESP_OK && !chg_inh);
     assert((charm_exp_get_output_shadow(&exp2) & CHARM_EXP2_CHG_CE) == 0u);
-    /* Rev A.1 Radio & Cold-Pack Arbiter (kn-039084 v5 §1.3). */
-    assert(charm_power_lte_tx_allowed(3450u, 150, true, false, 24u));
+    /* Rev A.1 Radio & Cold-Pack Arbiter (kn-039084 v5 §1.3; <= 25% 60 s uplink duty permitted, > 25% blocked). */
+    assert(charm_power_lte_tx_allowed(3450u, 150, true, false, 25u));
     assert(!charm_power_lte_tx_allowed(3449u, 150, true, false, 0u));
     assert(!charm_power_lte_tx_allowed(3699u, 149, true, false, 0u));
     assert(charm_power_lte_tx_allowed(3700u, 149, true, false, 0u));
     assert(!charm_power_lte_tx_allowed(4000u, 250, false, false, 0u)); /* USB-only no battery */
     assert(!charm_power_lte_tx_allowed(4000u, 250, true, true, 0u));   /* Wi-Fi / loud speaker mutex */
-    assert(!charm_power_lte_tx_allowed(4000u, 250, true, false, 25u)); /* 25% 60s duty cap */
+    assert(!charm_power_lte_tx_allowed(4000u, 250, true, false, 26u)); /* >25% 60s duty cap */
+    charm_lte_duty_t duty = {0};
+    for (int s = 0; s < 15; s++) {
+        (void)charm_power_lte_duty_update(&duty, s * 1000, true);
+    }
+    assert(charm_power_lte_duty_update(&duty, 14900, true) == 25u);  /* 15/60 s == 25% -> allowed */
+    assert(charm_power_lte_duty_update(&duty, 15000, true) == 27u);  /* 16/60 s == 27% -> blocked */
+    assert(charm_power_lte_duty_update(&duty, 76000, false) == 0u);  /* Full 60 s quiet window clears */
 
     /* P1 regression: U26 INT# clears on Tick 1 read before 2-tick debounce completes;
      * wait timeout MUST cap to <= CHARM_EXP_BTN_DEBOUNCE_WAIT_MS (10ms) while pending. */
@@ -555,10 +581,14 @@ static void test_i2c0_sensors_and_power(void)
     bus.touch_cst820 = true;
     charm_touch_reset_detected_ic();
 
-    /* Rev A.1: NFC removed completely — 0x53 / 0x57 must return ESP_ERR_NOT_FOUND. */
+    /* Rev A.1 (P2-8): NFC removed completely — charm_i2c0_scan() must NEVER probe 0x53 / 0x57. */
+    assert(bus.retired_nfc_accesses == 0);
+    assert(charm_i2c0_scan(&ops, &inv) == ESP_OK);
+    assert(bus.retired_nfc_accesses == 0);
     const uint8_t retired_nfc_reg[2] = {0x00u, 0x18u};
     assert(ops.write_read(ops.ctx, 0x53u, retired_nfc_reg, 2, dummy_rx, 1) == ESP_ERR_NOT_FOUND);
     assert(ops.write_read(ops.ctx, 0x57u, retired_nfc_reg, 2, dummy_rx, 1) == ESP_ERR_NOT_FOUND);
+    assert(bus.retired_nfc_accesses == 2);
 
     /* Audio AMP_SD_N gating + Krypton MK1 ICS-43434 startup discard & privacy mute */
     assert(charm_audio_mic_startup_discard_frames(16000u) >= 800u); /* >= 50 ms wake settling */
@@ -600,6 +630,39 @@ static void test_i2c0_sensors_and_power(void)
     bus.pca_regs[PCA9535_REG_INPUT0] = (uint8_t)CHARM_EXP_CHG_STAT_N; /* PGOOD#=0, CHG#=1 -> done/TS pause */
     assert(charm_power_sample_status2(&exp, &exp2, &ops, &pst) == ESP_OK);
     assert(pst.usb_vbus_present && !pst.chg_active && pst.chg_done_or_suspended);
+
+    /* P2-7: BMI270 temperature sensor (0x22..0x23, 23 C + raw/512 K, 0x8000 invalid) -> live
+     * charm_power_sample_status2() U26 P1.1 CHG_CE hysteresis & charm_power_lte_tx_gate_check(). */
+    int16_t t_x10 = 0;
+    bus.bmi_regs[0x22u] = 0x00u;
+    bus.bmi_regs[0x23u] = 0x80u; /* 0x8000 = invalid */
+    assert(charm_imu_read_temp_c_x10(&ops, &t_x10) == ESP_ERR_INVALID_STATE);
+    /* +20.0 C above 23.0 C = 43.0 C -> raw = +10240 = 0x2800 */
+    bus.bmi_regs[0x22u] = 0x00u;
+    bus.bmi_regs[0x23u] = 0x28u;
+    assert(charm_power_sample_status2(&exp, &exp2, &ops, &pst) == ESP_OK);
+    assert(pst.board_temp_valid && pst.board_temp_c_x10 == 430 && pst.chg_thermal_inhibited);
+    assert((charm_exp_get_output_shadow(&exp2) & CHARM_EXP2_CHG_CE) != 0u);
+    /* 41.0 C -> raw = +9216 = 0x2400 -> stays inhibited */
+    bus.bmi_regs[0x23u] = 0x24u;
+    assert(charm_power_sample_status2(&exp, &exp2, &ops, &pst) == ESP_OK);
+    assert(pst.board_temp_c_x10 == 410 && pst.chg_thermal_inhibited);
+    /* 40.0 C -> raw = +8704 = 0x2200 -> clears CHG_CE */
+    bus.bmi_regs[0x23u] = 0x22u;
+    assert(charm_power_sample_status2(&exp, &exp2, &ops, &pst) == ESP_OK);
+    assert(pst.board_temp_c_x10 == 400 && !pst.chg_thermal_inhibited);
+    assert((charm_exp_get_output_shadow(&exp2) & CHARM_EXP2_CHG_CE) == 0u);
+    /* Cold-pack gate: 10.0 C -> raw = -6656 = 0xE600; 3600 mV (0xB400) rejected at 10 C, accepted at 23 C. */
+    bus.fg_regs[0x02u] = 0xB4u;
+    bus.fg_regs[0x03u] = 0x00u;
+    bus.bmi_regs[0x22u] = 0x00u;
+    bus.bmi_regs[0x23u] = 0xE6u;
+    assert(!charm_power_lte_tx_gate_check(&ops, false, 10u));
+    bus.bmi_regs[0x23u] = 0x00u; /* 23.0 C */
+    assert(charm_power_lte_tx_gate_check(&ops, false, 25u));
+    assert(!charm_power_lte_tx_gate_check(&ops, false, 26u));
+    assert(!charm_power_lte_tx_gate_check(&ops, true, 0u));
+    bus.fg_regs[0x02u] = 0xC8u; /* restore 4000 mV */
 
     /* P0 #2: BMI270 INT1 must be active-LOW ((val & 0x02) == 0) to match EXT1 ANY_LOW. */
     assert(charm_power_prepare_deep_sleep(&exp, &ops, true, false) == ESP_OK);

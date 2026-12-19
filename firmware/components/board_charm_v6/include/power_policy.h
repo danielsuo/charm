@@ -33,9 +33,19 @@ typedef struct {
     bool chg_done_or_suspended; /* VBUS good (PGOOD#=0) && CHG#=1 (terminated or TS thermal pause) */
     bool low_battery;           /* Fuel gauge <= 3.40 V or <= 5% */
     bool critical_battery;      /* Fuel gauge <= 3.25 V */
+    bool board_temp_valid;      /* True when U10 BMI270 0x22..0x23 temperature sample is valid */
+    bool chg_thermal_inhibited; /* True when U26 P1.1 CHG_CE is asserted HIGH (>=43.0 C until <=40.0 C) */
+    int16_t board_temp_c_x10;   /* U10 BMI270 board temperature in deci-C */
     uint16_t vcell_mv;
     uint8_t soc_pct;
 } charm_power_status_t;
+
+/* 60-second rolling LTE uplink duty-cycle accumulator (1 s resolution, <= 25% cap on 1C LiPo). */
+typedef struct {
+    int64_t last_sec;
+    uint64_t active_mask_60s; /* bits [59:0]: 1 if LTE RF TX was active in second (last_sec - i) */
+    bool initialized;
+} charm_lte_duty_t;
 
 /* Pure helpers testable on host without hardware. */
 bool charm_power_is_low_bat(uint16_t vcell_mv, uint8_t soc_pct);
@@ -45,13 +55,17 @@ bool charm_power_is_critical_bat(uint16_t vcell_mv);
 esp_err_t charm_power_update_chg_thermal_inhibit(charm_exp_t *exp2, int16_t temp_c_x10,
                                                  bool *inout_inhibited);
 
-/* Rev A.1 Radio & Cold-Pack Arbiter: blocks LTE TX if battery absent, Wi-Fi TX / loud speaker active,
- * 60 s uplink duty >= 25%, or unloaded V_OCV < 3450 mV (>=15.0 C) / < 3700 mV (<15.0 C). */
+/* Rev A.1 Radio & Cold-Pack Arbiter: permits <= 25% 60 s uplink duty and blocks LTE TX if battery absent,
+ * Wi-Fi TX / loud speaker active, duty_60s_pct > 25%, or unloaded V_OCV < 3450 mV (>=15.0 C) / < 3700 mV (<15.0 C). */
 bool charm_power_lte_tx_allowed(uint16_t v_ocv_mv, int16_t temp_c_x10,
                                 bool battery_present, bool wifi_or_loud_audio_active,
                                 uint8_t duty_60s_pct);
+uint8_t charm_power_lte_duty_update(charm_lte_duty_t *duty, int64_t now_ms, bool lte_tx_active);
+bool charm_power_lte_tx_gate_check(const charm_i2c_ops_t *i2c,
+                                   bool wifi_or_loud_audio_active,
+                                   uint8_t duty_60s_pct);
 
-/* Read VBUS (U26 P0.7 USB_PGOOD_N when exp2 != NULL, else vbus_level) + U15 CHG_STAT_N + MAX17048G. */
+/* Read VBUS (U26 P0.7 USB_PGOOD_N), U15 CHG_STAT_N, U6 MAX17048G, and U10 BMI270 temp -> U26 P1.1 CHG_CE hysteresis. */
 esp_err_t charm_power_sample_status2(charm_exp_t *exp, charm_exp_t *exp2,
                                      const charm_i2c_ops_t *i2c,
                                      charm_power_status_t *out);

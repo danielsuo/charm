@@ -32,6 +32,7 @@ typedef struct {
     charm_i2c_ops_t i2c;
     uint8_t addr7;
     uint16_t output_mask;
+    uint16_t open_drain_mask; /* Pins allowed in charm_exp_set_open_drain_low(); never driven push-pull HIGH */
     uint16_t out_shadow;
     uint16_t last_inputs;
     bool initialized;

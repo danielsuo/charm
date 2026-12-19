@@ -103,6 +103,8 @@ typedef struct {
     charm_modem_state_t state;
     void (*pre_power_on)(void *ctx);
     void *pre_power_on_ctx;
+    bool (*tx_allowed)(void *ctx); /* Rev A.1 cold-pack / V_OCV / Wi-Fi+audio / <=25% duty arbiter */
+    void *tx_allowed_ctx;
     bool rf_quiesced;     /* true when AT+CFUN=4 flight-mode quiesced PA for cold U31 GNSS switch */
     bool initialized;
 } charm_cellular_t;
@@ -123,6 +125,9 @@ void charm_cellular_deinit(charm_cellular_t *ctx);
 void charm_cellular_set_pre_power_on_hook(charm_cellular_t *ctx,
                                           void (*hook)(void *ctx),
                                           void *hook_ctx);
+void charm_cellular_set_tx_gate(charm_cellular_t *ctx,
+                                bool (*tx_allowed)(void *ctx),
+                                void *gate_ctx);
 
 esp_err_t charm_cellular_power_on(charm_cellular_t *ctx);
 esp_err_t charm_cellular_power_off(charm_cellular_t *ctx);
