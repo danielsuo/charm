@@ -48,6 +48,7 @@ charm_radio_state_t charm_radio_hysteresis_tick(charm_radio_hysteresis_t *h,
                 }
                 (void)charm_cellular_connect_at(cell, true);
             }
+            h->gate_quiesced = false;
             h->state = CHARM_RADIO_CELLULAR_ACTIVE;
             h->transition_start_ms = now_ms;
             h->cellular_wake_requested = true;
@@ -61,12 +62,25 @@ charm_radio_state_t charm_radio_hysteresis_tick(charm_radio_hysteresis_t *h,
         } else if (cell && cell->initialized && charm_cellular_is_rf_tx_active(cell) &&
                    cell->tx_allowed && !cell->tx_allowed(cell->tx_allowed_ctx)) {
             /* Enforce Rev A.1 OCV/cold-pack/audio/duty gate on already-active LTE session. */
-            if (charm_cellular_set_rf_quiesced(cell, true) != ESP_OK) {
+            if (charm_cellular_set_rf_quiesced(cell, true) == ESP_OK) {
+                h->ppp_connected = false;
+                h->gate_quiesced = true;
+            } else {
                 (void)charm_cellular_power_off(cell);
                 h->ppp_connected = false;
+                h->gate_quiesced = false;
                 h->cellular_shutdown_requested = true;
                 h->state = CHARM_RADIO_WIFI_OUTAGE_PENDING;
                 h->transition_start_ms = now_ms - (int64_t)CHARM_WIFI_OUTAGE_WAKE_MS;
+            }
+        } else if (cell && cell->initialized && h->gate_quiesced) {
+            if (!cell->rf_quiesced) {
+                h->gate_quiesced = false;
+            } else if (!cell->tx_allowed || cell->tx_allowed(cell->tx_allowed_ctx)) {
+                /* Veto cleared: restore AT+CFUN=1 (pre_power_on returns U31 to LTE RF1 first). */
+                if (charm_cellular_set_rf_quiesced(cell, false) == ESP_OK) {
+                    h->gate_quiesced = false;
+                }
             }
         }
         break;
@@ -80,6 +94,7 @@ charm_radio_state_t charm_radio_hysteresis_tick(charm_radio_hysteresis_t *h,
             h->transition_start_ms = 0;
             h->cellular_shutdown_requested = true;
             h->ppp_connected = false;
+            h->gate_quiesced = false;
             if (cell && cell->initialized) {
                 (void)charm_cellular_power_off(cell);
             }
@@ -102,7 +117,7 @@ bool charm_radio_has_connectivity(const charm_radio_hysteresis_t *h,
     if (h && (h->wifi_connected || h->ppp_connected)) {
         return true;
     }
-    if (cell && cell->initialized &&
+    if (cell && cell->initialized && !cell->rf_quiesced &&
         (cell->state == CHARM_MODEM_STATE_PPP_UP || cell->state == CHARM_MODEM_STATE_REGISTERED)) {
         return true;
     }

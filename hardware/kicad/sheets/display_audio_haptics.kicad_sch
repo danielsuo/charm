@@ -3998,7 +3998,7 @@
 		(property "Manufacturer" "Alpha & Omega" (at 284.48 73.66 0)
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
-		(property "BOM_Type" "SMT" (at 284.48 73.66 0)
+		(property "BOM_Type" "SMT (Basic)" (at 284.48 73.66 0)
 			(effects (font (size 1.016 1.016)) (hide yes))
 		)
 		(pin "3" (uuid "bfc97651-ed96-5bff-b29a-02e80aa9dffc"))

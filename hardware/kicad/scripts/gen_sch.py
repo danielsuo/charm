@@ -60,8 +60,8 @@ LCSC_META = {
     "C3312945": ("BGS12P2L6E6327", "Infineon", "Extended"),
     "C1544": ("0402CG0R5C500NT", "FH", "Extended"),
     "C1535": ("0402B331K500NT", "FH", "Basic"),
-    "C75274": ("0402CG471J500NT", "FH", "Basic"),
-    "C60425": ("0402B333K160NT", "FH", "Basic"),
+    "C75274": ("0402CG471J500NT", "FH", "Extended"),
+    "C60425": ("0402B333K160NT", "FH", "Extended"),
     "C1546": ("0402CG101J500NT", "FH", "Basic"),
     "C1555": ("0402CG220J500NT", "FH", "Basic"),
     "C15195": ("CL05B103KB5NNNC", "Samsung Electro-Mechanics", "Basic"),
@@ -943,7 +943,7 @@ def main():
     s5.bind_all(spk1, {"1": "SPK_P", "2": "SPK_N"})
 
     # MK1 ICS-43434 + Q1 AO3401A privacy mic cut + U32 TXU0102DCUR I_off clock isolator + R77 10k bleed + R51 100k SD PD
-    q1 = s5.add_sym("AO3401A", "Q1", "AO3401A", 285, 70, lcsc="C15127", mpn="AO3401A", mfr="Alpha & Omega")
+    q1 = s5.add_sym("AO3401A", "Q1", "AO3401A", 285, 70, lcsc="C15127", mpn="AO3401A", mfr="Alpha & Omega", bom="SMT (Basic)")
     s5.bind_all(q1, {"1": "MIC_LIVE_N", "2": "+3V3", "3": "+3V3_AUDIO"})
     s5.add_pwr("PWR_FLAG", snap(299.72), snap(35.56))
     s5.wire(snap(299.72), snap(35.56), snap(304.80), snap(35.56))

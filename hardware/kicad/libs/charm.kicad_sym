@@ -2234,7 +2234,7 @@
 		(property "Reference" "U" (at -10.16 11.43 0) (effects (font (size 1.27 1.27)) (justify left)))
 		(property "Value" "BMI270" (at -10.16 -11.68 0) (effects (font (size 1.27 1.27)) (justify left)))
 		(property "Footprint" "charm:Bosch_LGA-14_3x2.5mm_P0.5mm" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-		(property "Datasheet" "https://www.lcsc.com/datasheet/lcsc_datasheet_2410121930_Bosch-Sensortec-BMI270_C2836813.pdf" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/3a58504f6333c054470bbde99576876b.pdf?productCode=C2836813" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(property "Description" "Bosch BMI270 6-Axis Low-Power IMU w/ On-Chip Temperature Sensor LGA-14 (C2836813)" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 		(symbol "BMI270_0_1"
 			(rectangle (start -10.16 10.16) (end 10.16 -10.16) (stroke (width 0.254) (type default)) (fill (type background)))

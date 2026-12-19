@@ -252,15 +252,15 @@ def gen_all_footprints():
     p1_s = 1.0 if y_odd > 0 else -1.0
     b = fp_header(
         "CHIN-BAN_GY071S034_B2B-34P",
-        f"CHIN-BAN GY071S034 (C49451423) / Panasonic AXE534127 (C6863072) 34P 0.40mm B2B Socket MH=0.80mm ({J4_CHIRALITY}, 70% paste)",
+        f"CHIN-BAN GY071S034 (C49451423) / Panasonic AXE534127 (C6863072) 34P 0.40mm B2B Socket MH=0.80mm ({J4_CHIRALITY}, -8% paste)",
         "b2b 0.4mm axe534124 axe534127 gy071s034",
     )
     b += rect_lines(-4.85, -1.65, 4.85, 1.65, "F.CrtYd", 0.05)
     b += rect_lines(-4.65, -1.25, 4.65, 1.25, "F.Fab", 0.1)
     b += silk_dot(-3.20, p1_s * 1.85, r=0.10)
     for lyr in ("F.SilkS", "F.Fab"):
-        b += f'\t(fp_line (start -3.450 {p1_s * 2.380:.3f}) (end -3.200 {p1_s * 2.180:.3f}) (stroke (width 0.120) (type solid)) (layer "{lyr}"))\n'
-        b += f'\t(fp_line (start -2.950 {p1_s * 2.380:.3f}) (end -3.200 {p1_s * 2.180:.3f}) (stroke (width 0.120) (type solid)) (layer "{lyr}"))\n'
+        b += f'\t(fp_line (start -3.450 {p1_s * 2.460:.3f}) (end -3.200 {p1_s * 2.260:.3f}) (stroke (width 0.120) (type solid)) (layer "{lyr}"))\n'
+        b += f'\t(fp_line (start -2.950 {p1_s * 2.460:.3f}) (end -3.200 {p1_s * 2.260:.3f}) (stroke (width 0.120) (type solid)) (layer "{lyr}"))\n'
     for k in range(17):
         x = (k - 8) * 0.40
         b += pad_smd(str(2 * k + 1), x, y_odd,  0.22, 0.50, paste_ratio=-0.08)
@@ -1228,7 +1228,7 @@ def gen_symbol_lib():
     ))
     blocks.append(make_custom_sym(
         "BMI270", "U", "BMI270", "charm:Bosch_LGA-14_3x2.5mm_P0.5mm",
-        "https://www.lcsc.com/datasheet/lcsc_datasheet_2410121930_Bosch-Sensortec-BMI270_C2836813.pdf",
+        "https://datasheet.lcsc.com/datasheet/pdf/3a58504f6333c054470bbde99576876b.pdf?productCode=C2836813",
         "Bosch BMI270 6-Axis Low-Power IMU w/ On-Chip Temperature Sensor LGA-14 (C2836813)",
         [("VDD", "8", "power_in"), ("VDDIO", "5", "power_in"), ("GND", "7", "power_in"), ("GNDIO", "6", "power_in"),
          ("SDO", "1", "input"), ("CSB", "12", "input"), ("ASDx", "2", "no_connect"), ("ASCx", "3", "no_connect")],

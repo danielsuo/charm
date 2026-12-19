@@ -336,7 +336,7 @@ ics_fp = (PRETTY / "InvenSense_ICS-43434_LGA-6.kicad_mod").read_text()
 assert '(pad "" np_thru_hole circle (at -0.710 0.000) (size 0.800 0.800) (drill 0.800)' in ics_fp
 assert '(pad "3" smd custom (at -1.3725 0.0000)' in ics_fp
 assert '(pad "6" smd roundrect (at 1.3640 0.0000)' in ics_fp
-# U18/U24/U28: TI TPS22916CNYFPR (C2655476, active-QOD) DSBGA-4 NSMD D0.22mm
+# U18/U24/U28: TI TPS22916CNYFPR (C2655476, no-QOD) DSBGA-4 NSMD D0.22mm
 tps_fp = (PRETTY / "TI_TPS22916CNYFPR_DSBGA-4.kicad_mod").read_text()
 assert '(pad "A1" smd circle (at -0.2000 -0.2000) (size 0.2200 0.2200)' in tps_fp
 assert '(pad "B2" smd circle (at 0.2000 0.2000) (size 0.2200 0.2200)' in tps_fp
@@ -470,6 +470,27 @@ assert bom_dnp_refs == {"R7", "R67", "R83", "R_ISO4", "C53", "C54", "C74", "C75"
 assert {"SPK1", "B2", "M1", "RT1", "DISP1", "CAM1", "BT1"} <= quotes_loose_refs
 assert {"J_BT1", "U33", "ESD_USB1", "F1", "Y2", "Y3", "ANT2", "U21", "U27", "C39", "C40", "L3", "L4", "R80", "R81", "R82", "R84", "R85", "R_ISO1", "R_ISO2", "R_ISO3", "R_DAMP1", "R_DAMP2", "R_DAMP3", "R_DAMP4", "R_DAMP5", "R_DAMP6"} <= bom_smt_refs
 assert {"U11", "J_NFC1", "J_NFC2", "L_NFC1", "C67", "C97", "R65", "R66"}.isdisjoint(set(bom_all_refs_list) | quotes_loose_refs)
+# Shift-left R3 P1-A guard: every LCSC code in board-spec.md & board_charm_v6.h must be in bom.csv
+# (except explicit §0.1/§0.2 historical SKUs + J4 AXE534127 C6863072 dual-compatible drop-in),
+# every R*/C* refdes in board-spec.md (except "replacing `R65/R66`") must exist in bom.csv/netlist,
+# and TPS22916CNYFPR ball map (A1=VOUT, A2=VIN, B1=GND, B2=ON, no-QOD), F1 1.40x1.10x0.45mm, & v5 Z-stack stay exact.
+_bom_all_lcsc = {r["LCSC"].strip() for r in bom_rows if r["LCSC"].strip().startswith("C")}
+_spec_hist_lcsc = {"C7545129", "C20885029", "C2889269", "C6863072"}
+_spec_bad_lcsc = set(re.findall(r"\bC\d{4,}\b", SPEC)) - _bom_all_lcsc - _spec_hist_lcsc
+_hdr_bad_lcsc = set(re.findall(r"\bC\d{4,}\b", HEADER)) - _bom_all_lcsc
+assert not _spec_bad_lcsc, f"Unlisted/fabricated LCSC in docs/board-spec.md: {sorted(_spec_bad_lcsc)}"
+assert not _hdr_bad_lcsc, f"Unlisted/fabricated LCSC in board_charm_v6.h: {sorted(_hdr_bad_lcsc)}"
+_bom_ref_set = set(bom_all_refs_list)
+_spec_rc = {
+    m.group(1)
+    for m in re.finditer(r"\b(R(?:_DAMP\d+|_ISO\d+|\d+)|C(?:BULK\d+|\d+))\b", SPEC.replace("replacing `R65/R66`", ""))
+    if not re.match(r"^C\d{4,}$", m.group(1)) and m.group(1) != "R0"
+}
+assert _spec_rc <= _bom_ref_set, f"Non-existent R*/C* refdes in docs/board-spec.md: {sorted(_spec_rc - _bom_ref_set)}"
+assert "A1=VIN" not in SPEC and not re.search(r"active[^|\n]{0,16}QOD", SPEC), "TPS22916CNYFPR is no-QOD, A1=VOUT/A2=VIN/B1=GND/B2=ON"
+assert "A1=VOUT, A2=VIN, B1=GND, B2=ON" in SPEC and "1.40 × 1.10 × 0.45 mm" in SPEC
+assert "INNER_Z = 14.60 mm" in SPEC and "1.20±0.15 mm" in SPEC and "w_RF = 0.150 mm" in SPEC and "(30.35, 1.25) .. (34.35, 5.50)" in SPEC
+assert "SLUS810N" in HEADER and "SLUS974G" not in HEADER and "U7_VOUT" not in SPEC
 
 _kicad_cli = shutil.which("kicad-cli") or (
     str(pathlib.Path.home() / ".local/bin/kicad-cli")
@@ -525,6 +546,26 @@ if _kicad_cli:
         for net in nroot.findall("./nets/net")
         for node in net.findall("node")
     }
+    _ref_nets = {}
+    for (_rr, _pp), _nn in pnet.items():
+        _ref_nets.setdefault(_rr, set()).add(_nn)
+    _spec_row_xrefs = {
+        ("GNSS_MCU_TXD", "R64"), ("I2S_BCLK", "R_DAMP5"), ("MODEM_EN", "C17"),
+        ("GNSS_PWR_EN", "R81"), ("SW3_MICOFF_N", "R39"), ("MODEM_STATUS", "R83"),
+    }
+    for _line in SPEC.splitlines():
+        _rm = re.match(r"^\|\s*\*?\*?`(?:GPIO\d+|U15 P\d\.\d|U26 P\d\.\d[^`]*)`\*?\*?\s*\|\s*`([^`]+)`\s*\|(.*)$", _line)
+        if not _rm:
+            continue
+        _rnet, _rrest = _rm.group(1), _rm.group(2)
+        assert _rnet in all_net_names, f"board-spec.md row net {_rnet!r} missing from netlist"
+        for _pm in re.finditer(r"\b(R(?:_DAMP\d+|_ISO\d+|\d+)|C\d{1,3})\b", _rrest):
+            _pr = _pm.group(1)
+            if (_rnet, _pr) in _spec_row_xrefs:
+                continue
+            assert _rnet in _ref_nets.get(_pr, set()) or f"{_rnet}_SRC" in _ref_nets.get(_pr, set()), (
+                f"board-spec.md row {_rnet}: passive {_pr} connects to {sorted(_ref_nets.get(_pr, set()))}, not {_rnet}"
+            )
     # J6 bottom-contact FPC-05F-24PH15 k -> 25-k remap (all 24 contacts; 2.80V AVDD+DOVDD, 1.50V DVDD, R_DAMP1/6)
     expected_j6 = {
         "23": "GND", "22": "I2C_SDA_CAM", "21": "CAM_AVDD_FLT", "20": "I2C_SCL_CAM",

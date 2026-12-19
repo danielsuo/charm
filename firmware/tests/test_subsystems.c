@@ -331,6 +331,33 @@ static void test_cellular_profiles(charm_exp_t *exp)
     gate_ok = false;
     assert(charm_radio_hysteresis_tick(&rh, false, 1132000, &cell3) == CHARM_RADIO_WIFI_OUTAGE_PENDING);
     assert(rh.cellular_shutdown_requested && cell3.state == CHARM_MODEM_STATE_OFF);
+    assert(!charm_radio_has_connectivity(&rh, &cell3));
+
+    /* Re-wake once veto clears, then verify REGISTERED AT+CFUN=4 gate quiesce + symmetric AT+CFUN=1 recovery
+     * (R3 P1-B: zero permanent rf_quiesced wedge, and manual/GNSS quiesce is never stomped). */
+    gate_ok = true;
+    assert(charm_radio_hysteresis_tick(&rh, false, 1133000, &cell3) == CHARM_RADIO_CELLULAR_ACTIVE);
+    assert(cell3.state == CHARM_MODEM_STATE_PPP_UP && charm_radio_has_connectivity(&rh, &cell3));
+    cell3.state = CHARM_MODEM_STATE_REGISTERED;
+    charm_radio_set_ppp_connected(&rh, false);
+    assert(charm_radio_has_connectivity(&rh, &cell3));
+    gate_ok = false;
+    assert(charm_radio_hysteresis_tick(&rh, false, 1134000, &cell3) == CHARM_RADIO_CELLULAR_ACTIVE);
+    assert(cell3.rf_quiesced && rh.gate_quiesced && !charm_radio_has_connectivity(&rh, &cell3));
+    /* Stays quiesced while veto holds, recovers cleanly via AT+CFUN=1 when veto clears. */
+    assert(charm_radio_hysteresis_tick(&rh, false, 1135000, &cell3) == CHARM_RADIO_CELLULAR_ACTIVE);
+    assert(cell3.rf_quiesced && rh.gate_quiesced);
+    gate_ok = true;
+    assert(charm_radio_hysteresis_tick(&rh, false, 1136000, &cell3) == CHARM_RADIO_CELLULAR_ACTIVE);
+    assert(!cell3.rf_quiesced && !rh.gate_quiesced && charm_radio_has_connectivity(&rh, &cell3));
+    /* Explicit GNSS cold-switch quiesce (gate_quiesced == false) stays untouched by radio tick. */
+    assert(charm_cellular_set_rf_quiesced(&cell3, true) == ESP_OK);
+    assert(cell3.rf_quiesced && !rh.gate_quiesced && !charm_radio_has_connectivity(&rh, &cell3));
+    assert(charm_radio_hysteresis_tick(&rh, false, 1137000, &cell3) == CHARM_RADIO_CELLULAR_ACTIVE);
+    assert(cell3.rf_quiesced && !rh.gate_quiesced);
+    assert(charm_cellular_set_rf_quiesced(&cell3, false) == ESP_OK);
+    assert(!cell3.rf_quiesced && charm_radio_has_connectivity(&rh, &cell3));
+    (void)charm_cellular_power_off(&cell3);
     charm_cellular_set_tx_gate(&cell3, NULL, NULL);
 }
 

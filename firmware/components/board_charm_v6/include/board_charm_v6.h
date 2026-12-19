@@ -186,8 +186,8 @@ extern "C" {
 /* Keep U25 TCA9548A RESET# deasserted HIGH (0 uA across R75 100k PU) and CHG_CE LOW (charge enabled, 0 uA across R82); P1.2..P1.7 held LOW by R76 100k PD. */
 #define CHARM_EXP2_BOOT_OUTPUT_STATE CHARM_EXP2_I2C_MUX_RST_N
 
-/* Rev A.1 BQ24074 (U5, SLUS974G p.8-10): EN1=+VSYS, EN2=GND selects USB500 mode (internal 450-500 mA IIN limit + 4.50 V VIN-DPM;
- * R3=3.4k C25892 on ILIM pin 12 is retained/inactive in USB500 and sets 456 mA typ only when EN2=HI, EN1=LO);
+/* Rev A.1 BQ24074 (U5, SLUS810N p.8-10): EN1=+VSYS, EN2=GND selects USB500 mode (internal 450-500 mA IIN limit + 4.50 V VIN-DPM;
+ * R3=3.4k C4940 on ILIM pin 12 is retained/inactive in USB500 and sets 456 mA typ only when EN2=HI, EN1=LO);
  * R4=3.3k C25890 -> 270 mA typ / 298 mA max (0.67C typ / 0.75C max on 400 mAh); TS -> J_BT1.2 (RT1 MF52B103F3950L100 C5439719, R7 DNP);
  * U5.4 /CE -> U26 P1.1 (CHG_CE, R82 100k PD; inhibit >=43.0 C / resume <=40.0 C via U10 BMI270). */
 #define CHARM_BQ24074_ICHG_MA            270u

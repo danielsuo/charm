@@ -91,6 +91,7 @@ typedef struct {
     bool cellular_shutdown_requested;
     bool wifi_connected;
     bool ppp_connected;
+    bool gate_quiesced;   /* true when CELLULAR_ACTIVE entered AT+CFUN=4 due to tx_allowed veto */
     bool locate_active;
     bool wipe_pending;
 } charm_radio_hysteresis_t;
