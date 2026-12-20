@@ -36,7 +36,7 @@ RUST_SRC = os.path.join(SCRIPT_DIR, "charm_router.rs")
 X0, Y0 = 1.25, 1.25
 BW, BH = 35.10, 52.50
 X1, Y1 = X0 + BW, Y0 + BH  # 36.35, 53.75
-RC = 5.80
+RC = 1.00
 
 # ANT2 full 8-layer copper keepout (kn-039084 v5 §2.1 & §7)
 ANT2_KO = (30.35, 1.25, 34.35, 5.50)
@@ -500,8 +500,8 @@ def main():
     # Exit ANT2.2 & ANT2.3 GND anchor pads strictly W out of ANT2 8L keepout (0 crossing with RF_2G4_ANT!)
     a2 = pad_xy(fps, "ANT2", "2")
     a3 = pad_xy(fps, "ANT2", "3")
-    record_pre("GND", 0, [a2, (29.95, a2[1])], 0.22, 0.12)
-    record_previa("GND", 29.95, a2[1], 0.35, 0.20, 0.12)
+    record_pre("GND", 0, [a2, (34.80, a2[1])], 0.22, 0.12)
+    record_previa("GND", 34.80, a2[1], 0.35, 0.20, 0.12)
     record_pre("GND", 0, [a3, (29.95, a3[1])], 0.22, 0.12)
     record_previa("GND", 29.95, a3[1], 0.35, 0.20, 0.12)
 

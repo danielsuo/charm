@@ -359,7 +359,7 @@ FIXED_PLACEMENTS = {
     "CBULK3":   ( 5.30, 23.60, "B",   0.0),
     "CBULK4":   ( 5.30, 27.40, "B",   0.0),
     "CBULK5":   ( 5.30, 31.20, "B",   0.0),
-    "CBULK1":   (17.75, 46.30, "B",   0.0),   # South MODEM_VBAT bulk right by U13/U8/U3.42/43
+    "CBULK1":   (17.75, 46.30, "B", 180.0),   # South MODEM_VBAT bulk (Pad 1 east -> clear U5.17 5x GND POFV vias)
 
     # === B.Cu: High-current TPS63020 buck-boost pair (1.90-2.00mm H <= 2.40mm, 0-via 0.80mm SW bars) ===
     "U7":       (17.50, 38.60, "B", 180.0),   # TPS63020DSJR +3V3_REG (SW1/2 face S to L1, VOUT=4/5 E, VIN=10/11/12 W)

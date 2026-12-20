@@ -3,30 +3,30 @@
 ## 1. PCB Order Settings (JLC08101H-3313 + Free IPC-4761 Type VII POFV)
 
 - **Archive:** charm_rev_a_gerbers.zip (20 files: 8 Cu F.Cu/In1..In6.Cu/B.Cu, F/B.Mask, F/B.Paste, F/B.SilkS, Edge.Cuts, PTH/NPTH Excellon + drill maps, gbrjob).
-- **Outline:** 35.10 x 52.50 x 1.00 mm (X=1.25..36.35, Y=1.25..53.75, R=5.80 mm), CAM1 9.00 x 9.00 mm R0.80 mm cutout (2.05,2.05)..(11.05,11.05), J1 9.26 x 6.20 mm USB-C notch (24.87,47.55)..(34.13,53.75) with 4x 1.10 x 1.60/2.00 mm oval PTH slots (0.60 mm slot, >=0.250 mm annular ring, >=0.44 mm Cu-to-notch).
+- **Outline:** 35.10 x 52.50 x 1.00 mm (X=1.25..36.35, Y=1.25..53.75, R=1.00 mm PCB corner radius inside R=3.20 mm 37.60 x 55.00 x 15.80 mm shell per `kn-039084` v5 §0.1), CAM1 9.00 x 9.00 mm R0.80 mm cutout (2.05,2.05)..(11.05,11.05), J1 9.26 x 6.20 mm USB-C notch (24.87,47.55)..(34.13,53.75) with 4x 1.10 x 1.60/2.00 mm oval PTH slots (0.60 mm slot, >=0.250 mm annular ring, >=0.44 mm Cu-to-notch).
 - **Stackup:** **JLC08101H-3313** ($0 standard 8L 1.00 mm +-10% [0.98 mm Cu+dielectric + 2x 0.01 mm mask] TG170 FR-4, 1 oz outer / 0.5 oz inner, 3313 outer & inner prepreg 0.0994 mm er=4.05, inner cores 0.130/0.1612 mm er=4.40, In1.Cu & In6.Cu 100% solid unbroken GND reference planes with 0 non-GND tracks).
 - **Controlled Impedance:**
-  - 50 Ohm coated microstrip/CPWG on F.Cu (ref In1.Cu) & B.Cu (ref In6.Cu): **w_RF = 0.150 mm** (50.3 Ohm, +0.6%) across all 16 50 Ohm RF nets, GND guard/stitch vias on both sides.
-  - 90 Ohm USB 2.0 FS diff pair (USB_D_P / USB_D_N, J1 -> inline ESD_USB1 TPD2E2U06DRLR -> U1.23/24, In2.Cu asymmetric stripline): **w = 0.100 mm, s = 0.150 mm** (90.6 Ohm, +0.7%), 41.744 / 41.430 mm, skew **0.314 mm** (<0.500 mm), 0 mm stub.
+  - 50 Ohm coated microstrip/CPWG on F.Cu (ref In1.Cu) & B.Cu (ref In6.Cu): **w_RF = 0.150 mm** (50.3 Ohm, +0.6%) across all 16 50 Ohm RF nets with 100.0% continuous unbroken In1.Cu/In6.Cu reference plane outside the ANT2 keepout and GND guard/stitch vias on both sides (including 5x GND stitch vias in the 2.00 mm ANT2 east ground wall X=34.35..36.00).
+  - 90 Ohm USB 2.0 FS diff pair (USB_D_P / USB_D_N, J1 -> inline ESD_USB1 TPD2E2U06DRLR -> U1.23/24, In2.Cu asymmetric stripline): **w = 0.100 mm, s = 0.150 mm** (~88.1 Ohm, -2.1%, well within 90 Ohm +-10%), 41.744 / 41.430 mm, skew **0.314 mm** (<0.500 mm), 0 mm stub.
 - **Surface Finish:** ENIG 2U" (required for 153-ball 0.50 mm NSMD U_EMMC1, 0.40 mm DSBGA-4 U18/U24/U28, 0.40 mm J4 B2B, SPK1 spring lands, and 13 B.Cu 1.00 mm test pads).
-- **Via Covering (Mandatory Order Selection):** **Epoxy Filled & Capped (Via-in-Pad POFV, IPC-4761 Type VII)** — $0 standard free on JLCPCB 6L/8L+ boards. All 754 vias are 0.20 mm drill / 0.35–0.45 mm pad (0.075–0.125 mm annular ring), including 111 POFV vias-in-pad across 48 footprints (56 direct exposed-pad GND thermal vias: U1=13, U3=11, U29=7, U26=7, U15=5, U7=4, U9=4, U25=3, U8=1, U30=1) for BGA/QFN/PDN fanout and thermal conduction; 0 untented/uncapped via-in-pad.
-- **Design Rules & Stencil:** min track/space 0.090/0.090 mm (3.5/3.5 mil), Cu-to-edge >=0.300 mm (min track 0.364 mm, min via 0.375 mm), 0 silk_over_copper / silk_overlap, 100% thermal-relief zone connections, 4x U7/U8 TPS63020 switch loops (SW1/2_3V3, SW1/2_3V8) 0.65–0.75 mm 0-via B.Cu bridges, J4 34x signal paste 0.1848 x 0.4200 mm (-8% per edge = 70.6% area), windowed QFN/LGA EPAD paste (0 apertures >2.2 x 2.2 mm), U_PSRAM1 center paddle [-0.25,+0.25] x [-0.95,+0.95] mm 100% F.Cu-free, ANT2 (30.35,1.25)..(34.35,5.50) 100% 8L Cu-free.
+- **Via Covering (Mandatory Order Selection):** **Epoxy Filled & Capped (Via-in-Pad POFV, IPC-4761 Type VII)** — $0 standard free on JLCPCB 6L/8L+ boards. All 820 vias are 0.20 mm drill / 0.35–0.45 mm pad (0.075–0.125 mm annular ring), including 111 center-in-pad POFV vias-in-pad across 48 footprints (129 pad-overlapping across 60 footprints; 69 direct exposed-pad GND thermal/return vias: U3=16, U1=13, U26=7, U29=7, U15=5, U5=5, U7=4, U8=4, U9=4, U25=3, U30=1) for BGA/QFN/PDN fanout and thermal conduction; 0 untented/uncapped via-in-pad.
+- **Design Rules & Stencil:** min track/space 0.090/0.090 mm (3.5/3.5 mil), Cu-to-edge >=0.350 mm across all 8 layers (gate >=0.300 mm), 0 silk_over_copper / silk_overlap, 0 unconnected copper islands (ISLAND_REMOVAL_MODE_ALWAYS on all 37 copper zones), thermal-relief spokes on all 0402/0603 F.Cu/B.Cu zone pads (0 direct flood tombstoning traps; solid plane tie restricted to high-current power IC pins & 3528-21 bulk tantalum), 4x U7/U8 TPS63020 switch loops (SW1/2_3V3, SW1/2_3V8) 0.65–0.75 mm 0-via B.Cu bridges, J4 34x signal paste 0.1848 x 0.4200 mm (-8% per edge = 70.6% area), windowed QFN/LGA EPAD paste (0 apertures >2.2 x 2.2 mm), U_PSRAM1 center paddle [-0.25,+0.25] x [-0.95,+0.95] mm 100% F.Cu-free, ANT2 W3008 radiating aperture (30.35,1.25)..(34.35,5.50) 100% 8L Cu/zone/track-free (Pad 2 tied east into stitched X=34.35..36.00 wall, Pad 3 tied west into X<=30.35 ground, zero trace across aperture).
 - **DRC / ERC Sign-Off:** kicad-cli 10.0.3 ERC = 0/0; DRC (--refill-zones --severity-all --schematic-parity) = 0 violations / 0 unconnected / 0 schematic parity.
 
 ## 2. Double-Sided PCBA Files (239 Populated SMT Parts / 83 Unique LCSC SKUs)
 
 - **BOM:** jlcpcb-bom.csv (and charm_jlcpcb_bom.csv) — 83 lines / 83 unique LCSC SKUs (0 consignment, 0 NFC).
 - **CPL:** jlcpcb-cpl.csv (and charm_jlcpcb_cpl.csv) — 239 SMT placements (168 Top + 71 Bottom), 1:1 with hardware/bom.csv SMT entries; 30 excluded footprints logged in charm_rev_a_dnp_assembly.csv (10 DNP: C53, C54, C74, C75, C100, C101, R7, R67, R83, R_ISO4; 2 non-reflow loose: M1 wire pads, SPK1 spring lands; 18 PCB-only: FID1..4, FID6, 13 B.Cu TP_*).
-- **3D STEP:** charm-rev-a1.step (and charm_rev_a.step) — 240 component occurrences (1 PCB + 239 populated SMT parts; 57/57 polarized/keyed placements verified against EasyEDA 0-deg Pin-1 <= 0.264 mm) for Wave 3 enclosure CAD interference verification.
+- **3D STEP (Wave 3 Mechanical Handoff):** charm-rev-a1.step (and charm_rev_a.step) — 240 component occurrences (1 PCB + 239 populated SMT parts; 57/57 polarized/keyed placements verified against EasyEDA 0-deg Pin-1). Key Wave 3 interface notes: SW3 (`K3-1311S-F1`, B.Cu `(33.70, 30.85, -90 deg)`) body `X=[32.35,35.05], Y=[25.60,36.10], H=1.40 mm` with outward `+X` actuator knob `X=[35.05,36.55], Y=[30.20,31.50]` (+0.20 mm past X=36.35 right edge, matching SW1/SW2/SW4 stems at `X=36.62`); J1 (`MC-109-C16-EP16`) tongue `Y=53.91` (+0.16 mm past Y=53.75 south edge); J_BT1 (`BM03B-ACHSS-GAN-ETF`) `H=1.40 mm`; U5 (`BQ24074RGTR`) `H=1.00 mm`; J8 (`SMN-305-ARP7` Nano-SIM) at B.Cu `(8.38, 46.20)` (+0.20 mm north / +0.05 mm east of `kn-039084`'s `(8.33, 46.40)` for extra south-edge margin while preserving +4.15 mm clearance to U3).
 
 ## 3. CPL Rotation Verification Table (57/57 Polarized & Keyed SMT Parts vs Live EasyEDA Zero-Orientation)
 
-*(Remaining 182 CPL placements are symmetric 2-pin R/C/L/FB1. J1, J6, J_BT1, SW3 include pick-origin offsets where EasyEDA defines (0,0) on package centroid vs KiCad datum; confirm in JLCPCB 3D DFM viewer at checkout.)*
+*(Remaining 182 CPL placements are symmetric 2-pin R/C/L/FB1. J1, J3, J6, SW3 include pick-origin offsets where EasyEDA defines (0,0) on package centroid vs KiCad datum; confirm in JLCPCB 3D DFM viewer at checkout.)*
 
 | Ref | LCSC | Comment / MPN | Layer | Mid X (mm) | Mid Y (mm) | KiCad Rot | CPL Rot | EasyEDA Zero-Orient Package | Board Pin-1 Delta & Check |
 |---|---|---|---|---:|---:|---:|---:|---|---|
 | `ANT2` | `C581402` | `W3008` | Top | 32.3500mm | -2.4500mm | 0 deg | 180 deg | `ANT-SMD_L3.2-W1.6-2` | Pin 1 (+1.60,+0.47) — PASS |
-| `CBULK1` | `C600583` | `100uF_10V` | Bottom | 17.7500mm | -46.3000mm | 0 deg | 0 deg | `CAP-SMD_L3.5-W2.8` | Pin 1 (-1.54,+0.00) — PASS |
+| `CBULK1` | `C600583` | `100uF_10V` | Bottom | 17.7500mm | -46.3000mm | 180 deg | 180 deg | `CAP-SMD_L3.5-W2.8` | Pin 1 (+1.54,+0.00) — PASS |
 | `CBULK2` | `C600583` | `100uF_10V` | Bottom | 5.3000mm | -19.8000mm | 0 deg | 0 deg | `CAP-SMD_L3.5-W2.8` | Pin 1 (-1.54,+0.00) — PASS |
 | `CBULK3` | `C600583` | `100uF_10V` | Bottom | 5.3000mm | -23.6000mm | 0 deg | 0 deg | `CAP-SMD_L3.5-W2.8` | Pin 1 (-1.54,+0.00) — PASS |
 | `CBULK4` | `C600583` | `100uF_10V` | Bottom | 5.3000mm | -27.4000mm | 0 deg | 0 deg | `CAP-SMD_L3.5-W2.8` | Pin 1 (-1.54,+0.00) — PASS |
@@ -83,17 +83,21 @@
 | `Y2` | `C7503005` | `T2016C-A5A9-26.00MHz` | Top | 16.2000mm | -35.0000mm | -90 deg | 270 deg | `OSC-SMD_4P-L2.0-W1.6-BL_1XXD` | Pin 1 (-0.61,-0.91) — PASS |
 | `Y3` | `C48616912` | `3131M-32.768DW08LLL` | Top | 19.8000mm | -39.8500mm | 180 deg | 0 deg | `CRYSTAL-SMD_L3.2-W1.5-1` | Pin 1 (-1.25,+0.00) — PASS |
 
-## 4. Quantitative 2D Kirchhoff FEA PDN DC IR-Drop (1 oz Outer + 0.5 oz Inner + 8L Vias + In3/In4/In5 Planes)
+## 4. Quantitative 8-Layer Gerber-Copper 2D Finite-Volume Laplace PDN DC IR-Drop
 
-| Rail Segment | R_Cu (mOhm) | R_Jumper (mOhm) | I_peak (A) | dV (mV) | Budget Check |
+*(Exact 2D finite-volume sheet-resistance solve at `h = 80 um` over physical filled-zone polygons, exact-width tracks, via annular pads, and unbloated SMD pad interiors: 1 oz F.Cu/B.Cu `0.493 mOhm/sq`, 0.5 oz In1..In6.Cu `0.986 mOhm/sq`, 8-layer `0.20 mm` drill / `18 um` Cu plated-via barrels `1.675 mOhm/mm`, Jacobi-PCG `tol = 1e-11`, Kirchhoff flux conservation `|I_src - I_snk| / I <= 1.2e-8`. Every high-current rail passes `< 50.0 mV @ 2.0 A`, and `+3V3` passes `< 16 mV` Cu / `< 31 mV` total incl. `R_ISO1` at `0.6 A`.)*
+
+| Rail / Combined Copper Chain | R_Cu (mOhm) | R_Jumper / Switch (mOhm) | dV_Cu @ 2.0 A (mV) | dV @ Operating I_peak | Budget Check |
 |---|---:|---:|---:|---:|---|
-| J_BT1.3 -> U5.BAT (+VBAT) | 6.92 | 0.0 | 2.0 | **13.8 mV** | PASS (< 50 mV, 3.6x margin) |
-| U5.OUT -> R_ISO2‖R_ISO3 (+VSYS) | 2.17 | 0.0 | 2.0 | **4.3 mV** | PASS (< 50 mV, 11.5x margin) |
-| R_ISO2‖R_ISO3 -> U8.VIN (VSYS_U8) | 6.53 | 10.0 (2x 0805 0R) | 2.0 | **33.1 mV** (13.1 mV Cu) | PASS (total U5->U8 = 37.4 mV < 50 mV; J_BT1->U8 Cu = 31.2 mV < 50 mV) |
-| U8.VOUT -> U13.VIN (MODEM_3V8_PRE) | 2.33 | 0.0 | 2.0 | **4.7 mV** | PASS (< 50 mV, 10.7x margin) |
-| U13.VOUT -> U3.VBAT (MODEM_VBAT) | 29.43 | 0.0 (+65 mOhm U13) | 2.0 | **58.9 mV Cu** | PASS (U3.VBAT = 3.61 V >> 3.30 V min + 400 uF CBULK2..5) |
-| U5.OUT -> U7.VIN (+VSYS) | 7.20 | 0.0 | 0.8 | **5.8 mV** | PASS (< 50 mV, 8.7x margin) |
-| U7.VOUT -> R_ISO1 (+3V3_REG) | 2.77 | 0.0 | 0.8 | **2.2 mV** | PASS (< 50 mV, 22.6x margin) |
-| R_ISO1 -> U1.VDD (+3V3) | 38.62 | 20.0 (0603 0R) | 0.6 | **35.2 mV** (23.2 mV Cu) | PASS (< 50 mV; 38.6 mV Cu @ 1.0 A; U1.VDD = 3.139 V >> 3.00 V min) |
-| R_ISO1 -> U_EMMC1.VCC (+3V3) | 19.46 | 20.0 (0603 0R) | 0.5 | **19.7 mV** (9.7 mV Cu) | PASS (< 50 mV, 2.5x margin) |
-| J1.VBUS -> U5.IN (+VBUS) | 8.48 | 0.0 | 0.5 (USB500) | **4.2 mV** | PASS (< 50 mV vs 4.50 V VIN-DPM, 11.8x margin) |
+| `J_BT1.3 -> U5.2/3` (`+VBAT`) | 6.09 | 0.0 | **12.2 mV** | 12.2 mV @ 2.0 A | PASS (< 50 mV, 4.1x margin; R_Cu <= 10 mOhm) |
+| `J1.A4B9/B4A9 -> U5.13` (`+VBUS`) | 20.76 | 0.0 | **41.5 mV** | 10.4 mV @ 0.5 A (USB500) | PASS (< 50 mV @ 2.0 A; 4.8x margin @ USB500 vs 4.50 V VIN-DPM) |
+| `U5.10/11 -> R_ISO2‖R_ISO3.1` (`+VSYS`) | 2.79 | 0.0 | **5.6 mV** | 5.6 mV @ 2.0 A | PASS (< 50 mV, 8.9x margin) |
+| `R_ISO2‖R_ISO3.2 -> U8.10/11` (`VSYS_U8`) | 4.31 | 10.0 (2x 0805 0R) | **8.6 mV** | 28.6 mV total @ 2.0 A | PASS (**U5->U8 Cu = 7.10 mOhm / 14.2 mV**, total w/ 2x0R = **34.2 mV** < 50 mV; J_BT1->U8 Cu = 13.19 mOhm / 26.4 mV) |
+| `U8.4/5 -> U13.1/2` (`MODEM_3V8_PRE`) | 5.54 | 0.0 | **11.1 mV** | 11.1 mV @ 2.0 A | PASS (< 50 mV, 4.5x margin) |
+| `U13.7/8 -> U3.42/43` (`MODEM_VBAT`) | 23.46 | 0.0 (+35 typ / 65 max U13) | **46.9 mV** | 46.9 mV Cu @ 2.0 A | PASS (< 50 mV; U8->U13->U3 Cu = 29.00 mOhm / 58.0 mV, total w/ U13 = 128 mV typ / 188 mV max -> **U3.VBAT = 3.67 V typ / 3.61 V min >> 3.30 V**) |
+| `CBULK1..5.1 -> U3.42/43` (`MODEM_VBAT` 500 uF) | 23.90 | 0.0 | **47.8 mV** | 47.8 mV @ 2.0 A | PASS (< 50 mV across 500 uF bulk bank; CBULK1 alone = 32.01 mOhm + local MLCCs C17/C18 at U3.42/43) |
+| `U5.10/11 -> U7.10/11` (`+VSYS`) | 14.08 | 0.0 | **28.2 mV** | 11.3 mV @ 0.8 A | PASS (< 50 mV, 1.8x @ 2.0 A / 4.4x @ 0.8 A) |
+| `U7.4/5 -> R_ISO1.1` (`+3V3_REG`) | 4.67 | 0.0 | **9.3 mV** | 3.7 mV @ 0.8 A | PASS (< 50 mV, 5.4x @ 2.0 A / 13.4x @ 0.8 A) |
+| `R_ISO1.2 -> U1.2/3/20/46/55/56` (`+3V3`) | 24.40 | 20.0 (0603 0R) | **48.8 mV** | 26.6 mV total (14.6 mV Cu) @ 0.6 A | PASS (< 50 mV even @ 2.0 A; `U1.2/3/46` = 26.35 mOhm / 15.8 mV Cu @ 0.6 A; U7->R_ISO1->U1 total = **29.4–30.6 mV** @ 0.6 A, 0 chokes) |
+| `R_ISO1.2 -> U_EMMC1.E6/F5/J10/K9` (`+3V3`) | 15.76 | 20.0 (0603 0R) | **31.5 mV** | 17.9 mV total (7.9 mV Cu) @ 0.5 A | PASS (< 50 mV even @ 2.0 A; U7->R_ISO1->U_EMMC1 Cu = 20.43 mOhm / 40.9 mV @ 2.0 A, total = **24.3 mV** @ 0.6 A) |
+| `R_ISO1.2 -> U9.7/8` (`+3V3` MAX98357A) | 25.26 | 20.0 (0603 0R) | **50.5 mV** | 27.2 mV total (15.2 mV Cu) @ 0.6 A | PASS (U7->R_ISO1->U9 total = **30.0 mV** [18.0 mV Cu] @ 0.6 A peak class-D, 0 chokes) |

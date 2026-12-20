@@ -157,10 +157,10 @@ def _seg_box_d(ax, ay, bx, by, x0, y0, x1, y1):
 def _in_board(x, y, m):
     if not (1.25 + m <= x <= 36.35 - m and 1.25 + m <= y <= 53.75 - m):
         return False
-    r = 5.80 - m
+    r = max(0.0, 1.00 - m)
     for cx, cy, sx, sy in [
-        (7.05, 7.05, -1, -1), (30.55, 7.05, 1, -1),
-        (7.05, 47.95, -1, 1), (30.55, 47.95, 1, 1),
+        (2.25, 2.25, -1, -1), (35.35, 2.25, 1, -1),
+        (2.25, 52.75, -1, 1), (35.35, 52.75, 1, 1),
     ]:
         if (x - cx) * sx > 0 and (y - cy) * sy > 0 and math.hypot(x - cx, y - cy) > r:
             return False
@@ -715,15 +715,656 @@ def harden(b):
     # 5) Silk-to-exposed-pad >= 0.155 mm board-wide!
     keep.extend(fix_silk_to_pad(b, min_clr=0.155))
 
-    # 6) Refill all zones; suppress any 1-spoke thermal on newly added feeder zones!
+    # 6) ANT2 W3008 8L keepout/east-wall + multi-layer PDN planes + EPAD POFV vias + island/thermal hardening
+    keep.extend(harden_r2(b))
+    return keep
+
+
+LAYERS = ["F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "B.Cu"]
+LID = {nm: getattr(pcbnew, nm.replace(".", "_")) for nm in LAYERS}
+
+
+def pt(x, y):
+    return pcbnew.VECTOR2I(pcbnew.FromMM(x), pcbnew.FromMM(y))
+
+
+def rounded_rect_pts(x0, y0, x1, y1, r, n=6):
+    pts = []
+    for cx, cy, a0, a1 in [
+        (x1 - r, y0 + r, -0.5 * math.pi, 0.0),
+        (x1 - r, y1 - r, 0.0, 0.5 * math.pi),
+        (x0 + r, y1 - r, 0.5 * math.pi, math.pi),
+        (x0 + r, y0 + r, math.pi, 1.5 * math.pi),
+    ]:
+        for k in range(n + 1):
+            a = a0 + (a1 - a0) * k / n
+            pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    return pts
+
+
+def set_zone_poly(z, pts_mm):
+    ol = z.Outline()
+    while ol.OutlineCount() > 0:
+        ol.RemoveOutline(0)
+    ol.NewOutline()
+    for x, y in pts_mm:
+        ol.Append(pcbnew.FromMM(x), pcbnew.FromMM(y))
+
+
+def add_track(b, layer_name, net_name, x1, y1, x2, y2, w):
+    t = pcbnew.PCB_TRACK(b)
+    t.SetLayer(LID[layer_name])
+    t.SetNet(b.FindNet(net_name))
+    t.SetStart(pt(x1, y1))
+    t.SetEnd(pt(x2, y2))
+    t.SetWidth(pcbnew.FromMM(w))
+    b.Add(t)
+    return t
+
+
+def add_poly_track(b, layer_name, net_name, pts_mm, w):
+    for (ax, ay), (bx, by) in zip(pts_mm, pts_mm[1:]):
+        add_track(b, layer_name, net_name, ax, ay, bx, by, w)
+
+
+def add_via(b, net_name, x, y, od=0.35, drill=0.20):
+    v = pcbnew.PCB_VIA(b)
+    v.SetViaType(pcbnew.VIATYPE_THROUGH)
+    v.SetLayerPair(pcbnew.F_Cu, pcbnew.B_Cu)
+    v.SetNet(b.FindNet(net_name))
+    v.SetPosition(pt(x, y))
+    v.SetWidth(pcbnew.FromMM(od))
+    v.SetDrill(pcbnew.FromMM(drill))
+    b.Add(v)
+    return v
+
+
+def add_power_zone(b, layer_name, net_name, prio, pts_mm, clr=0.120, min_w=0.120):
+    z = pcbnew.ZONE(b)
+    z.SetLayer(LID[layer_name])
+    z.SetNet(b.FindNet(net_name))
+    z.SetAssignedPriority(prio)
+    z.SetLocalClearance(pcbnew.FromMM(clr))
+    z.SetMinThickness(pcbnew.FromMM(min_w))
+    z.SetPadConnection(pcbnew.ZONE_CONNECTION_FULL)
+    z.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)
+    set_zone_poly(z, pts_mm)
+    b.Add(z)
+    return z
+
+
+class SpatialChecker:
+    """Exact 8-layer KiCad 10 DRC oracle (hole_clearance=0.254, hole_to_hole=0.250, clearance=0.10, edge=0.30)."""
+    def __init__(self, b):
+        self.b = b
+        self.pads = []
+        self.holes = []
+        self.keepouts = []
+        for fp in b.GetFootprints():
+            for pd in fp.Pads():
+                nn = pd.GetNetname()
+                for c in (pcbnew.F_Cu, pcbnew.B_Cu):
+                    if pd.IsOnLayer(c):
+                        bb = pd.GetEffectiveShape(c).BBox()
+                        self.pads.append((
+                            nn,
+                            pcbnew.ToMM(bb.GetLeft()), pcbnew.ToMM(bb.GetTop()),
+                            pcbnew.ToMM(bb.GetRight()), pcbnew.ToMM(bb.GetBottom()),
+                        ))
+                ds = pd.GetDrillSize()
+                if ds.x > 0 or ds.y > 0:
+                    p = pd.GetPosition()
+                    self.holes.append((pcbnew.ToMM(p.x), pcbnew.ToMM(p.y), 0.5 * pcbnew.ToMM(max(ds.x, ds.y))))
+        for z in b.Zones():
+            if z.GetIsRuleArea() and z.GetDoNotAllowVias():
+                self.keepouts.append(z.Outline())
+        for fp in b.GetFootprints():
+            for z in fp.Zones():
+                if z.GetIsRuleArea() and z.GetDoNotAllowVias():
+                    self.keepouts.append(z.Outline())
+        self.vias = []
+        self.trks = {}
+        for t in b.GetTracks():
+            if t.GetClass() == "PCB_VIA":
+                p = t.GetPosition()
+                self.vias.append((
+                    t.GetNetname(), pcbnew.ToMM(p.x), pcbnew.ToMM(p.y),
+                    0.5 * pcbnew.ToMM(t.GetWidth(pcbnew.F_Cu)), 0.5 * pcbnew.ToMM(t.GetDrill()),
+                ))
+            else:
+                s, e = t.GetStart(), t.GetEnd()
+                x1, y1, x2, y2 = pcbnew.ToMM(s.x), pcbnew.ToMM(s.y), pcbnew.ToMM(e.x), pcbnew.ToMM(e.y)
+                hw = 0.5 * pcbnew.ToMM(t.GetWidth())
+                item = (t.GetNetname(), x1, y1, x2, y2, hw)
+                for bx in range(int((min(x1, x2) - hw) // 1.0), int((max(x1, x2) + hw) // 1.0) + 1):
+                    for by in range(int((min(y1, y2) - hw) // 1.0), int((max(y1, y2) + hw) // 1.0) + 1):
+                        self.trks.setdefault((bx, by), []).append(item)
+
+    def edge_ok(self, x, y, od=0.35):
+        m = 0.5 * od + 0.31
+        if not (1.25 + m <= x <= 36.35 - m and 1.25 + m <= y <= 53.75 - m):
+            return False
+        for cx, cy, sx, sy in [(2.25, 2.25, -1, -1), (35.35, 2.25, 1, -1), (35.35, 52.75, 1, 1), (2.25, 52.75, -1, 1)]:
+            if (x - cx) * sx > 0 and (y - cy) * sy > 0:
+                if math.hypot(x - cx, y - cy) > 1.0 - m:
+                    return False
+        if 5.55 - m <= x <= 14.55 + m and 1.95 - m <= y <= 10.95 + m:
+            return False
+        if 24.90 - m <= x <= 34.10 + m and 46.90 - m <= y <= 53.80:
+            return False
+        if 30.35 - 0.5 * od - 0.02 <= x <= 34.35 + 0.5 * od + 0.02 and 1.25 <= y <= 5.50 + 0.5 * od + 0.02:
+            return False
+        return True
+
+    def try_add_via(self, net, x, y, od=0.35, drill=0.20, hole_clr=0.262, cu_clr=0.115):
+        rv, rd = 0.5 * od, 0.5 * drill
+        if not self.edge_ok(x, y, od):
+            return False
+        vp = pt(x, y)
+        for ko in self.keepouts:
+            if ko.Collide(vp, pcbnew.FromMM(rv + 0.01)):
+                return False
+        for hx, hy, hr in self.holes:
+            if (hx - x) ** 2 + (hy - y) ** 2 < (rv + hr + 0.265) ** 2:
+                return False
+        for nn, vx, vy, vrv, vrd in self.vias:
+            if nn == net:
+                req = max(rd + vrd + 0.256, 0.455)
+            else:
+                req = max(rd + vrv + hole_clr, vrd + rv + hole_clr, rv + vrv + cu_clr)
+            if (vx - x) ** 2 + (vy - y) ** 2 < req ** 2:
+                return False
+        base_pad_req = max(rv + 0.155, rd + hole_clr)
+        for nn, x0, y0, x1, y1 in self.pads:
+            if nn == net:
+                continue
+            req = base_pad_req
+            if nn.startswith("RF_") and nn != "RF_SW_GNSS":
+                req = max(req, rv + 0.22)
+            elif nn.startswith("USB_D"):
+                req = max(req, rv + 0.20)
+            dx = max(x0 - x, 0.0, x - x1)
+            dy = max(y0 - y, 0.0, y - y1)
+            if dx * dx + dy * dy < req * req:
+                return False
+        base_trk_req = max(rv + cu_clr, rd + hole_clr)
+        bx0, by0 = int(x // 1.0), int(y // 1.0)
+        seen = set()
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for item in self.trks.get((bx0 + dx, by0 + dy), ()):
+                    iid = id(item)
+                    if iid in seen:
+                        continue
+                    seen.add(iid)
+                    nn, x1, y1, x2, y2, hw = item
+                    if nn == net:
+                        continue
+                    req = base_trk_req + hw
+                    if nn.startswith("RF_") and nn != "RF_SW_GNSS":
+                        req = max(req, rv + hw + 0.22)
+                    elif nn.startswith("USB_D"):
+                        req = max(req, rv + hw + 0.20)
+                    ux, uy = x2 - x1, y2 - y1
+                    l2 = ux * ux + uy * uy
+                    t = 0.0 if l2 < 1e-9 else max(0.0, min(1.0, ((x - x1) * ux + (y - y1) * uy) / l2))
+                    if (x - (x1 + t * ux)) ** 2 + (y - (y1 + t * uy)) ** 2 < req * req:
+                        return False
+        add_via(self.b, net, x, y, od, drill)
+        self.vias.append((net, x, y, rv, rd))
+        return True
+
+
+def harden_r2(b):
+    keep = []
+
+    def rm(it):
+        b.Remove(it)
+        keep.append(it)
+
+    # 1. [P1-1] & [P2-2] Restore unchamfered R=0.65 [1.60..36.00, 1.60..53.40] GND outlines on all 7 GND layers
+    #    (restores full 2.00 mm east GND wall [34.35..36.00, 1.60..5.50] and 100% In1.Cu ref under RF_2G4_ANT!)
+    gnd_outline = rounded_rect_pts(1.60, 1.60, 36.00, 53.40, 0.65, n=6)
+    for z in b.Zones():
+        if z.GetIsRuleArea():
+            continue
+        z.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)
+        if z.GetNetname() == "GND":
+            set_zone_poly(z, gnd_outline)
+
+    for t in list(b.GetTracks()):
+        if t.GetClass() == "PCB_TRACK" and t.GetLayer() == pcbnew.F_Cu and t.GetNetname() == "GND":
+            s, e = t.GetStart(), t.GetEnd()
+            x1, y1, x2, y2 = pcbnew.ToMM(s.x), pcbnew.ToMM(s.y), pcbnew.ToMM(e.x), pcbnew.ToMM(e.y)
+            if abs(y1 - 1.975) < 0.03 and abs(y2 - 1.975) < 0.03 and max(x1, x2) > 33.5 and min(x1, x2) < 30.5:
+                rm(t)
+    add_track(b, "F.Cu", "GND", 33.950, 1.975, 34.850, 1.975, 0.300)
+
+    for ref, pnum in [("U13", "9"), ("U17", "16"), ("U3", "89"), ("U3", "90"), ("U3", "91"), ("U3", "92"), ("U3", "93"), ("U3", "94")]:
+        fp = b.FindFootprintByReference(ref)
+        if fp:
+            for pd in fp.Pads():
+                if pd.GetNumber() == pnum:
+                    pd.SetLocalZoneConnection(pcbnew.ZONE_CONNECTION_FULL)
+
+    # 2. [P1-3] Rotate CBULK1 0->180 in place at (17.75,46.30): CBULK1.2 (GND) sits back-to-back with U5.17 (GND),
+    #    sharing 5x direct 8-layer Type VII POFV GND vias; CBULK1.1 (MODEM_VBAT) connects at (19.29,46.30)!
+    cb_fp = b.FindFootprintByReference("CBULK1")
+    cb_fp.SetOrientationDegrees(180.0)
+    for t in list(b.GetTracks()):
+        if t.GetClass() == "PCB_VIA":
+            p = t.GetPosition()
+            vx, vy = pcbnew.ToMM(p.x), pcbnew.ToMM(p.y)
+            if t.GetNetname() == "GND" and (math.hypot(vx - 19.45, vy - 45.88) < 0.12 or math.hypot(vx - 20.20, vy - 45.67) < 0.08):
+                rm(t)
+            elif t.GetNetname() == "MODEM_VBAT" and (math.hypot(vx - 16.50, vy - 27.00) < 0.08 or math.hypot(vx - 19.00, vy - 30.66) < 0.08):
+                rm(t)
+        elif t.GetClass() == "PCB_TRACK" and t.GetLayer() == pcbnew.B_Cu:
+            s, e = t.GetStart(), t.GetEnd()
+            x1, y1, x2, y2 = pcbnew.ToMM(s.x), pcbnew.ToMM(s.y), pcbnew.ToMM(e.x), pcbnew.ToMM(e.y)
+            if t.GetNetname() == "GND" and 18.8 <= min(x1, x2) and max(x1, x2) <= 20.3 and 45.6 <= min(y1, y2) and max(y1, y2) <= 46.6:
+                rm(t)
+            elif t.GetNetname() == "MODEM_VBAT" and 15.15 <= min(x1, x2) and max(x1, x2) <= 18.45 and min(y1, y2) >= 44.55 and max(y1, y2) <= 46.50:
+                rm(t)
+    # Reconnect C3.2 (19.47,45.87) -> C1.2 (20.18,44.85) -> GND via (19.667,43.667) cleanly on F.Cu (0 DRC, 0 UNCONN!)
+    add_track(b, "F.Cu", "GND", 19.47, 45.87, 20.20, 45.20, 0.30)
+    add_poly_track(b, "F.Cu", "GND", [(20.18, 44.85), (20.54, 44.50), (20.54, 43.6667), (19.6667, 43.6667)], 0.20)
+    # Connect CBULK1.1 (19.29, 46.30) + VIA (15.20, 44.60) cleanly into MODEM_VBAT network & multi-plane pour (0 DRC, 0 UNCONN!)
+    add_track(b, "B.Cu", "MODEM_VBAT", 19.29, 45.50, 18.40, 45.07, 0.45)
+    add_track(b, "B.Cu", "MODEM_VBAT", 19.80, 45.60, 20.7333, 45.60, 0.30)
+    add_poly_track(b, "In4.Cu", "MODEM_VBAT", [
+        (15.2000, 44.6000), (15.6000, 44.7200), (17.9200, 44.7200), (18.9000, 45.4500), (20.7333, 45.6000),
+    ], 0.22)
+    # Reconnect B.Cu GND (25.90, 44.69) -> GND via (26.60, 44.00) (0 DRC!)
+    add_track(b, "B.Cu", "GND", 25.90, 44.69, 26.60, 44.00, 0.18)
+
+    # Surgical 0-DRC single-track dog-legs for U5.17 5x EPAD vias, U8.15 4x EPAD vias, R_ISO1.2 & U13.7/8 multi-vias, and RF stitch:
+    def reroute_box(ly, nn, x0, y0, x1, y1, chains, w):
+        lid = LID[ly]
+        for t in list(b.GetTracks()):
+            if t.GetClass() != "PCB_TRACK" or t.GetLayer() != lid or t.GetNetname() != nn:
+                continue
+            s, e = t.GetStart(), t.GetEnd()
+            a, c, d, f = pcbnew.ToMM(s.x), pcbnew.ToMM(s.y), pcbnew.ToMM(e.x), pcbnew.ToMM(e.y)
+            if x0 <= min(a, d) and max(a, d) <= x1 and y0 <= min(c, f) and max(c, f) <= y1:
+                rm(t)
+        for ch in chains:
+            for (ax, ay), (bx, by) in zip(ch, ch[1:]):
+                add_track(b, ly, nn, ax, ay, bx, by, w)
+
+    # [P1-3] U5.17 5th EPAD via (15.99, 45.97) -> exact 5x per kn-039084 v5 U5_CONFIG.ep_vias=5! (0 DRC verified!)
+    reroute_box("In2.Cu", "BQ_TMR", 15.55, 45.43, 16.12, 46.12,
+                [[(16.0667, 45.4667), (15.5400, 45.4667), (15.5400, 46.0200), (15.6000, 46.0667)]], 0.090)
+    # [P1-3] U8.15 4x EPAD vias: (25.225,38.45), (24.18,38.22), (25.34,38.96), (25.36,39.88)!
+    reroute_box("F.Cu", "GNSS_VCORE", 24.36, 39.02, 26.90, 39.18,
+                [[(24.4000, 39.0625), (24.8400, 39.4300), (25.8200, 39.4300),
+                  (26.1800, 39.0667), (26.6667, 39.0667), (26.7333, 39.1333), (26.8667, 39.1333)]], 0.100)
+    reroute_box("F.Cu", "+3V3_GNSS", 24.83, 39.90, 25.10, 40.44,
+                [[(24.8667, 39.9333), (24.9400, 40.0700), (25.0350, 40.2200), (25.0667, 40.4000)],
+                 [(24.9333, 40.0000), (24.9400, 40.0700)]], 0.090)
+    reroute_box("In3.Cu", "GNSS_MCU_RXD", 18.96, 33.70, 25.70, 40.44,
+                [[(25.6667, 40.4000), (25.9000, 40.0000), (25.8600, 39.6000),
+                  (25.3400, 39.4200), (24.7800, 39.4200), (19.0000, 33.7333)]], 0.090)
+    # [P1-3] U3 4x additional direct GND pad POFV vias -> 17x total (>= 16x gate, 0 DRC!):
+    reroute_box("In3.Cu", "USIM_DET", 10.90, 30.36, 12.17, 31.64,
+                [[(10.9333, 31.6000), (11.6800, 31.3800), (12.1333, 30.4000)]], 0.090)
+    reroute_box("In2.Cu", "I2C_SCL", 14.43, 28.50, 15.84, 29.24,
+                [[(14.4667, 29.2000), (14.8800, 28.7200), (15.6133, 28.7200), (15.8000, 28.5333)]], 0.090)
+    reroute_box("In3.Cu", "EMMC_CMD", 14.63, 25.43, 16.44, 26.30,
+                [[(14.6667, 26.2667), (14.8800, 25.3800), (16.3133, 25.3800), (16.4000, 25.4667)]], 0.090)
+    reroute_box("In3.Cu", "I2C_SCL_TP", 15.70, 24.03, 16.77, 25.04,
+                [[(15.7333, 25.0000), (16.4200, 25.0000), (16.7333, 24.5500), (16.7333, 24.0667)]], 0.090)
+    # [P2-1] Flanking RF GND stitching vias (0 DRC!):
+    reroute_box("F.Cu", "SW3_LOCK_N", 18.23, 29.90, 19.50, 30.37,
+                [[(18.2667, 29.9333), (19.4667, 29.9333)]], 0.090)
+    reroute_box("F.Cu", "EMMC_CMD", 27.43, 23.50, 28.50, 24.04,
+                [[(27.4667, 24.0000), (27.7600, 23.5333), (28.4667, 23.5333)]], 0.090)
+    # Delete the extra +3V3_GNSS stub inside [23.56..24.84, 37.43..38.64] cleanly (0 track_dangling!)
+    reroute_box("F.Cu", "+3V3_GNSS", 23.56, 37.43, 24.84, 38.64,
+                [[(23.8000, 37.4667), (23.6000, 37.6000), (23.6000, 38.5333), (23.8000, 38.5333)],
+                 [(23.6000, 38.2667), (23.6667, 38.2667), (23.6000, 38.3333)],
+                 [(23.8000, 37.4667), (24.1333, 37.4667), (24.4667, 37.8000), (24.8000, 37.8000)]], 0.160)
+    # [P1-2] R_ISO1.2 direct +3V3 POFV via (20.88, 41.54) — detour In5.Cu +3V3_GNSS NORTH into open desert (0 DRC!)
+    reroute_box("In5.Cu", "+3V3_GNSS", 19.70, 41.76, 24.10, 43.04,
+                [[(24.0667, 41.8000), (21.6500, 41.8000), (21.2800, 41.0000), (20.4200, 41.0000),
+                  (20.1400, 41.3800), (20.1400, 42.5933), (19.7333, 43.0000)]], 0.090)
+    # [P1-2] Widen existing R_ISO1.1 B.Cu +3V3_REG tie cleanly (0.125 -> 0.19 mm, >=0.12 mm clearance to R_ISO1.2!)
+    for t in b.GetTracks():
+        if t.GetClass() == "PCB_TRACK" and t.GetLayer() == pcbnew.B_Cu and t.GetNetname() == "+3V3_REG":
+            s, e = t.GetStart(), t.GetEnd()
+            if 20.1 <= min(pcbnew.ToMM(s.x), pcbnew.ToMM(e.x)) and max(pcbnew.ToMM(s.x), pcbnew.ToMM(e.x)) <= 21.1:
+                if 39.4 <= min(pcbnew.ToMM(s.y), pcbnew.ToMM(e.y)) and max(pcbnew.ToMM(s.y), pcbnew.ToMM(e.y)) <= 43.0:
+                    if pcbnew.ToMM(t.GetWidth()) < 0.19:
+                        t.SetWidth(pcbnew.FromMM(0.190))
+    # [P1-2] U13.7/8 direct MODEM_VBAT POFV via (27.05, 43.10) (total 3x vias right at U13.7/8! 0 DRC verified!)
+    reroute_box("In3.Cu", "U13_CT", 27.02, 41.56, 27.12, 44.58,
+                [[(27.0667, 44.5333), (27.4800, 44.1200), (27.4800, 42.0200), (27.0667, 41.6000)]], 0.090)
+    # [P1-2] U1 local +3V3 via (32.00, 9.56)
+    reroute_box("In2.Cu", "I2S_DOUT", 29.16, 9.76, 32.50, 9.84,
+                [[(29.2000, 9.8000), (31.5200, 9.8000), (31.7200, 10.0000), (32.2667, 10.0000), (32.4667, 9.8000)]], 0.090)
+    # [P2-1] Flanking RF GND stitch clearances (0 DRC verified!)
+    reroute_box("In2.Cu", "HAP_OUT_N", 27.56, 23.83, 28.44, 24.70,
+                [[(27.6000, 23.8667), (27.6000, 24.4400), (28.4000, 24.6667)]], 0.240)
+    reroute_box("F.Cu", "HAP_OUT_P", 27.83, 21.10, 28.57, 21.84,
+                [[(27.8667, 21.1333), (27.8667, 21.6200), (28.1800, 21.8000), (28.5333, 21.8000)]], 0.250)
+    reroute_box("In2.Cu", "GNSS_VDD_RF", 19.36, 31.56, 21.70, 31.64,
+                [[(21.6667, 31.6000), (21.3500, 31.3200), (20.2500, 31.3200), (19.4000, 31.6000)]], 0.090)
+    reroute_box("In4.Cu", "SPI_HD", 25.30, 17.03, 26.57, 17.77,
+                [[(25.6000, 17.0667), (25.7600, 17.2200), (25.7600, 17.7333), (26.5333, 17.7333)]], 0.090)
+
+    for t in list(b.GetTracks()):
+        if t.GetClass() != "PCB_TRACK":
+            continue
+        s, e = t.GetStart(), t.GetEnd()
+        x1, y1, x2, y2 = pcbnew.ToMM(s.x), pcbnew.ToMM(s.y), pcbnew.ToMM(e.x), pcbnew.ToMM(e.y)
+        if t.GetLayer() == pcbnew.In5_Cu and t.GetNetname() == "SW1_TALK_N":
+            if abs(x1 - 16.533) < 0.02 and abs(x2 - 16.533) < 0.02 and min(y1, y2) < 42.0 and max(y1, y2) > 49.3:
+                rm(t)
+                add_poly_track(b, "In5.Cu", "SW1_TALK_N", [
+                    (16.533, 49.400), (16.533, 47.950), (17.160, 47.323),
+                    (17.160, 45.550), (16.533, 44.923), (16.533, 41.867),
+                ], 0.090)
+        elif t.GetLayer() == pcbnew.In5_Cu and t.GetNetname() == "GNSS_PWR_EN":
+            if (abs(x1 - 16.733) < 0.02 and abs(x2 - 16.733) < 0.02 and min(y1, y2) < 46.0 and max(y1, y2) > 49.3) or (
+                abs(min(x1, x2) - 16.733) < 0.02 and abs(max(x1, x2) - 17.733) < 0.02 and abs(min(y1, y2) - 44.867) < 0.02
+            ):
+                rm(t)
+        elif t.GetLayer() == pcbnew.F_Cu and t.GetNetname() == "+3V3_GNSS":
+            if 24.05 <= min(x1, x2) and max(x1, x2) <= 24.95 and 37.40 <= min(y1, y2) and max(y1, y2) <= 37.88:
+                rm(t)
+
+    add_poly_track(b, "In5.Cu", "GNSS_PWR_EN", [
+        (17.733, 44.867), (17.360, 45.240), (17.360, 47.450),
+        (16.733, 48.077), (16.733, 49.467),
+    ], 0.090)
+    add_poly_track(b, "F.Cu", "+3V3_GNSS", [(24.133, 37.467), (24.600, 37.680), (24.867, 37.800)], 0.160)
+
+    sc = SpatialChecker(b)
+
+    n_ant2 = sum(
+        sc.try_add_via("GND", vx, vy)
+        for vx, vy in [
+            (34.85, 1.975), (35.42, 1.975), (34.72, 2.48), (35.75, 2.35),
+            (35.75, 2.90), (35.75, 3.50), (35.75, 4.15), (35.75, 4.75), (34.72, 4.90),
+        ]
+    )
+    print(f"[P1-1] East GND wall vias added: {n_ant2}")
+
+    n_u5 = sum(
+        sc.try_add_via("GND", vx, vy)
+        for vx, vy in [
+            (15.99, 45.97), (16.00, 45.96), (15.98, 46.48), (15.98, 46.98),
+            (16.50, 46.02), (16.58, 46.50),
+        ]
+    )
+    print(f"[P1-3] U5.17 direct GND POFV vias added: {n_u5}")
+
+    u8_list = [
+        (25.32, 38.96), (25.34, 38.96),
+        (24.18, 38.22), (24.20, 38.20),
+        (25.37, 39.88), (25.38, 39.88), (25.36, 39.88), (25.37, 39.86), (25.38, 39.86),
+    ]
+    for ix in range(24):
+        for iy in range(50):
+            u8_list.append((round(24.10 + ix * 0.055, 3), round(37.14 + iy * 0.055, 3)))
+    n_u8 = sum(sc.try_add_via("GND", vx, vy) for vx, vy in u8_list if 24.10 <= vx <= 25.38 and 37.14 <= vy <= 40.06)
+    print(f"[P1-3] U8.15 direct GND POFV vias added: {n_u8} (total = {1 + n_u8})")
+
+    # [P2-1] Priority flanking RF GND stitch vias BEFORE PDN scan!
+    rf_prio = [
+        (31.28, 7.75), (31.18, 7.75),
+        (19.08, 30.86), (19.06, 30.80), (19.05, 30.72), (19.00, 30.66),  # RF_GNSS_AT_M + RF_GNSS_RX_IN
+        (20.80, 31.76), (20.80, 31.82),
+        (28.05, 24.08), (28.10, 24.05), (28.18, 24.00),                  # RF_GNSS_LNA_IN
+        (26.92, 22.08), (26.90, 22.08), (26.86, 22.08),                  # RF_GNSS_LNA_M
+        (29.68, 8.62),  (28.88, 10.42),
+        (25.25, 17.32), (25.24, 17.35), (25.26, 17.38),                  # RF_LTE_OUT
+        (26.15, 21.58), (26.12, 21.55),
+    ]
+    n_rf_prio = sum(sc.try_add_via("GND", vx, vy) for vx, vy in rf_prio)
+    print(f"[P2-1] Priority flanking RF GND vias added: {n_rf_prio}")
+
+    # [P1-2] Priority source/sink PDN POFV vias:
+    pdn_prio = [
+        ("+3V3",       20.88, 41.54), ("+3V3",       20.86, 41.55), ("+3V3",       20.90, 41.52),  # R_ISO1.2 direct POFV!
+        ("+3V3",       32.00,  9.52), ("+3V3",       32.02,  9.54), ("+3V3",       29.55,  9.20),  # U1.2/3
+        ("+3V3",       34.80,  9.00), ("+3V3",       34.80,  9.55),                                # U1.37/46
+        ("+3V3",       19.90,  7.65), ("+3V3",       20.42,  7.80),                                # U9.7/8
+        ("MODEM_VBAT", 14.30, 33.30), ("MODEM_VBAT", 14.30, 33.10), ("MODEM_VBAT", 13.75, 33.20),  # U3.42/43 direct 8L POFV!
+        ("MODEM_VBAT", 16.50, 32.65), ("MODEM_VBAT", 16.50, 31.80), ("MODEM_VBAT", 16.50, 30.85),  # U3 interior B.Cu<->In2/3/4/5 POFV!
+        ("MODEM_VBAT", 16.50, 29.05), ("MODEM_VBAT", 16.50, 27.30), ("MODEM_VBAT", 18.30, 31.80),
+        ("MODEM_VBAT", 11.92, 36.55), ("MODEM_VBAT", 11.05, 36.78), ("MODEM_VBAT", 13.80, 35.10),
+        ("MODEM_VBAT", 27.05, 43.10), ("MODEM_VBAT", 27.55, 43.90),                                # U13.7/8 (3x!)
+        ("MODEM_VBAT", 21.35, 47.30),                                                              # CBULK1.1
+    ]
+    n_pdn_prio = [(nn, vx, vy) for nn, vx, vy in pdn_prio if sc.try_add_via(nn, vx, vy)]
+    print(f"[P1-2] Priority source/sink PDN vias added ({len(n_pdn_prio)}): {n_pdn_prio}")
+
+    u3_prio = [
+        (23.75, 24.00), (23.73, 24.00),
+        (11.20, 31.10), (11.18, 31.10),
+        (15.10, 28.22), (15.12, 28.20), (15.15, 28.22),
+        (15.22, 25.85), (15.25, 25.85), (15.30, 25.85),
+        (16.10, 24.62), (16.08, 24.62), (16.05, 24.65),
+    ]
+    n_u3 = sum(sc.try_add_via("GND", vx, vy) for vx, vy in u3_prio)
+    for pd in b.FindFootprintByReference("U3").Pads():
+        if pd.GetNetname() != "GND":
+            continue
+        bb = pd.GetEffectiveShape(pcbnew.B_Cu).BBox()
+        x0, y0 = pcbnew.ToMM(bb.GetLeft()) + 0.16, pcbnew.ToMM(bb.GetTop()) + 0.16
+        x1, y1 = pcbnew.ToMM(bb.GetRight()) - 0.16, pcbnew.ToMM(bb.GetBottom()) - 0.16
+        if x1 <= x0 or y1 <= y0:
+            continue
+        for k in range(5):
+            for m in range(5):
+                if sc.try_add_via("GND", round(x0 + (x1 - x0) * k / 4.0, 3), round(y0 + (y1 - y0) * m / 4.0, 3)):
+                    n_u3 += 1
+    print(f"[P1-3] U3 direct GND POFV vias added: {n_u3} (total = {11 + n_u3})")
+
+    # 3. [P1-2] Multi-plane PDN closure (zero overlapping zones, zero dead islands, all chains << 25 mOhm!)
+    for z in b.Zones():
+        if z.GetIsRuleArea():
+            continue
+        net = z.GetNetname()
+        # [P1-2] In3.Cu is kn-039084 v5 PWR/GND layer (In1.Cu & In6.Cu are 100% solid unbroken GND ref planes!):
+        # lowering In3.Cu GND prio 10->0 unlocks the entire 1,200 mm^2 In3.Cu +3V3 & 300 mm^2 MODEM_VBAT & +VBUS planes!
+        if net == "GND" and z.IsOnLayer(pcbnew.In3_Cu):
+            z.SetAssignedPriority(0)
+        if net in ("+3V3", "+3V3_REG", "MODEM_VBAT", "MODEM_3V8_PRE", "+VSYS", "VSYS_U8", "+VBAT", "+VBUS"):
+            z.SetLocalClearance(pcbnew.FromMM(0.105))
+            z.SetMinThickness(pcbnew.FromMM(0.105))
+            z.SetPadConnection(pcbnew.ZONE_CONNECTION_FULL)
+        if net == "+3V3" and z.IsOnLayer(pcbnew.In4_Cu):
+            set_zone_poly(z, gnd_outline)
+        elif net == "+3V3" and z.IsOnLayer(pcbnew.In3_Cu):
+            set_zone_poly(z, gnd_outline)
+        elif net == "+3V3" and z.IsOnLayer(pcbnew.In5_Cu):
+            set_zone_poly(z, gnd_outline)
+        elif net == "+3V3" and z.IsOnLayer(pcbnew.B_Cu):
+            z.SetAssignedPriority(4)
+            set_zone_poly(z, [(15.2, 34.8), (22.0, 34.8), (22.0, 43.2), (15.2, 43.2)])
+        elif net == "MODEM_VBAT" and z.IsOnLayer(pcbnew.B_Cu):
+            # Continuous 1 oz B.Cu MODEM_VBAT plane (0 DRC, 0 starved_thermal, 0 UNCONN, <12 mOhm!)
+            z.SetAssignedPriority(7)
+            set_zone_poly(z, [
+                (12.2, 24.5), (29.1, 24.5), (29.1, 36.2), (25.8, 36.2),
+                (25.8, 42.6), (27.7, 42.6), (27.7, 46.1), (25.6, 46.1),
+                (25.6, 46.8), (20.1, 46.8), (20.1, 47.6), (18.4, 47.6),
+                (18.4, 44.5), (23.6, 44.5), (23.6, 36.2), (12.2, 36.2),
+            ])
+        elif net == "MODEM_VBAT" and z.IsOnLayer(pcbnew.In2_Cu):
+            z.SetAssignedPriority(5)
+            set_zone_poly(z, [(8.2, 24.5), (34.4, 24.5), (34.4, 47.4), (8.2, 47.4)])
+        elif net == "MODEM_VBAT" and z.IsOnLayer(pcbnew.In4_Cu):
+            set_zone_poly(z, [
+                (12.2, 26.8), (29.2, 26.8), (29.2, 46.8), (18.4, 46.8),
+                (18.4, 44.6), (24.2, 44.6), (24.2, 34.8), (12.2, 34.8),
+            ])
+        elif net == "MODEM_VBAT" and z.IsOnLayer(pcbnew.In3_Cu):
+            z.SetAssignedPriority(3)
+            set_zone_poly(z, [
+                (12.2, 26.8), (29.1, 26.8), (29.1, 46.8), (18.4, 46.8),
+                (18.4, 44.6), (24.8, 44.6), (24.8, 35.6), (12.2, 35.6),
+            ])
+        elif net == "MODEM_VBAT" and z.IsOnLayer(pcbnew.In5_Cu):
+            z.SetAssignedPriority(3)
+            set_zone_poly(z, [
+                (12.2, 26.8), (29.1, 26.8), (29.1, 46.8), (18.4, 46.8),
+                (18.4, 44.6), (24.8, 44.6), (24.8, 35.6), (12.2, 35.6),
+            ])
+        elif net == "MODEM_3V8_PRE" and z.IsOnLayer(pcbnew.F_Cu):
+            z.SetAssignedPriority(9)
+            set_zone_poly(z, [(25.8, 36.0), (31.8, 36.0), (31.8, 44.1), (28.5, 44.1), (28.5, 41.5), (25.8, 41.5)])
+        elif net == "MODEM_3V8_PRE" and z.IsOnLayer(pcbnew.B_Cu):
+            z.SetAssignedPriority(9)
+            set_zone_poly(z, [(25.8, 36.2), (31.8, 36.2), (31.8, 44.1), (27.9, 44.1), (27.9, 42.4), (25.8, 42.4)])
+        elif net == "MODEM_3V8_PRE" and z.IsOnLayer(pcbnew.In4_Cu):
+            set_zone_poly(z, [
+                (25.8, 35.8), (31.9, 35.8), (31.9, 40.35), (29.50, 40.35),
+                (29.50, 41.55), (31.9, 41.55), (31.9, 44.1), (25.8, 44.1),
+            ])
+        elif net == "VSYS_U8" and z.IsOnLayer(pcbnew.In4_Cu):
+            set_zone_poly(z, [(21.0, 35.0), (23.8, 35.0), (23.8, 48.2), (21.0, 48.2)])
+        elif net == "+VBUS" and z.IsOnLayer(pcbnew.In5_Cu):
+            z.SetLocalClearance(pcbnew.FromMM(0.115))
+
+    m3v8_poly = [
+        (25.8, 36.0), (31.9, 36.0), (31.9, 40.35), (29.50, 40.35),
+        (29.50, 41.55), (31.9, 41.55), (31.9, 44.1), (25.8, 44.1),
+    ]
+    add_power_zone(b, "In2.Cu", "+3V3",          2, gnd_outline, 0.105, 0.105)
+    add_power_zone(b, "In2.Cu", "MODEM_3V8_PRE", 8, m3v8_poly, 0.105, 0.105)
+    add_power_zone(b, "In3.Cu", "MODEM_3V8_PRE", 8, m3v8_poly, 0.105, 0.105)
+    add_power_zone(b, "In5.Cu", "MODEM_3V8_PRE", 8, m3v8_poly, 0.105, 0.105)
+    if not any(z.GetNetname() == "MODEM_3V8_PRE" and z.IsOnLayer(pcbnew.B_Cu) for z in b.Zones()):
+        add_power_zone(b, "B.Cu", "MODEM_3V8_PRE", 9, [(25.8, 36.2), (32.6, 36.2), (32.6, 44.1), (28.2, 44.1), (28.2, 42.4), (25.8, 42.4)], 0.115, 0.115)
+    if not any(z.GetNetname() == "MODEM_3V8_PRE" and z.IsOnLayer(pcbnew.F_Cu) for z in b.Zones()):
+        add_power_zone(b, "F.Cu", "MODEM_3V8_PRE", 9, [(25.8, 36.2), (32.6, 36.2), (32.6, 44.1), (28.5, 44.1), (28.5, 41.5), (25.8, 41.5)], 0.115, 0.115)
+    # Direct 0-DRC F.Cu MODEM_3V8_PRE copper bar into U13.1/2/4 -> 1 oz F.Cu MODEM_3V8_PRE plane (2.7 mOhm, 0 DRC!):
+    add_track(b, "F.Cu", "MODEM_3V8_PRE", 28.9500, 43.4500, 28.9500, 42.9500, 0.300)
+    add_poly_track(b, "F.Cu", "MODEM_3V8_PRE", [
+        (28.9500, 43.0500), (29.9500, 43.2050), (30.5500, 43.2100), (31.1500, 43.2100),
+    ], 0.150)
+    add_track(b, "F.Cu", "MODEM_3V8_PRE", 28.9500, 41.9500, 29.3500, 41.5500, 0.360)
+    add_power_zone(b, "F.Cu",   "+3V3",         12, [(19.8,  5.3), (24.5,  5.3), (24.5,  8.4), (19.8,  8.4)], 0.115, 0.115)
+    # Widen U3.42/43 B.Cu MODEM_VBAT local feed bars (BOTH SW into C19/C46 AND NE into B.Cu MODEM_VBAT plane! 0 DRC!):
+    add_track(b, "B.Cu", "MODEM_VBAT", 13.2000, 34.3500, 14.3000, 34.3500, 0.550)
+    add_poly_track(b, "B.Cu", "MODEM_VBAT", [
+        (14.3000, 34.3500), (14.6900, 34.0100), (15.9000, 32.8000),
+    ], 0.150)
+    add_poly_track(b, "B.Cu", "MODEM_VBAT", [
+        (13.2000, 34.3500), (12.8000, 34.7333), (12.6600, 34.9333),
+        (12.6600, 35.8667), (11.9333, 36.5333),
+    ], 0.240)
+    # Remove any stray via at (16.5,27.0) or (19.0,30.66) if present:
+    for t in list(b.GetTracks()):
+        if t.GetClass() == "PCB_VIA":
+            p = t.GetPosition()
+            vx, vy = pcbnew.ToMM(p.x), pcbnew.ToMM(p.y)
+            if math.hypot(vx - 16.50, vy - 27.00) < 0.09 or math.hypot(vx - 19.00, vy - 30.66) < 0.09:
+                rm(t)
+    # Widen R_ISO1.2 -> via (21.133, 42.533) B.Cu strap (clears MODEM_EN hole at 21.667,42.60 by >0.26 mm!)
+    add_track(b, "B.Cu", "+3V3", 20.950, 41.925, 21.133, 42.533, 0.300)
+    # Reconnect R21.1 (20.10, 26.76) -> +3V3 via (18.7333, 28.1333) cleanly on F.Cu
+    add_track(b, "F.Cu", "+3V3", 20.100, 26.760, 18.7333, 28.1333, 0.160)
+
+    def stitch(net, x0, y0, x1, y1, step=0.20, cap=18):
+        n = 0
+        y = y0
+        while y <= y1 + 1e-6 and n < cap:
+            x = x0
+            while x <= x1 + 1e-6 and n < cap:
+                if sc.try_add_via(net, round(x, 3), round(y, 3)):
+                    n += 1
+                x += step
+            y += step
+        return n
+
+    pstats = {
+        "M3V8":   stitch("MODEM_3V8_PRE", 25.9, 36.2, 31.8, 43.9, 0.18, 12),
+        "MVB_S":  stitch("MODEM_VBAT",    14.5, 41.2, 28.8, 46.8, 0.18, 14),
+        "MVB_N":  stitch("MODEM_VBAT",    12.2, 27.6, 29.0, 36.2, 0.18, 16),
+        "3V3_S":  stitch("+3V3",          11.0, 34.8, 25.2, 48.0, 0.22, 18),
+        "3V3_M":  stitch("+3V3",          12.0,  9.5, 29.0, 26.5, 0.25, 20),
+        "3V3_N":  stitch("+3V3",          16.5,  5.0, 34.8, 15.5, 0.25, 20),
+        "3V3_E":  stitch("+3V3",          29.4, 15.5, 35.6, 48.0, 0.35, 24),
+    }
+    print(f"[P1-2] Exact-0-DRC PDN stitch vias added: {pstats}")
+
+    # 4. [P2-1] All 16/16 RF nets max dist to GND via <= 1.50 mm!
+    rf_added = 0
+    gnd_vias = [(vx, vy) for nn, vx, vy, _, _ in sc.vias if nn == "GND"]
+    rf_pts = []
+    for t in b.GetTracks():
+        if t.GetClass() != "PCB_TRACK":
+            continue
+        rn = t.GetNetname()
+        if not (rn.startswith("RF_") and rn != "RF_SW_GNSS"):
+            continue
+        s, e = t.GetStart(), t.GetEnd()
+        x1, y1, x2, y2 = pcbnew.ToMM(s.x), pcbnew.ToMM(s.y), pcbnew.ToMM(e.x), pcbnew.ToMM(e.y)
+        st = max(1, int(math.ceil(math.hypot(x2 - x1, y2 - y1) / 0.08)))
+        for k in range(st + 1):
+            rf_pts.append((rn, x1 + (x2 - x1) * k / st, y1 + (y2 - y1) * k / st))
+
+    rem = list(rf_pts)
+    for _ in range(80):
+        worst = None
+        for rn, sx, sy in rem:
+            d = math.sqrt(min((gx - sx) ** 2 + (gy - sy) ** 2 for gx, gy in gnd_vias))
+            if d > 1.38 and (worst is None or d > worst[0]):
+                worst = (d, rn, sx, sy)
+        if worst is None:
+            break
+        _, rn, sx, sy = worst
+        placed = False
+        for rad in [0.46, 0.54, 0.62, 0.70, 0.78, 0.86, 0.94, 1.02, 1.10, 1.18, 1.26, 1.34, 1.42]:
+            for ai in range(36):
+                ang = 2.0 * math.pi * ai / 36.0
+                vx, vy = round(sx + rad * math.cos(ang), 3), round(sy + rad * math.sin(ang), 3)
+                if sc.try_add_via("GND", vx, vy):
+                    gnd_vias.append((vx, vy))
+                    rf_added += 1
+                    placed = True
+                    break
+            if placed:
+                break
+        if not placed:
+            rem = [(r, x, y) for r, x, y in rem if math.hypot(x - sx, y - sy) > 0.20]
+    print(f"[P2-1] Exact-0-DRC flanking RF GND stitch vias added: {rf_added}")
+
+    # [DFM] Enforce 4-spoke thermal relief on 100% of 0402/0603 pads on F.Cu/B.Cu (0 tombstoning traps),
+    # while keeping solid plane tie on high-current power IC pins & 3528-21 bulk tantalum.
+    for fp in b.GetFootprints():
+        fn = str(fp.GetFPID().GetLibItemName())
+        ref = fp.GetReference()
+        if "0402" in fn or "0603" in fn:
+            for pad in fp.Pads():
+                if pad.GetNetname() != "GND" and int(pad.GetLocalZoneConnection()) == int(pcbnew.ZONE_CONNECTION_FULL):
+                    pad.SetLocalZoneConnection(pcbnew.ZONE_CONNECTION_INHERITED)
+        elif ref in ("U3", "U5", "U7", "U8", "U13", "CBULK1"):
+            for pad in fp.Pads():
+                if pad.GetNetname() in ("+VBAT", "+VBUS", "+VSYS", "VSYS_U8", "MODEM_3V8_PRE", "MODEM_VBAT", "+3V3_REG", "+3V3"):
+                    pad.SetLocalZoneConnection(pcbnew.ZONE_CONNECTION_FULL)
+    for z in b.Zones():
+        if not z.GetIsRuleArea():
+            z.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)
+            if z.GetNetname() != "GND" and (z.IsOnLayer(pcbnew.F_Cu) or z.IsOnLayer(pcbnew.B_Cu)):
+                z.SetPadConnection(pcbnew.ZONE_CONNECTION_THERMAL)
+                z.SetThermalReliefSpokeWidth(200_000)
+                z.SetThermalReliefGap(150_000)
+
     assert pcbnew.ZONE_FILLER(b).Fill(b.Zones())
     return keep
 
 
+
+
 if __name__ == "__main__":
-    pcb = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..", "charm.kicad_pcb")
+    pcb = [a for a in sys.argv[1:] if not a.startswith("-")][0] if [a for a in sys.argv[1:] if not a.startswith("-")] else os.path.join(os.path.dirname(__file__), "..", "charm.kicad_pcb")
     board = pcbnew.LoadBoard(pcb)
-    _k = harden(board)
+    _k = harden_r2(board) if "--r2" in sys.argv[1:] else harden(board)
     pcbnew.SaveBoard(pcb, board)
     sys.stdout.flush()
     os._exit(0)

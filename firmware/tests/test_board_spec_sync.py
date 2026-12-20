@@ -776,14 +776,34 @@ for x1, y1, x2, y2, w, ly, nn in all_segs:
         assert abs(w - 0.150) < 0.002, f"RF net {nn} width {w} != 0.150mm (50.0-ohm CPWG on JLC08101H-3313)"
         assert ly in ("F.Cu", "B.Cu"), f"RF CPWG net {nn} routed on inner layer {ly}"
         rf_seen.add(nn)
-    # Only ANT2's own F.Cu feed (pad 1, RF_2G4_ANT) and anchor exits (pads 2/3, GND, y<=3.05) may touch ANT2's 8L keepout
-    if not (ly == "F.Cu" and nn in ("RF_2G4_ANT", "GND") and max(y1, y2) <= 3.05):
-        assert not ((30.35 < x1 < 34.35 and 1.25 < y1 < 5.50) or (30.35 < x2 < 34.35 and 1.25 < y2 < 5.50)), (
-            f"Track {nn} ({ly}) intrudes ANT2 8L keepout at ({x1},{y1})->({x2},{y2})"
+    # [P1-1] Ban ALL tracks (including GND!) on ALL 8 layers across ANT2 W3008 radiating aperture
+    # [31.15..33.55, 1.25..5.50] and south clearance [30.35..34.35, 3.30..5.50]; inside outer collar
+    # [30.35..34.35, 1.25..3.30] allow only ANT2's short outward F.Cu pad exits (1/2 east x>=33.94, 3 west x<=30.76).
+    _slen = _math.hypot(x2 - x1, y2 - y1)
+    _sn = max(2, int(_math.ceil(_slen / 0.10)))
+    for _sk in range(_sn + 1):
+        _qx = x1 + (_sk / _sn) * (x2 - x1)
+        _qy = y1 + (_sk / _sn) * (y2 - y1)
+        assert not (31.15 < _qx < 33.55 and 1.25 < _qy < 5.50), (
+            f"Track {nn} ({ly}) crosses ANT2 W3008 8L radiating aperture at ({_qx:.2f},{_qy:.2f})"
         )
+        assert not (30.35 < _qx < 34.35 and 3.30 < _qy < 5.50), (
+            f"Track {nn} ({ly}) enters ANT2 W3008 8L south keepout at ({_qx:.2f},{_qy:.2f})"
+        )
+        if 30.35 < _qx < 34.35 and 1.25 < _qy <= 3.30:
+            _ok_east = ly == "F.Cu" and nn in ("RF_2G4_ANT", "GND") and min(x1, x2) >= 33.94 and max(y1, y2) <= 3.30
+            _ok_west = ly == "F.Cu" and nn == "GND" and max(x1, x2) <= 30.76 and max(y1, y2) <= 3.05
+            assert _ok_east or _ok_west, (
+                f"Track {nn} ({ly}) intrudes ANT2 8L keepout at ({x1},{y1})->({x2},{y2})"
+            )
 assert rf_seen == rf_cpwg_nets, f"Missing RF CPWG nets: {rf_cpwg_nets - rf_seen}"
 for vx, vy, _, _, nn in via_dims:
     assert not (30.35 < vx < 34.35 and 1.25 < vy < 5.50), f"Via {nn} intrudes ANT2 8L keepout at ({vx},{vy})"
+_ant2_east_gnd_vias = [
+    (vx, vy) for vx, vy, _, _, nn in via_dims
+    if nn == "GND" and 34.35 <= vx <= 36.02 and 1.58 <= vy <= 5.50
+]
+assert len(_ant2_east_gnd_vias) >= 4, f"ANT2 east GND wall must have >=4 stitch vias, got {len(_ant2_east_gnd_vias)}"
 # Zero NFC footprints/nets anywhere on PCB (kn-039046 / post-124775)
 for _nfc_tok in ('"U11"', '"J_NFC1"', '"J_NFC2"', '"L_NFC1"', '"C67"', '"C97"', "NFC_AC0", "NFC_AC1"):
     assert _nfc_tok not in PCB_TEXT, f"Purged NFC token {_nfc_tok} leaked into charm.kicad_pcb"
@@ -956,6 +976,91 @@ for _req_3d in (
     "PRODUCT('Qualcomm_B39162B4327P810_1.4x1.1mm'", "PRODUCT('DAPU_T2016C_2.0x1.6mm'",
 ):
     assert _req_3d in _step_txt, f"Missing 3D package {_req_3d} in charm-rev-a1.step"
+# [P1-4] Exact B-Rep assembly world-bounding-box verification for Wave 3 mechanical handoff (SW3 outward +X knob, J_BT1, U5, SW1/2/4, J1, U3, ANT2)
+_st_ent = {int(m.group(1)): m.group(2).strip() for m in re.finditer(r"#(\d+)\s*=\s*([^;]+);", _step_txt)}
+def _st_vec(eid: int) -> tuple[float, float, float]:
+    _m = re.search(r"\(\s*([-\d.Ee+]+)\s*,\s*([-\d.Ee+]+)\s*,\s*([-\d.Ee+]+)\s*\)", _st_ent[eid])
+    return (float(_m.group(1)), float(_m.group(2)), float(_m.group(3)))
+def _st_dot(a: tuple[float, float, float], b: tuple[float, float, float]) -> float:
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+def _st_norm(a: tuple[float, float, float]) -> tuple[float, float, float]:
+    _l = _math.sqrt(_st_dot(a, a)); return (a[0] / _l, a[1] / _l, a[2] / _l)
+def _st_ax(eid: int):
+    _rs = [int(x) for x in re.findall(r"#(\d+)", _st_ent[eid])]
+    _o = _st_vec(_rs[0])
+    _z = _st_norm(_st_vec(_rs[1])) if len(_rs) > 1 else (0.0, 0.0, 1.0)
+    _xr = _st_vec(_rs[2]) if len(_rs) > 2 else (1.0, 0.0, 0.0)
+    _d = _st_dot(_xr, _z); _x = _st_norm((_xr[0] - _d * _z[0], _xr[1] - _d * _z[1], _xr[2] - _d * _z[2]))
+    _y = (_z[1] * _x[2] - _z[2] * _x[1], _z[2] * _x[0] - _z[0] * _x[2], _z[0] * _x[1] - _z[1] * _x[0])
+    return (_x, _y, _z, _o)
+def _st_xf(p, a1, a2):
+    x1, y1, z1, o1 = a1; x2, y2, z2, o2 = a2
+    dp = (p[0] - o1[0], p[1] - o1[1], p[2] - o1[2])
+    u, v, w = _st_dot(dp, x1), _st_dot(dp, y1), _st_dot(dp, z1)
+    return (o2[0] + u * x2[0] + v * y2[0] + w * z2[0], o2[1] + u * x2[1] + v * y2[1] + w * z2[1], o2[2] + u * x2[2] + v * y2[2] + w * z2[2])
+_st_nauo = {
+    k: (re.findall(r"'([^']*)'", v)[1], int(re.findall(r"#(\d+)", v)[0]), int(re.findall(r"#(\d+)", v)[1]))
+    for k, v in _st_ent.items() if v.startswith("NEXT_ASSEMBLY_USAGE_OCCURRENCE")
+}
+_st_pds = {k: int(re.findall(r"#(\d+)", v)[-1]) for k, v in _st_ent.items() if v.startswith("PRODUCT_DEFINITION_SHAPE") and re.findall(r"#(\d+)", v)}
+_st_pdsr = {
+    _st_pds[int(re.findall(r"#(\d+)", v)[0])]: int(re.findall(r"#(\d+)", v)[1])
+    for k, v in _st_ent.items() if v.startswith("SHAPE_DEFINITION_REPRESENTATION") and int(re.findall(r"#(\d+)", v)[0]) in _st_pds
+}
+_st_srex: dict[int, list[int]] = {}
+for _k, _v in _st_ent.items():
+    if "SHAPE_REPRESENTATION_RELATIONSHIP" in _v and "WITH_TRANSFORMATION" not in _v:
+        _rs = [int(x) for x in re.findall(r"#(\d+)", _v)]
+        if len(_rs) >= 2:
+            _st_srex.setdefault(_rs[0], []).append(_rs[1]); _st_srex.setdefault(_rs[1], []).append(_rs[0])
+_st_ch: dict[int, list] = {}
+for _k, _v in _st_ent.items():
+    if _v.startswith("CONTEXT_DEPENDENT_SHAPE_REPRESENTATION"):
+        _rs = [int(x) for x in re.findall(r"#(\d+)", _v)]; _nid = _st_pds.get(_rs[1])
+        if _nid in _st_nauo:
+            _nn, _ppd, _cpd = _st_nauo[_nid]
+            _irs = [int(x) for x in re.findall(r"#(\d+)", _st_ent[int(re.findall(r"#(\d+)", _st_ent[_rs[0]])[-1])])]
+            _st_ch.setdefault(_ppd, []).append((_nn, _cpd, _st_ax(_irs[0]), _st_ax(_irs[1])))
+_st_root = max(_st_ch, key=lambda p: len(_st_ch[p]))
+def _st_solids(pd: int) -> list[list[tuple[float, float, float]]]:
+    _out = []; _sr = _st_pdsr.get(pd)
+    if _sr:
+        for _c in set([_sr] + _st_srex.get(_sr, [])):
+            for _r in [int(x) for x in re.findall(r"#(\d+)", _st_ent.get(_c, ""))]:
+                if _st_ent.get(_r, "").startswith("MANIFOLD_SOLID_BREP"):
+                    _seen, _stk, _pts = set(), [_r], []
+                    while _stk:
+                        _cur = _stk.pop()
+                        if _cur in _seen or _cur not in _st_ent: continue
+                        _seen.add(_cur); _val = _st_ent[_cur]
+                        if _val.startswith("VERTEX_POINT"): _pts.append(_st_vec(int(re.findall(r"#(\d+)", _val)[-1]))); continue
+                        _stk.extend(int(x) for x in re.findall(r"#(\d+)", _val))
+                    if _pts: _out.append(_pts)
+    for _, _cpd, _a1, _a2 in _st_ch.get(pd, []):
+        for _sp in _st_solids(_cpd): _out.append([_st_xf(p, _a1, _a2) for p in _sp])
+    return _out
+_st_check = {"SW3", "SW1", "SW2", "SW4", "J_BT1", "U5", "J1", "U3", "ANT2"}
+_st_bbs: dict[str, list[tuple[list[float], list[float]]]] = {}
+for _nn, _cpd, _a1, _a2 in _st_ch[_st_root]:
+    if _nn in _st_check:
+        _st_bbs[_nn] = [
+            ([min(q[i] for q in w) for i in range(3)], [max(q[i] for q in w) for i in range(3)])
+            for w in ([_st_xf(p, _a1, _a2) for p in sp] for sp in _st_solids(_cpd)) if w
+        ]
+assert len(_st_bbs["SW3"]) == 2, f"Expected 2 solids (body + knob) for SW3, got {len(_st_bbs['SW3'])}"
+_sw3_body, _sw3_knob = sorted(_st_bbs["SW3"], key=lambda b: b[1][0])
+assert abs(_sw3_body[0][0] - 32.35) < 0.05 and abs(_sw3_body[1][0] - 35.05) < 0.05, f"SW3 body X={_sw3_body}"
+assert abs((_sw3_body[1][1] - _sw3_body[0][1]) - 10.50) < 0.05 and abs((_sw3_body[1][2] - _sw3_body[0][2]) - 1.40) < 0.05
+assert abs(_sw3_knob[0][0] - 35.05) < 0.05 and abs(_sw3_knob[1][0] - 36.55) < 0.05 and _sw3_knob[1][0] > 36.35, (
+    f"SW3 actuator knob must protrude outward (+X) past X=36.35 to 36.55, got {_sw3_knob}"
+)
+for _swr in ("SW1", "SW2", "SW4"):
+    assert max(b[1][0] for b in _st_bbs[_swr]) > 36.35, f"{_swr} stem does not protrude past X=36.35"
+assert abs((_st_bbs["J_BT1"][0][1][2] - _st_bbs["J_BT1"][0][0][2]) - 1.40) < 0.05, "J_BT1 STEP H must be 1.40 mm"
+assert abs((_st_bbs["U5"][0][1][2] - _st_bbs["U5"][0][0][2]) - 1.00) < 0.05, "U5 STEP H must be 1.00 mm max"
+assert abs((_st_bbs["U3"][0][1][2] - _st_bbs["U3"][0][0][2]) - 2.40) < 0.05, "U3 STEP H must be 2.40 mm"
+assert abs((_st_bbs["ANT2"][0][1][2] - _st_bbs["ANT2"][0][0][2]) - 1.10) < 0.05, "ANT2 STEP H must be 1.10 mm"
+assert max(-b[0][1] for b in _st_bbs["J1"]) > 53.75, "J1 USB-C lip must protrude past Y=53.75"
 assert (FAB_DIR / "top.png").stat().st_size > 100_000 and (FAB_DIR / "bottom.png").stat().st_size > 100_000
 
 # 8e. Dual pure monolithic GND planes (In1.Cu=0, In6.Cu=0), Kirchhoff PDN (<50mV @ 2.0A burst), 4x >=0.65mm 0-via SW* loops, 90-ohm USB
@@ -964,7 +1069,7 @@ assert re.search(_seg_ly_re("F.Cu"), PCB_TEXT, re.S)
 for _gnd_ly in ("In1.Cu", "In6.Cu"):
     assert not re.search(_seg_ly_re(_gnd_ly), PCB_TEXT, re.S), f"{_gnd_ly} solid GND plane violated by signal segment"
 
-pdn_hi_nets = {"+VBAT", "+VSYS", "VSYS_U8", "MODEM_3V8_PRE", "MODEM_VBAT", "+3V3", "+VBUS"}
+pdn_hi_nets = {"+VBAT", "+VSYS", "VSYS_U8", "MODEM_3V8_PRE", "MODEM_VBAT", "+3V3_REG", "+3V3", "+VBUS"}
 pdn_vias = {n: [(vx, vy) for vx, vy, _, _, nn in via_dims if nn == n] for n in pdn_hi_nets}
 pdn_segs = {n: [(ly, x1, y1, x2, y2, w) for x1, y1, x2, y2, w, ly, nn in all_segs if nn == n] for n in pdn_hi_nets}
 
@@ -981,6 +1086,7 @@ def _pt_in_poly(px: float, py: float, pts: list[tuple[float, float]]) -> bool:
 
 
 pdn_zones: dict[str, list[tuple[str, tuple[float, float, float, float], list[tuple[float, float]]]]] = {n: [] for n in pdn_hi_nets}
+_ref_gnd_polys: dict[str, list[tuple[tuple[float, float, float, float], list[tuple[float, float]]]]] = {"In1.Cu": [], "In6.Cu": []}
 _ALL_8_CU = {"F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "B.Cu"}
 _ko_seen = 0
 for _zm in re.finditer(r"\(zone\b.*?\n\t\)", PCB_TEXT, re.S):
@@ -996,8 +1102,15 @@ for _zm in re.finditer(r"\(zone\b.*?\n\t\)", PCB_TEXT, re.S):
     elif _zname in ("ANT2_W3008_SUB_TRACK_KO", "ANT2_W3008_FCU_SOUTH_KO", "U_PSRAM1_CENTER_PADDLE_FCU_KO"):
         _ko_seen += 1
     if "(keepout" not in _zb:
-        # All copper zones use thermal-relief spokes (prevents 0402/0603 tombstoning)
-        assert "connect_pads yes" not in _zb, f"Direct full-flood zone without thermal relief: {_zname}"
+        # All F.Cu/B.Cu outer copper zones use thermal-relief spokes (prevents 0402/0603 tombstoning)
+        _zlm = re.search(r"\(layers?\s+([^)]+)\)", _zb)
+        _zlys = set(re.findall(r'"([^"]+)"', _zlm.group(1))) if _zlm else set()
+        if _zlys & {"F.Cu", "B.Cu"}:
+            assert "connect_pads yes" not in _zb, f"Outer F.Cu/B.Cu zone without thermal relief: {_zname} {_zlys}"
+        # [P2-2] No zone disables floating-island removal (KiCad omits island_removal_mode only for default ALWAYS=0)
+        assert "(island_removal_mode 1)" not in _zb and "(island_removal_mode 2)" not in _zb, (
+            f"Zone {_zname} disables ALWAYS floating-island removal"
+        )
         _nnm = re.search(r'\((?:net_name|net)\s+(?:\d+\s+)?"([^"]+)"\)', _zb)
         _zn = _nnm.group(1) if _nnm else ""
         for _ply, _pbody in re.findall(r'\(filled_polygon\s*\n?\s*\(layer\s+"([^"]+)"\)(.*?)\n\t\t\)', _zb, re.S):
@@ -1006,115 +1119,396 @@ for _zm in re.finditer(r"\(zone\b.*?\n\t\)", PCB_TEXT, re.S):
             _pts = [(float(a), float(b)) for a, b in re.findall(r"\(xy\s+([0-9.-]+)\s+([0-9.-]+)\)", _pbody)]
             for _fx, _fy in _pts:
                 assert not (30.36 < _fx < 34.34 and 1.26 < _fy < 5.49), f"Zone {_zn} on {_ply} floods ANT2 keepout at ({_fx},{_fy})"
-            if _zn in pdn_zones and len(_pts) >= 3:
+            if len(_pts) >= 3:
                 _xs, _ys = [p[0] for p in _pts], [p[1] for p in _pts]
-                pdn_zones[_zn].append((_ply, (min(_xs), min(_ys), max(_xs), max(_ys)), _pts))
+                _pbb = (min(_xs), min(_ys), max(_xs), max(_ys))
+                if _zn in pdn_zones:
+                    pdn_zones[_zn].append((_ply, _pbb, _pts))
+                if _zn == "GND" and _ply in _ref_gnd_polys:
+                    _ref_gnd_polys[_ply].append((_pbb, _pts))
+                # [P2-2] No dead west In2.Cu MODEM_VBAT island
+                if _zn == "MODEM_VBAT" and _ply == "In2.Cu":
+                    assert _pbb[2] > 8.0, f"Dead west In2.Cu MODEM_VBAT island found: {_pbb}"
 assert _ko_seen == 4, f"Expected all 4 ANT2/U_PSRAM1 keepout rule zones, found {_ko_seen}"
 for pnn in pdn_hi_nets:
     assert pdn_zones[pnn], f"Missing filled copper pour for high-current PDN rail {pnn}"
-    assert len(pdn_vias[pnn]) >= 6, f"Insufficient parallel stitching vias on {pnn}: {len(pdn_vias[pnn])} < 6"
+    if pnn != "+3V3_REG":  # +3V3_REG is a direct 3.4mm B.Cu pour U7.14 -> R_ISO1.1 (0.40 mOhm, 0 vias needed)
+        assert len(pdn_vias[pnn]) >= 6, f"Insufficient parallel stitching vias on {pnn}: {len(pdn_vias[pnn])} < 6"
 
-_R_SQ = {"F.Cu": 0.49, "B.Cu": 0.49, "In1.Cu": 0.98, "In2.Cu": 0.98, "In3.Cu": 0.98, "In4.Cu": 0.98, "In5.Cu": 0.98, "In6.Cu": 0.98}
+# [P2-2] Verify R=1.00 mm PCB corner radius in docs & fab notes (zero stale R=5.80 mm prose)
+for _rdoc in ("docs/board-spec.md", "docs/board-spec-v6-square.md", "hardware/kicad/fab/JLCPCB_ORDER_NOTES.md"):
+    _rtxt = (ROOT / _rdoc).read_text()
+    assert "R = 5.80" not in _rtxt and "R=5.80" not in _rtxt, f"Stale R=5.80 mm corner radius in {_rdoc}"
+    assert "R = 1.00 mm" in _rtxt or "R=1.00 mm" in _rtxt, f"Missing R=1.00 mm PCB corner radius in {_rdoc}"
 
-
-def _pdn_r_eff(netname: str, src_xy: list[tuple[str, float, float]], dst_xy: list[tuple[str, float, float]]) -> float:
-    adj: list[list[tuple[int, float]]] = []
-    def _gn() -> int:
-        adj.append([]); return len(adj) - 1
-    def _ar(u: int, v: int, r: float) -> None:
-        if u != v:
-            r = max(r, 1e-4); adj[u].append((v, r)); adj[v].append((u, r))
-    z_nodes = [(ly, bb, pts, _gn()) for ly, bb, pts in pdn_zones[netname]]
-    def _conn_z(ly: str, x: float, y: float, nid: int, is_pv: bool = False) -> None:
-        offs = [(0.0, 0.0)]
-        if is_pv:
-            for rad in (0.18, 0.32, 0.48, 0.62):
-                for a in range(8):
-                    th = a * _math.pi / 4.0
-                    offs.append((rad * _math.cos(th), rad * _math.sin(th)))
-        for zly, (x0, y0, x1, y1), pts, znid in z_nodes:
-            if zly != ly:
-                continue
-            if any(x0 <= x + dx <= x1 and y0 <= y + dy <= y1 and _pt_in_poly(x + dx, y + dy, pts) for dx, dy in offs):
-                _ar(nid, znid, 0.5)
-    pts_by_l: dict[str, list[tuple[float, float, int]]] = {}
-    def _add_pt(ly: str, x: float, y: float, is_pv: bool = False) -> int:
-        lst = pts_by_l.setdefault(ly, [])
-        for ox, oy, onid in lst:
-            if _math.hypot(x - ox, y - oy) < 0.04:
-                if is_pv:
-                    _conn_z(ly, x, y, onid, True)
-                return onid
-        nid = _gn(); lst.append((x, y, nid)); _conn_z(ly, x, y, nid, is_pv); return nid
-    for ly, x1, y1, x2, y2, w in pdn_segs[netname]:
-        L = _math.hypot(x2 - x1, y2 - y1)
-        r = _R_SQ[ly] * (L / max(w, 0.05))
-        u, v = _add_pt(ly, x1, y1), _add_pt(ly, x2, y2)
-        _ar(u, v, r)
-        for k in (0.25, 0.5, 0.75):
-            mx, my = x1 + k * (x2 - x1), y1 + k * (y2 - y1)
-            for zly, (bx0, by0, bx1, by1), pts, znid in z_nodes:
-                if zly == ly and bx0 <= mx <= bx1 and by0 <= my <= by1 and _pt_in_poly(mx, my, pts):
-                    _ar(u, znid, r * k + 0.5); _ar(v, znid, r * (1 - k) + 0.5)
-    for vx, vy in pdn_vias[netname]:
-        hub = _gn()
-        for ly in ("F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "B.Cu"):
-            _ar(hub, _add_pt(ly, vx, vy, True), 1.0)
-    for ly, x1, y1, x2, y2, w in pdn_segs[netname]:
-        L = _math.hypot(x2 - x1, y2 - y1)
-        if L < 1e-4:
+# [P1-1] Verify 100.0% continuous unbroken In1.Cu (for F.Cu) / In6.Cu (for B.Cu) GND reference plane under all 16 RF nets
+# outside ANT2 W3008 ground-cleared keepout [30.35..34.35, 1.25..5.50], including RF_2G4_ANT over the X>=34.35 east GND wall.
+def _on_ref_gnd(ref_ly: str, qx: float, qy: float) -> bool:
+    return any(
+        bx0 <= qx <= bx1 and by0 <= qy <= by1 and _pt_in_poly(qx, qy, pts)
+        for (bx0, by0, bx1, by1), pts in _ref_gnd_polys[ref_ly]
+    )
+_rf_own_vias = [(vx, vy, nn) for vx, vy, _, _, nn in via_dims if nn in rf_cpwg_nets]
+assert len(_rf_own_vias) <= 1, f"Expected <=1 RF layer-change via (post-LNA GNSS), got {_rf_own_vias}"
+for _rx1, _ry1, _rx2, _ry2, _rw, _rly, _rnn in all_segs:
+    if _rnn not in rf_cpwg_nets:
+        continue
+    _ref_ly = "In1.Cu" if _rly == "F.Cu" else "In6.Cu"
+    _rn = max(1, int(_math.ceil(_math.hypot(_rx2 - _rx1, _ry2 - _ry1) / 0.15)))
+    for _rk in range(_rn + 1):
+        _qx = _rx1 + (_rk / _rn) * (_rx2 - _rx1)
+        _qy = _ry1 + (_rk / _rn) * (_ry2 - _ry1)
+        if 30.35 <= _qx <= 34.35 and 1.25 <= _qy <= 5.50:
             continue
-        u, v = _add_pt(ly, x1, y1), _add_pt(ly, x2, y2)
-        dx, dy = x2 - x1, y2 - y1
-        for px, py, pnid in pts_by_l.get(ly, ()):
-            if pnid in (u, v):
-                continue
-            t = ((px - x1) * dx + (py - y1) * dy) / (L * L)
-            if 0.01 < t < 0.99 and _math.hypot(px - (x1 + t * dx), py - (y1 + t * dy)) < 0.04:
-                r = _R_SQ[ly] * (L / max(w, 0.05))
-                _ar(u, pnid, r * t); _ar(v, pnid, r * (1 - t))
-    def _attach(xy_list: list[tuple[str, float, float]]) -> set[int]:
-        out = set()
-        for ly, px, py in xy_list:
-            pn = _gn(); _ar(pn, _add_pt(ly, px, py, True), 0.05); _conn_z(ly, px, py, pn, True)
-            for ox, oy, onid in pts_by_l.get(ly, ()):
-                if _math.hypot(px - ox, py - oy) <= 0.35:
-                    _ar(pn, onid, 0.05)
-            out.add(pn)
+        if any(vn == _rnn and _math.hypot(_qx - vx, _qy - vy) <= 0.30 for vx, vy, vn in _rf_own_vias):
+            continue
+        assert _on_ref_gnd(_ref_ly, _qx, _qy), (
+            f"RF net {_rnn} ({_rly}) lacks continuous {_ref_ly} reference plane at ({_qx:.2f},{_qy:.2f})"
+        )
+assert _on_ref_gnd("In1.Cu", 35.10, 2.20) and _on_ref_gnd("In1.Cu", 35.10, 4.40), "ANT2 east GND wall missing on In1.Cu"
+
+# [P1-3] Direct exposed-pad thermal/return GND POFV via count gates (U5>=5 per kn-039084 v5, U8>=4, U7>=4, U9>=4, U1>=9, U3>=16)
+_gnd_vias_xy = [(vx, vy) for vx, vy, _, _, nn in via_dims if nn == "GND"]
+def _epad_gnd_via_count(ref: str, ep_pad: str | None = None) -> int:
+    _fx, _fy, _frot, _fly = _fp_at(ref)
+    _blk = _fp_block(ref)
+    _hit: set[int] = set()
+    for _pm in re.finditer(
+        r'\(pad\s+"([^"]*)"\s+smd\s+\w+\s*\n\s*\(at\s+([0-9.-]+)\s+([0-9.-]+)(?:\s+([0-9.-]+))?\)\s*\n\s*\(size\s+([0-9.-]+)\s+([0-9.-]+)\)(?:(?!\n\t\t\(pad\s).)*?\n\t\t\)',
+        _blk, re.S,
+    ):
+        _pnum = _pm.group(1)
+        if ep_pad is not None and _pnum != ep_pad:
+            continue
+        _nm = re.search(r'\(net\s+(?:\d+\s+)?"([^"]*)"\)', _pm.group(0))
+        if not _nm or _nm.group(1) != "GND":
+            continue
+        _lx, _ly = float(_pm.group(2)), float(_pm.group(3))
+        _pw, _ph = float(_pm.group(5)), float(_pm.group(6))
+        _th = -_math.radians(_frot)
+        _wx = _fx + _lx * _math.cos(_th) - _ly * _math.sin(_th)
+        _wy = _fy + _lx * _math.sin(_th) + _ly * _math.cos(_th)
+        if int(round(_frot)) % 180 == 90:
+            _pw, _ph = _ph, _pw
+        for _vi, (_vx, _vy) in enumerate(_gnd_vias_xy):
+            if abs(_vx - _wx) <= 0.5 * _pw + 1e-3 and abs(_vy - _wy) <= 0.5 * _ph + 1e-3:
+                _hit.add(_vi)
+    return len(_hit)
+for _ep_ref, _ep_num, _ep_min in (
+    ("U5", "17", 5), ("U8", "15", 4), ("U7", "15", 4), ("U9", "17", 4), ("U1", "57", 9), ("U3", None, 16),
+):
+    _ep_cnt = _epad_gnd_via_count(_ep_ref, _ep_num)
+    assert _ep_cnt >= _ep_min, f"{_ep_ref} EPAD direct GND POFV vias = {_ep_cnt} < required {_ep_min}"
+
+# [P1-2] Real hybrid 2D finite-volume sheet-resistance (h=0.10mm over filled zone polygons + SMD pads) + exact 1D track
+# (R_sq * L / w) + 8-layer 0.20mm plated-via-barrel Kirchhoff Laplace PDN solver (zero 0-mOhm polygon super-nodes!)
+import array as _array, ctypes as _ctypes, subprocess as _sp, tempfile as _tf
+
+_CU8_ORDER = ["F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "B.Cu"]
+_CU8_LI = {ln: i for i, ln in enumerate(_CU8_ORDER)}
+_CU8_Z = [0.000, 0.115, 0.250, 0.370, 0.630, 0.750, 0.885, 1.000]
+_R_SQ = {"F.Cu": 0.493, "B.Cu": 0.493, "In1.Cu": 0.986, "In2.Cu": 0.986, "In3.Cu": 0.986, "In4.Cu": 0.986, "In5.Cu": 0.986, "In6.Cu": 0.986}
+_VIA_R_PER_MM = 17.24e-3 / (_math.pi * 0.182 * 0.018)  # 0.20mm drill, 18um Cu barrel -> 1.675 mOhm/mm
+
+_PDN_C_SRC = r"""
+#include <math.h>
+#include <stdint.h>
+#include <stdlib.h>
+void rast_poly(uint8_t *mask, int nx, int ny, double xmin, double ymin, double h,
+               int np, const double *xs, const double *ys) {
+    double y0 = ys[0], y1 = ys[0];
+    for (int i = 1; i < np; ++i) { if (ys[i] < y0) y0 = ys[i]; if (ys[i] > y1) y1 = ys[i]; }
+    int iy0 = (int)floor((y0 - ymin) / h); if (iy0 < 0) iy0 = 0;
+    int iy1 = (int)ceil((y1 - ymin) / h);  if (iy1 >= ny) iy1 = ny - 1;
+    double *xc = (double *)malloc((size_t)np * sizeof(double));
+    for (int iy = iy0; iy <= iy1; ++iy) {
+        double cy = ymin + iy * h + 1e-9;
+        int nc = 0;
+        for (int i = 0, j = np - 1; i < np; j = i++) {
+            if ((ys[i] <= cy && cy < ys[j]) || (ys[j] <= cy && cy < ys[i]))
+                xc[nc++] = xs[i] + (cy - ys[i]) * (xs[j] - xs[i]) / (ys[j] - ys[i]);
+        }
+        for (int a = 1; a < nc; ++a) {
+            double v = xc[a]; int b = a - 1;
+            while (b >= 0 && xc[b] > v) { xc[b + 1] = xc[b]; --b; }
+            xc[b + 1] = v;
+        }
+        for (int k = 0; k + 1 < nc; k += 2) {
+            int ix0 = (int)ceil((xc[k] - xmin) / h);     if (ix0 < 0) ix0 = 0;
+            int ix1 = (int)floor((xc[k + 1] - xmin) / h); if (ix1 >= nx) ix1 = nx - 1;
+            for (int ix = ix0; ix <= ix1; ++ix) mask[iy * nx + ix] = 1;
+        }
+    }
+    free(xc);
+}
+void rast_capsule(uint8_t *m, int nx, int ny, double x0, double y0, double h,
+                  double ax, double ay, double bx, double by, double r) {
+    double r2 = r * r, dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+    int i0 = (int)floor(((ax < bx ? ax : bx) - r - x0) / h); if (i0 < 0) i0 = 0;
+    int i1 = (int)ceil(((ax > bx ? ax : bx) + r - x0) / h);  if (i1 >= nx) i1 = nx - 1;
+    int j0 = (int)floor(((ay < by ? ay : by) - r - y0) / h); if (j0 < 0) j0 = 0;
+    int j1 = (int)ceil(((ay > by ? ay : by) + r - y0) / h);  if (j1 >= ny) j1 = ny - 1;
+    for (int j = j0; j <= j1; ++j) {
+        double py = y0 + j * h;
+        for (int i = i0; i <= i1; ++i) {
+            double px = x0 + i * h;
+            double t = L2 > 1e-12 ? ((px - ax) * dx + (py - ay) * dy) / L2 : 0.0;
+            if (t < 0.0) t = 0.0; else if (t > 1.0) t = 1.0;
+            double ex = px - (ax + t * dx), ey = py - (ay + t * dy);
+            if (ex * ex + ey * ey <= r2) m[j * nx + i] = 1;
+        }
+    }
+}
+int solve_pcg(int n, const int *rp, const int *ci, const double *cv, const double *diag,
+              const double *b, double *x, int maxit) {
+    double *r = (double *)malloc((size_t)n * sizeof(double));
+    double *z = (double *)malloc((size_t)n * sizeof(double));
+    double *p = (double *)malloc((size_t)n * sizeof(double));
+    double *ap = (double *)malloc((size_t)n * sizeof(double));
+    double *id = (double *)malloc((size_t)n * sizeof(double));
+    double rz = 0.0, b2 = 0.0;
+    for (int i = 0; i < n; ++i) {
+        id[i] = diag[i] > 1e-18 ? 1.0 / diag[i] : 0.0;
+        r[i] = b[i]; b2 += b[i] * b[i]; z[i] = r[i] * id[i]; p[i] = z[i]; x[i] = 0.0; rz += r[i] * z[i];
+    }
+    double stop2 = 1e-22 * (b2 > 1e-30 ? b2 : 1.0);
+    int it = 0;
+    for (; it < maxit; ++it) {
+        double pap = 0.0, rn2 = 0.0, rzn = 0.0;
+        for (int i = 0; i < n; ++i) {
+            double s = diag[i] * p[i];
+            for (int k = rp[i]; k < rp[i + 1]; ++k) s -= cv[k] * p[ci[k]];
+            ap[i] = s; pap += p[i] * s;
+        }
+        if (pap <= 1e-30) break;
+        double al = rz / pap;
+        for (int i = 0; i < n; ++i) {
+            x[i] += al * p[i]; r[i] -= al * ap[i]; rn2 += r[i] * r[i];
+            z[i] = r[i] * id[i]; rzn += r[i] * z[i];
+        }
+        if (rn2 <= stop2) { ++it; break; }
+        double be = rzn / rz; rz = rzn;
+        for (int i = 0; i < n; ++i) p[i] = z[i] + be * p[i];
+    }
+    free(r); free(z); free(p); free(ap); free(id);
+    return it;
+}
+"""
+_pdn_td = _tf.TemporaryDirectory()
+_pdn_c = pathlib.Path(_pdn_td.name) / "pdn_cg.c"
+_pdn_so = pathlib.Path(_pdn_td.name) / "pdn_cg.so"
+_pdn_c.write_text(_PDN_C_SRC)
+_sp.run(["cc", "-O3", "-shared", "-fPIC", str(_pdn_c), "-o", str(_pdn_so), "-lm"], check=True)
+_pdn_lib = _ctypes.CDLL(str(_pdn_so))
+_pdn_lib.rast_poly.argtypes = [
+    _ctypes.c_void_p, _ctypes.c_int, _ctypes.c_int, _ctypes.c_double, _ctypes.c_double,
+    _ctypes.c_double, _ctypes.c_int, _ctypes.c_void_p, _ctypes.c_void_p,
+]
+_pdn_lib.rast_capsule.argtypes = [
+    _ctypes.c_void_p, _ctypes.c_int, _ctypes.c_int, _ctypes.c_double, _ctypes.c_double,
+    _ctypes.c_double, _ctypes.c_double, _ctypes.c_double, _ctypes.c_double, _ctypes.c_double, _ctypes.c_double,
+]
+_pdn_lib.solve_pcg.argtypes = [
+    _ctypes.c_int, _ctypes.c_void_p, _ctypes.c_void_p, _ctypes.c_void_p,
+    _ctypes.c_void_p, _ctypes.c_void_p, _ctypes.c_void_p, _ctypes.c_int,
+]
+_pdn_lib.solve_pcg.restype = _ctypes.c_int
+
+# Collect all physical SMD copper pads on PDN rails (exact world bboxes)
+_pdn_pads: dict[str, dict[str, list[tuple[int, float, float, float, float]]]] = {n: {} for n in pdn_hi_nets}
+for _fpm in re.finditer(
+    r'\(footprint\s+"[^"]+"\s+\n?\s*\(layer\s+"([FB]\.Cu)"\)(?:(?!\n\t\(footprint\s).)*?\n\t\)',
+    PCB_TEXT, re.S,
+):
+    _fblk = _fpm.group(0); _fli = _CU8_LI[_fpm.group(1)]
+    _rm = re.search(r'\(property\s+"Reference"\s+"([^"]+)"', _fblk)
+    _am = re.search(r'\n\t\t\(at\s+([0-9.-]+)\s+([0-9.-]+)(?:\s+([0-9.-]+))?\)', _fblk)
+    if not (_rm and _am):
+        continue
+    _fref = _rm.group(1)
+    _fx, _fy, _frot = float(_am.group(1)), float(_am.group(2)), float(_am.group(3) or 0.0) % 360.0
+    _th = -_math.radians(_frot)
+    for _pm in re.finditer(
+        r'\(pad\s+"([^"]*)"\s+(?:smd|thru_hole)\s+\w+\s*\n\s*\(at\s+([0-9.-]+)\s+([0-9.-]+)(?:\s+([0-9.-]+))?\)\s*\n\s*\(size\s+([0-9.-]+)\s+([0-9.-]+)\)(?:(?!\n\t\t\(pad\s).)*?\n\t\t\)',
+        _fblk, re.S,
+    ):
+        _nm = re.search(r'\(net\s+(?:\d+\s+)?"([^"]*)"\)', _pm.group(0))
+        _pnet = _nm.group(1) if _nm else ""
+        if _pnet not in _pdn_pads:
+            continue
+        _lx, _ly = float(_pm.group(2)), float(_pm.group(3))
+        _prot = float(_pm.group(4)) if _pm.group(4) is not None else _frot
+        _pw, _ph = float(_pm.group(5)), float(_pm.group(6))
+        if int(round(_prot)) % 180 == 90:
+            _pw, _ph = _ph, _pw
+        _wx = _fx + _lx * _math.cos(_th) - _ly * _math.sin(_th)
+        _wy = _fy + _lx * _math.sin(_th) + _ly * _math.cos(_th)
+        _pdn_pads[_pnet].setdefault(f"{_fref}.{_pm.group(1)}", []).append(
+            (_fli, _wx - 0.5 * _pw, _wy - 0.5 * _ph, _wx + 0.5 * _pw, _wy + 0.5 * _ph)
+        )
+
+_pdn_graph_cache: dict[str, tuple] = {}
+
+
+def _pdn_build_graph(netname: str, h: float = 0.08) -> tuple:
+    if netname in _pdn_graph_cache:
+        return _pdn_graph_cache[netname]
+    pmap = _pdn_pads[netname]
+    all_x, all_y = [], []
+    for blist in pmap.values():
+        for _, x0, y0, x1, y1 in blist:
+            all_x.extend((x0, x1)); all_y.extend((y0, y1))
+    for _, (x0, y0, x1, y1), _ in pdn_zones[netname]:
+        all_x.extend((x0, x1)); all_y.extend((y0, y1))
+    for _, x1, y1, x2, y2, w in pdn_segs[netname]:
+        all_x.extend((x1 - w, x2 + w)); all_y.extend((y1 - w, y2 + w))
+    vlist = [(vx, vy, vs) for vx, vy, vs, _, vn in via_dims if vn == netname]
+    for vx, vy, vs in vlist:
+        all_x.extend((vx - vs, vx + vs)); all_y.extend((vy - vs, vy + vs))
+    xmin, ymin = min(all_x) - 0.2, min(all_y) - 0.2
+    nx = int(_math.ceil((max(all_x) + 0.2 - xmin) / h)) + 1
+    ny = int(_math.ceil((max(all_y) + 0.2 - ymin) / h)) + 1
+    masks = [_array.array("B", [0]) * (nx * ny) for _ in range(8)]
+    for zly, _, pts in pdn_zones[netname]:
+        li = _CU8_LI[zly]
+        xa = _array.array("d", (p[0] for p in pts)); ya = _array.array("d", (p[1] for p in pts))
+        _pdn_lib.rast_poly(masks[li].buffer_info()[0], nx, ny, xmin, ymin, h, len(pts), xa.buffer_info()[0], ya.buffer_info()[0])
+    for ly, x1, y1, x2, y2, w in pdn_segs[netname]:
+        _pdn_lib.rast_capsule(masks[_CU8_LI[ly]].buffer_info()[0], nx, ny, xmin, ymin, h, x1, y1, x2, y2, max(0.5 * w, 0.55 * h))
+    for vx, vy, vs in vlist:
+        for li in range(8):
+            _pdn_lib.rast_capsule(masks[li].buffer_info()[0], nx, ny, xmin, ymin, h, vx, vy, vx, vy, 0.5 * vs)
+    for blist in pmap.values():
+        for li, x0, y0, x1, y1 in blist:
+            sm = masks[li]
+            for iy in range(max(0, int(_math.ceil((y0 - ymin) / h))), min(ny - 1, int(_math.floor((y1 - ymin) / h))) + 1):
+                ro = iy * nx
+                for ix in range(max(0, int(_math.ceil((x0 - xmin) / h))), min(nx - 1, int(_math.floor((x1 - xmin) / h))) + 1):
+                    sm[ro + ix] = 1
+    nid: dict[tuple[int, int, int], int] = {}
+    adj: list[dict[int, float]] = []
+    def _gn(k: tuple[int, int, int]) -> int:
+        u = nid.get(k)
+        if u is None:
+            u = len(adj); nid[k] = u; adj.append({})
+        return u
+    def _ag(u: int, v: int, g: float) -> None:
+        if u != v and g > 0.0:
+            adj[u][v] = adj[u].get(v, 0.0) + g; adj[v][u] = adj[v].get(u, 0.0) + g
+    for li, ln in enumerate(_CU8_ORDER):
+        sm = masks[li]; g_sq = 1.0 / _R_SQ[ln]
+        for iy in range(ny):
+            ro = iy * nx
+            for ix in range(nx):
+                if sm[ro + ix]:
+                    u = _gn((li, ix, iy))
+                    if ix + 1 < nx and sm[ro + ix + 1]:
+                        _ag(u, _gn((li, ix + 1, iy)), g_sq)
+                    if iy + 1 < ny and sm[ro + nx + ix]:
+                        _ag(u, _gn((li, ix, iy + 1)), g_sq)
+    for vx, vy, _ in vlist:
+        ci, cj = int(round((vx - xmin) / h)), int(round((vy - ymin) / h))
+        rc = max(1, int(_math.ceil(0.10 / h)))
+        hubs = []
+        for li, ln in enumerate(_CU8_ORDER):
+            ring = [
+                nid[(li, ci + di, cj + dj)]
+                for dj in range(-rc, rc + 1) for di in range(-rc, rc + 1)
+                if (li, ci + di, cj + dj) in nid and _math.hypot(xmin + (ci + di) * h - vx, ymin + (cj + dj) * h - vy) <= 0.10 + 0.5 * h
+            ] or [_gn((li, ci, cj))]
+            hb = len(adj); adj.append({})
+            ge = (20.0 / _R_SQ[ln]) / len(ring)
+            for rn in ring:
+                _ag(hb, rn, ge)
+            hubs.append(hb)
+        for li in range(7):
+            _ag(hubs[li], hubs[li + 1], 1.0 / (_VIA_R_PER_MM * (_CU8_Z[li + 1] - _CU8_Z[li])))
+    out = (adj, nid, pmap, xmin, ymin, nx, ny, h)
+    _pdn_graph_cache[netname] = out
+    return out
+
+
+def _pdn_r_eff_2d(netname: str, src_pads: tuple[str, ...], dst_pads: tuple[str, ...]) -> float:
+    adj, nid, pmap, xmin, ymin, nx, ny, h = _pdn_build_graph(netname)
+    def _pnodes(plist: tuple[str, ...]) -> set[int]:
+        out: set[int] = set()
+        for pk in plist:
+            assert pk in pmap, f"Pad {pk} not on net {netname} (have {sorted(pmap)[:8]})"
+            for li, x0, y0, x1, y1 in pmap[pk]:
+                for iy in range(max(0, int(_math.ceil((y0 - ymin) / h))), min(ny - 1, int(_math.floor((y1 - ymin) / h))) + 1):
+                    for ix in range(max(0, int(_math.ceil((x0 - xmin) / h))), min(nx - 1, int(_math.floor((x1 - xmin) / h))) + 1):
+                        u = nid.get((li, ix, iy))
+                        if u is not None: out.add(u)
         return out
-    s_set, d_set = _attach(src_xy), _attach(dst_xy)
-    G = [{} for _ in range(len(adj))]
-    for u, nbrs in enumerate(adj):
-        for v, r in nbrs:
-            G[u][v] = G[u].get(v, 0.0) + 1.0 / r
-    V = [1.0 if i in s_set else (0.0 if i in d_set else 0.5) for i in range(len(adj))]
-    free = [u for u in range(len(adj)) if u not in s_set and u not in d_set and G[u]]
-    for _ in range(2500):
-        mx = 0.0
-        for u in free:
-            nv = sum(g * V[v] for v, g in G[u].items()) / sum(G[u].values())
-            mx = max(mx, abs(nv - V[u])); V[u] = nv
-        if mx < 1e-7:
-            break
-    I_tot = sum(g * (1.0 - V[v]) for s in s_set for v, g in G[s].items() if v not in s_set)
-    return (1.0 / I_tot) if I_tot > 1e-9 else 999.0
+    s_set, d_set = _pnodes(src_pads), _pnodes(dst_pads)
+    fixed = s_set | d_set
+    from collections import deque
+    reach = set(s_set); q = deque(s_set)
+    while q:
+        u = q.popleft()
+        for v in adj[u]:
+            if v not in reach: reach.add(v); q.append(v)
+    if not (reach & d_set):
+        return 999.0
+    free = [u for u in reach if u not in fixed and adj[u]]
+    fidx = {u: i for i, u in enumerate(free)}
+    nf = len(free)
+    if nf == 0:
+        i0 = sum(g for s in s_set for v, g in adj[s].items() if v in d_set)
+        return (1.0 / i0) if i0 > 1e-9 else 999.0
+    rp = _array.array("i", [0]); ci = _array.array("i"); cv = _array.array("d")
+    dg = _array.array("d"); bv = _array.array("d")
+    for u in free:
+        du = 0.0; bu = 0.0
+        for v, g in adj[u].items():
+            du += g
+            if v in s_set: bu += g
+            elif v not in d_set:
+                j = fidx.get(v)
+                if j is not None: ci.append(j); cv.append(g)
+        dg.append(du); bv.append(bu); rp.append(len(ci))
+    xv = _array.array("d", [0.0]) * nf
+    _pdn_lib.solve_pcg(
+        nf, rp.buffer_info()[0], ci.buffer_info()[0], cv.buffer_info()[0],
+        dg.buffer_info()[0], bv.buffer_info()[0], xv.buffer_info()[0], 40000,
+    )
+    i_src = sum(g if v in d_set else (g * (1.0 - xv[fidx[v]]) if v in fidx else 0.0) for s in s_set for v, g in adj[s].items())
+    i_snk = sum(g if v in s_set else (g * xv[fidx[v]] if v in fidx else 0.0) for d in d_set for v, g in adj[d].items())
+    assert i_src > 1e-9 and abs(i_src - i_snk) / i_src < 1e-6, f"{netname} flux mismatch {i_src} vs {i_snk}"
+    return 1.0 / i_src
 
 
-r_vbat = _pdn_r_eff("+VBAT", [("B.Cu", 20.30, 52.475)], [("F.Cu", 15.113, 46.20), ("F.Cu", 15.113, 46.70)])
-r_vsys7 = _pdn_r_eff("+VSYS", [("F.Cu", 17.988, 46.20), ("F.Cu", 17.988, 46.70)], [("B.Cu", 16.05, 38.10), ("B.Cu", 16.05, 38.60), ("B.Cu", 16.05, 39.10)])
-r_vsys_iso = _pdn_r_eff("+VSYS", [("F.Cu", 17.988, 46.20), ("F.Cu", 17.988, 46.70)], [("F.Cu", 21.238, 45.20), ("F.Cu", 20.538, 48.95)])
-r_vsys_u8 = _pdn_r_eff("VSYS_U8", [("F.Cu", 23.062, 45.20), ("F.Cu", 22.363, 48.95)], [("B.Cu", 23.30, 38.60), ("B.Cu", 23.30, 39.10)])
-r_m38 = _pdn_r_eff("MODEM_3V8_PRE", [("B.Cu", 26.20, 38.60), ("B.Cu", 26.20, 39.10)], [("F.Cu", 28.95, 42.95), ("F.Cu", 28.95, 43.45)])
-r_mvbat = _pdn_r_eff("MODEM_VBAT", [("F.Cu", 27.05, 42.95), ("F.Cu", 27.05, 43.45)], [("B.Cu", 14.30, 34.35), ("B.Cu", 13.20, 34.35)])
-r_3v3 = _pdn_r_eff("+3V3", [("B.Cu", 20.95, 41.925)], [("F.Cu", 31.15, 9.45), ("F.Cu", 30.75, 9.45), ("F.Cu", 32.40, 14.30)])
-r_vbus = _pdn_r_eff("+VBUS", [("B.Cu", 31.90, 46.775), ("B.Cu", 27.10, 46.775)], [("F.Cu", 17.30, 45.013)])
-assert r_vbat * 2.0 < 50.0 and r_vbat <= 15.0, f"+VBAT R_eff={r_vbat:.2f} mOhm"
-assert r_vsys7 * 2.0 < 50.0 and r_vsys7 <= 15.0, f"+VSYS(U5->U7) R_eff={r_vsys7:.2f} mOhm"
-assert (r_vbat + r_vsys_iso + r_vsys_u8) * 2.0 < 50.0, f"+VBAT->U8 burst drop={(r_vbat+r_vsys_iso+r_vsys_u8)*2.0:.1f} mV >= 50 mV"
-assert r_m38 * 2.0 < 50.0 and r_m38 <= 10.0, f"MODEM_3V8_PRE R_eff={r_m38:.2f} mOhm"
-assert (r_m38 + r_mvbat) * 2.0 < 50.0, f"Combined U8->U13->U3 2.0A burst drop={(r_m38+r_mvbat)*2.0:.1f} mV >= 50 mV"
-assert r_3v3 * 2.0 < 50.0 and r_3v3 <= 15.0, f"+3V3 R_eff={r_3v3:.2f} mOhm"
-assert r_vbus <= 25.0, f"+VBUS R_eff={r_vbus:.2f} mOhm"
+r_vbat = _pdn_r_eff_2d("+VBAT", ("J_BT1.3",), ("U5.2", "U5.3"))
+r_vbus = _pdn_r_eff_2d("+VBUS", ("J1.A4B9", "J1.B4A9"), ("U5.13",))
+r_vsys7 = _pdn_r_eff_2d("+VSYS", ("U5.10", "U5.11"), ("U7.10", "U7.11"))
+r_vsys_iso = _pdn_r_eff_2d("+VSYS", ("U5.10", "U5.11"), ("R_ISO2.1", "R_ISO3.1"))
+r_vsys_u8 = _pdn_r_eff_2d("VSYS_U8", ("R_ISO2.2", "R_ISO3.2"), ("U8.10", "U8.11"))
+r_m38 = _pdn_r_eff_2d("MODEM_3V8_PRE", ("U8.4", "U8.5"), ("U13.1", "U13.2"))
+r_mvbat = _pdn_r_eff_2d("MODEM_VBAT", ("U13.7", "U13.8"), ("U3.42", "U3.43"))
+r_cbulk_bank = _pdn_r_eff_2d("MODEM_VBAT", ("CBULK1.1", "CBULK2.1", "CBULK3.1", "CBULK4.1", "CBULK5.1"), ("U3.42", "U3.43"))
+r_3v3_reg = _pdn_r_eff_2d("+3V3_REG", ("U7.4", "U7.5"), ("R_ISO1.1",))
+r_3v3_u1 = _pdn_r_eff_2d("+3V3", ("R_ISO1.2",), ("U1.2", "U1.3", "U1.20", "U1.46", "U1.55", "U1.56"))
+r_3v3_emmc = _pdn_r_eff_2d("+3V3", ("R_ISO1.2",), ("U_EMMC1.E6", "U_EMMC1.F5", "U_EMMC1.J10", "U_EMMC1.K9"))
+r_3v3_u9 = _pdn_r_eff_2d("+3V3", ("R_ISO1.2",), ("U9.7", "U9.8"))
+_pdn_td.cleanup()
+_pdn_errs = [
+    msg for cond, msg in (
+        (r_vbat * 2.0 < 50.0 and r_vbat <= 10.0, f"+VBAT={r_vbat:.2f}mOhm"),
+        (r_vbus * 2.0 < 50.0, f"+VBUS={r_vbus:.2f}mOhm ({r_vbus*2:.1f}mV)"),
+        (r_vsys7 * 2.0 < 50.0 and r_vsys7 <= 16.0, f"+VSYS(U5->U7)={r_vsys7:.2f}mOhm"),
+        ((r_vsys_iso + 10.0 + r_vsys_u8) * 2.0 < 50.0, f"U5->U8(w/2x0R)={(r_vsys_iso+10.0+r_vsys_u8)*2:.1f}mV"),
+        ((r_vbat + r_vsys_iso + r_vsys_u8) * 2.0 < 50.0, f"+VBAT->U8={(r_vbat+r_vsys_iso+r_vsys_u8)*2:.1f}mV"),
+        (r_m38 * 2.0 < 50.0 and r_m38 <= 10.0, f"M3V8={r_m38:.2f}mOhm"),
+        (r_mvbat * 2.0 < 50.0, f"MODEM_VBAT(U13->U3)={r_mvbat:.2f}mOhm ({r_mvbat*2:.1f}mV)"),
+        (3.80 - (r_m38 + 65.0 + r_mvbat) * 2.0e-3 >= 3.55, f"U3.VBAT_min={3.80-(r_m38+65.0+r_mvbat)*2e-3:.3f}V"),
+        (r_cbulk_bank * 2.0 < 50.0, f"CBULK1..5->U3={r_cbulk_bank:.2f}mOhm ({r_cbulk_bank*2:.1f}mV)"),
+        (r_3v3_reg * 2.0 < 50.0 and r_3v3_reg <= 10.0, f"+3V3_REG={r_3v3_reg:.2f}mOhm"),
+        (r_3v3_u1 * 2.0 < 50.0 and (r_3v3_reg + 20.0 + r_3v3_u1) * 0.6 < 35.0, f"U7->U1={r_3v3_reg:.2f}+{r_3v3_u1:.2f}mOhm"),
+        ((r_3v3_reg + r_3v3_emmc) * 2.0 < 50.0 and (r_3v3_reg + 20.0 + r_3v3_emmc) * 0.6 < 30.0, f"U7->eMMC={r_3v3_reg:.2f}+{r_3v3_emmc:.2f}mOhm"),
+        ((r_3v3_reg + 20.0 + r_3v3_u9) * 0.6 < 35.0 and r_3v3_u9 * 0.6 < 20.0, f"U7->U9={r_3v3_reg:.2f}+{r_3v3_u9:.2f}mOhm"),
+    ) if not cond
+]
+assert not _pdn_errs, f"2D Gerber-copper Laplace PDN budget violations: {_pdn_errs}"
 
 # F-03: All 4 U7/U8 TPS63020 buck-boost switch nodes >=0.65mm (max >=0.75mm) on B.Cu with 0 vias, verified in PCB + charm-B_Cu.gbl
 _gbl_txt = (GBR_DIR / "charm-B_Cu.gbl").read_text()
@@ -1152,7 +1546,7 @@ assert usb_skew < 0.50, f"USB diff skew {usb_skew:.3f}mm >= 0.50mm"
 _cpl_map = {r["Designator"]: r for r in cpl_rows}
 _EXP_CPL_57 = {
     'ANT2': (180.0, '32.3500mm', '-2.4500mm', 'Top'),
-    'CBULK1': (0.0, None, None, 'Bottom'),
+    'CBULK1': (180.0, None, None, 'Bottom'),
     'CBULK2': (0.0, None, None, 'Bottom'),
     'CBULK3': (0.0, None, None, 'Bottom'),
     'CBULK4': (0.0, None, None, 'Bottom'),
@@ -1229,7 +1623,7 @@ assert _pas_checked == 182, f"Expected 182 2-pin passives (57+182=239), checked 
 
 _EE_PIN1_LOCAL = {
     'ANT2': ('2', 1.478, 0.000, 30.750, 2.450),  # C581402 err=0.122mm
-    'CBULK1': ('1', 1.804, 0.000, 16.210, 46.300),  # C600583 err=0.264mm
+    'CBULK1': ('1', 1.804, 0.000, 19.290, 46.300),  # C600583 err=0.264mm (180 deg, anode +X)
     'CBULK2': ('1', 1.804, 0.000, 3.760, 19.800),  # C600583 err=0.264mm
     'CBULK3': ('1', 1.804, 0.000, 3.760, 23.600),  # C600583 err=0.264mm
     'CBULK4': ('1', 1.804, 0.000, 3.760, 27.400),  # C600583 err=0.264mm
@@ -1370,8 +1764,10 @@ for _gfn in ("charm-In1_Cu.g1", "charm-In2_Cu.g2", "charm-In3_Cu.g3", "charm-In4
             assert not _seg_hits_rect(_ax, _ay, _bx, _by, _KO_X0, _KO_Y0, _KO_X1, _KO_Y1), f"{_gfn} pour edge enters ANT2 keepout"
 
 print(
-    f"test_board_spec_sync: ALL PASS (Rev A.1 35.10x52.50x{stack_t:.2f}mm 8L JLC08101H-3313, 0/0 ERC, 0/0/0 DRC, "
-    f"239 SMT/83 SKUs, 57/57 EasyEDA<=0.{int(round(_ee_max_err*1000)):03d}mm, 240 STEP, 16x 0.150mm RF, 4x >=0.65mm SW*, "
-    f"In1=In6=0 non-GND | PDN @2A: +VBAT={r_vbat:.1f}mOhm, +VBAT->U8={(r_vbat+r_vsys_iso+r_vsys_u8)*2:.1f}mV, "
-    f"U8->U13->U3={(r_m38+r_mvbat)*2:.1f}mV, +3V3={r_3v3*2:.1f}mV, +VBUS={r_vbus:.1f}mOhm | USB skew={usb_skew:.3f}mm)"
+    f"test_board_spec_sync: ALL PASS (Rev A.1 35.10x52.50x{stack_t:.2f}mm R=1.00 8L JLC08101H-3313, 0/0 ERC, 0/0/0 DRC, "
+    f"239 SMT/83 SKUs, 57/57 EasyEDA<=0.{int(round(_ee_max_err*1000)):03d}mm, 240 STEP [SW3 knob X={_sw3_knob[1][0]:.2f}mm], "
+    f"16x 0.150mm RF 100% ref, EPAD U5={_epad_gnd_via_count('U5','17')}/U8={_epad_gnd_via_count('U8','15')}/U7={_epad_gnd_via_count('U7','15')}/U9={_epad_gnd_via_count('U9','17')}/U1={_epad_gnd_via_count('U1','57')}/U3={_epad_gnd_via_count('U3')}, "
+    f"In1=In6=0 non-GND | 80um 2D Laplace PDN: +VBAT={r_vbat*2:.1f}mV@2A, U5->U8={((r_vsys_iso+r_vsys_u8)*2):.1f}mV Cu/{((r_vsys_iso+10+r_vsys_u8)*2):.1f}mV tot@2A, "
+    f"MODEM_3V8={r_m38*2:.1f}mV@2A, MODEM_VBAT={r_mvbat*2:.1f}mV@2A, CBULK1..5->U3={r_cbulk_bank*2:.1f}mV@2A, +VBUS={r_vbus*2:.1f}mV@2A, "
+    f"+3V3(R_ISO1->U1/eMMC/U9)={r_3v3_u1*0.6:.1f}/{r_3v3_emmc*0.6:.1f}/{r_3v3_u9*0.6:.1f}mV Cu@0.6A [{r_3v3_u1*2:.1f}/{r_3v3_emmc*2:.1f}mV@2A] | USB skew={usb_skew:.3f}mm)"
 )

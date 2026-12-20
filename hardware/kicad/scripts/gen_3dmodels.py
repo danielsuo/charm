@@ -40,10 +40,10 @@ MODELS = {
     "CHIN-BAN_GY071S034_B2B-34P":                    ( 9.20,  2.96, 0.70,  0.000,  0.000,  0.00, C_CONN_D),
     "XUNPU_FPC-05F-24PH15":                          (15.80,  3.80, 1.50,  0.000, -0.115,  0.00, C_CONN),
     "XUNPU_SMN-305-ARP7":                            (11.20, 13.65, 1.40,  0.000, -0.075,  0.00, C_SHIELD),
-    "JST_BM03B-ACHSS-GAN-ETF":                       ( 6.00,  4.30, 1.20,  0.000,  0.000,  0.00, C_CONN),
+    "JST_BM03B-ACHSS-GAN-ETF":                       ( 6.00,  4.30, 1.40,  0.000,  0.000,  0.00, C_CONN),
     "U.FL_Hirose_U.FL-R-SMT-1_Vertical":             ( 2.60,  2.60, 0.45,  0.000,  0.000,  0.00, C_CONN),
     "SW_SPST_EVQP7C":                                ( 3.50,  2.90, 1.35,  0.000,  0.000,  0.00, C_SHIELD),
-    "K3-1311S-F1":                                   ( 8.50,  3.00, 1.40,  0.000,  0.000,  0.00, C_SHIELD),
+    "K3-1311S-F1":                                   (10.50,  2.70, 1.40,  0.000,  0.000,  0.00, C_SHIELD),
     "PulseLarsen_W3008":                             ( 3.20,  1.60, 1.10,  0.000,  0.000,  0.00, C_ANT),
     "InvenSense_ICS-43434_LGA-6":                    ( 3.50,  2.65, 0.98,  0.000,  0.000,  0.00, C_SHIELD),
     # Power inductors & polymer tantalum bulk capacitors
@@ -54,7 +54,7 @@ MODELS = {
     "LFBGA-153_11.5x13mm_Layout14x14_P0.5mm":        (11.50, 13.00, 0.80,  0.000,  0.000,  0.00, C_IC),
     "APMemory_USON-8_3x2mm":                         ( 3.00,  2.00, 0.55,  0.000,  0.000,  0.00, C_IC),
     "QFN-40-1EP_5x5mm_P0.4mm_EP3.4x3.4mm":           ( 5.00,  5.00, 0.90,  0.000,  0.000,  0.00, C_IC),
-    "VQFN-16-1EP_3x3mm_P0.5mm_EP1.6x1.6mm":          ( 3.00,  3.00, 0.90,  0.000,  0.000,  0.00, C_IC),
+    "VQFN-16-1EP_3x3mm_P0.5mm_EP1.6x1.6mm":          ( 3.00,  3.00, 1.00,  0.000,  0.000,  0.00, C_IC),
     "Maxim_MAX17048G_DFN-8":                         ( 2.00,  2.00, 0.80,  0.000,  0.000,  0.00, C_IC),
     "TI_TPS63020DSJR_VSON-14":                       ( 3.00,  4.00, 1.00,  0.000,  0.000,  0.00, C_IC),
     "TQFN-16-1EP_3x3mm_P0.5mm_EP1.23x1.23mm":        ( 3.00,  3.00, 0.80,  0.000,  0.000,  0.00, C_IC),
@@ -115,7 +115,7 @@ def write_step(name: str, spec: tuple) -> None:
     elif name == "SW_SPST_EVQP7C":
         add_shape(BRepPrimAPI_MakeBox(gp_Pnt(-0.85, -2.05, 0.25), gp_Pnt(0.85, -1.45, 1.10)).Shape(), C_CONN_D, f"{name}_stem")
     elif name == "K3-1311S-F1":
-        add_shape(BRepPrimAPI_MakeBox(gp_Pnt(-0.65, 1.50, 0.20), gp_Pnt(0.65, 3.00, 1.20)).Shape(), C_CONN_D, f"{name}_knob")
+        add_shape(BRepPrimAPI_MakeBox(gp_Pnt(-0.65, -2.85, 0.20), gp_Pnt(0.65, -1.35, 1.20)).Shape(), C_CONN_D, f"{name}_knob")
 
     writer = STEPCAFControl_Writer()
     writer.SetColorMode(True)
