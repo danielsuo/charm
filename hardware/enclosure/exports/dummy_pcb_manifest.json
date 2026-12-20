@@ -571,7 +571,7 @@
     "concept_a_shell_solids_checked": 14,
     "concept_a_shell_collisions": [],
     "max_shell_overlap_mm3": 0.0,
-    "offboard_modules_checked": 21,
+    "offboard_modules_checked": 22,
     "offboard_collisions": [],
     "max_offboard_overlap_mm3": 0.0
   },
@@ -673,7 +673,7 @@
   "projects_3mf": {
     "standalone_x1c": {
       "file": "hardware/enclosure/exports/charm_rev_a_dummy_pcb_x1c.3mf",
-      "size_bytes": 145943,
+      "size_bytes": 154365,
       "mesh_count": 3,
       "all_watertight": true,
       "max_abs_z_min_mm": 0.0,
@@ -706,14 +706,14 @@
     },
     "combined_dryfit_x1c_ams": {
       "file": "hardware/enclosure/exports/charm_rev_a_dryfit_x1c_ams.3mf",
-      "size_bytes": 1101280,
+      "size_bytes": 1247280,
       "mesh_count": 13,
       "all_watertight": true,
       "max_abs_z_min_mm": 0.0,
       "meshes": [
         {
           "name": "02_rear_shell_terracotta",
-          "triangles": 55374,
+          "triangles": 58106,
           "z_min_mm": 0.0,
           "z_max_mm": 11.85,
           "is_watertight": true,
@@ -737,15 +737,15 @@
         },
         {
           "name": "05_cam_trim_ring_cream",
-          "triangles": 1260,
+          "triangles": 840,
           "z_min_mm": 0.0,
-          "z_max_mm": 0.81,
+          "z_max_mm": 0.8,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
         {
           "name": "01_front_shell_terracotta",
-          "triangles": 30544,
+          "triangles": 32214,
           "z_min_mm": 0.0,
           "z_max_mm": 5.15,
           "is_watertight": true,
@@ -755,31 +755,31 @@
           "name": "06_cam_inner_baffle_black",
           "triangles": 840,
           "z_min_mm": 0.0,
-          "z_max_mm": 2.45,
+          "z_max_mm": 2.09,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
         {
           "name": "07_btn_sw1_talk_cream",
-          "triangles": 460,
+          "triangles": 448,
           "z_min_mm": 0.0,
-          "z_max_mm": 1.68,
+          "z_max_mm": 2.35,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
         {
           "name": "08_btn_sw2_snap_terracotta",
-          "triangles": 460,
+          "triangles": 448,
           "z_min_mm": 0.0,
-          "z_max_mm": 1.68,
+          "z_max_mm": 2.35,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
         {
           "name": "09_btn_sw4_pwr_terracotta",
-          "triangles": 460,
+          "triangles": 448,
           "z_min_mm": 0.0,
-          "z_max_mm": 1.68,
+          "z_max_mm": 2.35,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
@@ -787,7 +787,7 @@
           "name": "10_slider_sw3_privacy_sienna",
           "triangles": 472,
           "z_min_mm": 0.0,
-          "z_max_mm": 2.45,
+          "z_max_mm": 2.74,
           "is_watertight": true,
           "non_manifold_edges": 0
         },

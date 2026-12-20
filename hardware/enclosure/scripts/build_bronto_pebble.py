@@ -85,7 +85,8 @@ SPLIT_Z = 3.95                             # Front bezel [0.00..3.95] / Rear cup
 CORNER_R = 3.20
 
 CAV_X1, CAV_Y1, CAV_X2, CAV_Y2 = 1.15, 1.15, 36.45, 53.85  # 1.15 mm structural side walls
-CAV_CORNER_R = 1.10
+CAV_CORNER_R = 2.05        # Concentric w/ CORNER_R=3.20 -> exact 1.150 mm 45-deg corner wall!
+CAV_PCB_CORNER_R = 1.26    # Local Z=[3.85..5.05] PCB R=1.00 relief -> 0.823 mm >= 0.80 mm 45-deg wall!
 
 PCB_Z_F = 3.95         # F.Mask / F.Cu nominal front datum
 PCB_Z_B = 4.95         # B.Mask / B.Cu nominal rear datum (1.0000 mm 8L JLC08101H-3313)
@@ -151,17 +152,18 @@ M1_UV_TAB_DEG = 270
 # >= 1.15 mm solid blind front floor, 2.40 mm (1.50D) brass engagement, >= 9.9 mm to ANT2 keepout,
 # and >= 12.8 mm to B2 FPC.
 FASTENER_SPECS = [
-    ("m16_s1_nw_crest",   6.80,  -1.55),
-    ("m16_s2_s_tail",    17.50,  56.55),
-    ("m16_s3_n_dorsal",  19.60,  -1.55),
-    ("m16_s4_e_flank",   39.15,  41.20),
+    ("m16_s1_nw_crest",   6.80,  -2.05),
+    ("m16_s2_s_tail",    17.50,  57.05),
+    ("m16_s3_n_dorsal",  19.60,  -2.05),
+    ("m16_s4_e_flank",   39.65,  41.20),
 ]
-M16_TAB_R = 2.20          # D4.40 mm ENC-01 boss column -> 1.025 mm wall around D2.35 insert bore
-M16_SOCK_R = 2.35         # +0.15 mm radial slip in ENC-02 (4x precision shear/alignment dowels)
+M16_BOSS_OUTER_R = 3.20   # Concentric half-width -> 3.20 - 2.33 = 0.87 mm (>=0.80) 360-deg dowel wall
+M16_TAB_R = 2.18          # D4.36 mm ENC-01 boss column -> 1.005 mm (>=1.00) wall around D2.35 insert bore
+M16_SOCK_R = 2.33         # +0.15 mm radial slip in ENC-02 (4x precision shear/alignment dowels; 0.87 mm wall)
 M16_INSERT_BORE_R = 1.175 # D2.35 mm heat-set bore for OD 2.50 mm M1.6 brass insert
 M16_INSERT_OD_R = 1.25    # OD 2.50 mm nominal brass insert outer radius (for RF clearance math)
 M16_CLEAR_R = 0.925       # D1.85 mm screw clearance bore in ENC-02
-M16_CBORE_R = 1.65        # D3.30 mm pan-head + T5 driver counterbore (head D3.00 mm)
+M16_CBORE_R = 1.65        # D3.30 mm pan-head + T5 driver counterbore (1.55 mm inner & outer wall)
 M16_BOSS_Z = (1.30, 13.60)
 M16_TAB_Z_TOP = 5.15
 M16_BORE_Z_BOT = 2.45     # 1.15 mm solid blind front floor (2.45 - 1.30)
@@ -171,22 +173,24 @@ M16_SHANK_LEN = 6.00
 M16_HEAD_R = 1.50
 M16_HEAD_H = 1.15
 
-# Bare-perimeter rigid PCB datum shelves (verified 0 F.Cu & 0 B.Cu STEP hits, 0 DISP1 OLED overlap)
+# Bare-perimeter rigid PCB datum shelves (fail-closed >=0.25 mm clear of ALL live charm.kicad_pcb pads
+# incl. SMD/THT/TP/FID, 0 F.Cu & 0 B.Cu STEP hits, and 0 DISP1 OLED overlap; closes ME-09 + R1 P1-4)
+PCB_SHELF_MIN_PAD_CLEAR_MM = 0.25
 FRONT_PCB_DATUM_SHELVES = [
-    ("nw_north", 14.50,  1.10, 15.80,  2.05, 1.65),
-    ("ne_north", 34.55,  1.10, 35.85,  2.45, 1.65),
-    ("w_upper",   1.10, 17.00,  2.15, 20.50, 1.65),
-    ("w_lower",   1.10, 35.00,  2.15, 38.50, 1.65),
-    ("e_lower",  35.35, 37.20, 36.50, 44.20, 1.65),
-    ("sw_south",  1.10, 51.90,  2.30, 53.90, 1.20),
-    ("s_mid",    14.45, 52.45, 15.65, 53.90, 1.20),
+    ("nw_north", 14.50,  1.10, 15.80,  1.75, 1.65),
+    ("ne_north", 34.75,  1.10, 36.05,  2.00, 1.65),
+    ("w_upper",   1.10, 17.00,  2.05, 20.50, 1.65),
+    ("w_lower",   1.10, 35.00,  2.05, 38.50, 1.65),
+    ("e_lower",  35.60, 38.00, 36.50, 43.75, 1.65),
+    ("sw_south",  1.10, 52.10,  2.20, 53.90, 1.20),
+    ("s_mid",    14.20, 52.50, 15.30, 53.90, 1.20),
 ]
 REAR_PCB_HOLDDOWNS = [
-    ("nw_north", 14.50,  1.10, 15.80,  2.05),
-    ("ne_north", 34.55,  1.10, 35.85,  2.45),
-    ("e_lower",  35.35, 37.20, 36.50, 44.20),
-    ("sw_south",  1.10, 51.90,  2.30, 53.90),
-    ("s_mid",    14.45, 52.45, 15.65, 53.90),
+    ("nw_north", 14.50,  1.10, 15.80,  1.75),
+    ("ne_north", 34.75,  1.10, 36.05,  2.00),
+    ("e_lower",  35.60, 38.00, 36.50, 43.75),
+    ("sw_south",  1.10, 52.10,  2.20, 53.90),
+    ("s_mid",    14.20, 52.50, 15.30, 53.90),
 ]
 
 # Rear cosmetic belly inlay (clipped X=[6.20, 12.60], +0.70 mm disjoint from B2 lip X<=5.50)
@@ -205,8 +209,9 @@ SPK1_GRILLE_DX = (-4.10, -2.05, 0.00, 2.05, 4.10)
 SPK1_GRILLE_DY = (-2.00, 0.00, 2.00)
 
 # MK1 sealed north-wall L-tunnel parameters (D1.00 mm waveguide -> D0.80 mm PCB NPTH @ (12.62, 2.59))
+# Boss extends Z=[5.40, INNER_Z] (prints support-free from rear lid!) w/ 0.80 mm solid floor [5.40..6.20].
 MK1_DUCT_R = 0.50
-MK1_DUCT_Z = 6.25
+MK1_DUCT_Z = 6.70
 
 # Colors (RGBA 0..255) for GLB and renders
 PALETTE = {
@@ -244,8 +249,13 @@ def load_kicad_pcb_datums(pcb_path: pathlib.Path = KICAD_PCB_PATH) -> dict:
     found_nfc = []
 
     footprints: dict[str, dict] = {}
+    all_pads: list[dict] = []
     m1_pads: list[tuple[float, float]] = []
     mk1_port_xy: tuple[float, float] | None = None
+    pad_re = re.compile(
+        r'\(pad "([^"]*)" (\w+) \w+\s*\n\s*\(at ([0-9.\-]+) ([0-9.\-]+)(?: ([0-9.\-]+))?\)\s*\n\s*\(size ([0-9.]+) ([0-9.]+)\).*?\(layers ([^)]+)\)',
+        re.S,
+    )
 
     for blk in txt.split("\n\t(footprint ")[1:]:
         rm = re.search(r'\(property "Reference" "([^"]+)"', blk)
@@ -261,6 +271,41 @@ def load_kicad_pcb_datums(pcb_path: pathlib.Path = KICAD_PCB_PATH) -> dict:
         if ref in forbidden_nfc_refs or "NFC" in ref.upper():
             found_nfc.append(ref)
         footprints[ref] = {"x": x, "y": y, "rot": rot, "layer": layer, "footprint": fp_name}
+
+        # Parse every live copper/thru-hole pad AABB in board coordinates (closes R1 P1-4 pad-clearance gate)
+        # Note: in KiCad 8/9, footprint-local +X/+Y with `layer "B.Cu"` and `(at x y rot)` maps via
+        # `pcbnew` as: rad = radians(rot); gx = x + px*cos(rad) + py*sin(rad); gy = y - px*sin(rad) + py*cos(rad)
+        # (KiCad already flips local Y in B.Cu footprint definitions), and pad angle `pa` is global board-space!
+        rad_fp = math.radians(rot)
+        ca_fp, sa_fp = math.cos(rad_fp), math.sin(rad_fp)
+        for pblk in blk.split("\n\t\t(pad ")[1:]:
+            pblk = "(pad " + pblk.split("\n\t\t)", 1)[0] + ")"
+            pm = pad_re.search(pblk)
+            if not pm:
+                continue
+            pnum, ptype = pm.group(1), pm.group(2)
+            px, py = float(pm.group(3)), float(pm.group(4))
+            pa = float(pm.group(5)) if pm.group(5) else 0.0
+            sx, sy = float(pm.group(6)), float(pm.group(7))
+            lstr = pm.group(8)
+            has_f = ('"F.Cu"' in lstr) or ('"*.Cu"' in lstr)
+            has_b = ('"B.Cu"' in lstr) or ('"*.Cu"' in lstr)
+            if not (has_f or has_b):
+                continue
+            gx = x + px * ca_fp + py * sa_fp
+            gy = y - px * sa_fp + py * ca_fp
+            pr = math.radians(pa)
+            cpa, spa = abs(math.cos(pr)), abs(math.sin(pr))
+            hx = 0.5 * (sx * cpa + sy * spa)
+            hy = 0.5 * (sx * spa + sy * cpa)
+            all_pads.append({
+                "id": f"{ref}.{pnum}",
+                "ref": ref,
+                "ptype": ptype,
+                "has_f": has_f,
+                "has_b": has_b,
+                "bbox": (round(gx - hx, 4), round(gy - hy, 4), round(gx + hx, 4), round(gy + hy, 4)),
+            })
 
         if ref == "M1":
             for pm in re.finditer(r'\(pad "([12])" smd \w+\s+\(at ([0-9.\-]+) ([0-9.\-]+)', blk):
@@ -356,6 +401,7 @@ def load_kicad_pcb_datums(pcb_path: pathlib.Path = KICAD_PCB_PATH) -> dict:
         "mk1_port_xy": mk1_port_xy,
         "m1_wire_pads_xy": [(gx, gy) for (_, gx, gy) in m1_pads],
         "footprints": footprints,
+        "all_pads": all_pads,
         "nfc_footprint_count": 0,
         "nfc_net_count": 0,
     }
@@ -759,21 +805,29 @@ def build_offboard_and_harnesses(datums: dict) -> tuple[dict, dict, dict]:
     metrics["disp1_fpc_bend_r_mm"] = round(min_spline_bend_radius(disp_fpc_pts), 2)
     metrics["j4_disp1_plug_offset_mm"] = 0.0
 
-    # 4.2 CAM1 OV5640-FF (8.50 x 8.50 x 5.10 mm @ (6.55, 6.55)) + straight south 24P FPC to J6 (10.50, 14.50, 0 deg)
-    cam_base = box_at(cam_cx - 4.25, cam_cy - 4.25, 8.95, cam_cx + 4.25, cam_cy + 4.25, 11.75)
-    cam_barrel = cyl_z(cam_cx, cam_cy, 3.25, 11.75, 14.05)
+    # 4.2 CAM1 OV5640-FF (8.50 x 8.50 x 5.10 mm @ (6.55, 6.55), Z=[8.70..13.80]) positively captured in
+    #     integral ENC-02 concentric turret (8.70 x 8.70 mm square cradle Z=[9.60..11.68] + D8.70 mm ENC-06
+    #     baffle socket Z=[11.68..13.90]) + HW-07 6.35 mm (1/4" stock, compressed to 5.92 mm Z=[2.74..8.66])
+    #     Rogers Poron 4701-30 extra-soft back-preload cushion through 9.0 x 9.0 mm PCB cutout + straight +Y FPC -> J6
+    cam_base = box_at(cam_cx - 4.25, cam_cy - 4.25, 8.70, cam_cx + 4.25, cam_cy + 4.25, 11.60)
+    cam_barrel = cyl_z(cam_cx, cam_cy, 3.25, 11.60, 13.80)
     parts["mod_cam1_ov5640"] = (single_solid(cam_base.fuse(cam_barrel), "cam1"), "ic_dark", "offboard")
+    parts["hw07_cam1_front_poron"] = (
+        rounded_rect_prism(cam_cx - 3.85, cam_cy - 3.85, cam_cx + 3.85, cam_cy + 3.85, 0.60, 2.74, 8.66),
+        "poron",
+        "hardware",
+    )
 
     # Straight +Y S-bend FPC from CAM1 south edge into J6 (10.50, 14.50, 0 deg) — zero 45 deg miter crease (ME-06)
-    # Routed through X=[4.1..11.1] (west of SPK1 X>=11.50) and Z<=7.25 for Y>=12.2 (below HW-04 Z>=7.41 & BT1 Z>=7.75)
+    # Routed through south turret gate X=[4.2..10.6] (west of SPK1 X>=11.50) and Z<=7.25 for Y>=12.2
     cam_fpc_pts = [
-        (7.40, cam_cy + 4.20, 9.05),
-        (7.55, 11.35,         8.05),
+        (7.40, cam_cy + 4.20, 8.95),
+        (7.55, 11.35,         8.00),
         (7.70, 11.95,         7.10),
         (7.90, 12.65,         6.72),
         (8.10, j6["y"] - 0.50, 6.60),
     ]
-    parts["harness_cam1_fpc"] = (sweep_ribbon(cam_fpc_pts, 6.40, 0.14), "copper_fpc", "harness")
+    parts["harness_cam1_fpc"] = (sweep_ribbon(cam_fpc_pts, 6.20, 0.14), "copper_fpc", "harness")
     metrics["cam1_fpc_bend_r_mm"] = round(min_spline_bend_radius(cam_fpc_pts), 2)
 
     # 4.3 SPK1 Dragonstate HDK-150808ZA-8P (C52164134, 15.0x8.0x2.50 mm spring-pad) + HW-06 open-window foam ring
@@ -986,26 +1040,27 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
     top_bot_edges = [e for e in core_outer.edges() if (e.center().Z < 0.05 or e.center().Z > OUTER_Z - 0.05)]
     core_outer = core_outer.fillet(1.05, top_bot_edges)
 
-    # Signature Bronto Head-Crest (NW, houses S1 M1.6 boss @ (6.80, -1.55); clears MK1 X=12.62 & ANT2 X>=30.35)
-    crest_main = rounded_rect_prism(2.50, -4.35, 11.10, 2.40, 2.60, M16_BOSS_Z[0], M16_BOSS_Z[1])
+    # Signature Bronto Head-Crest (NW, houses S1 M1.6 boss @ (6.80, -2.05); >=0.87 mm 360-deg dowel wall,
+    # x0=3.30 > CORNER_R=3.20 so root joins flat Y=0 north wall with zero corner-arc tangent sliver)
+    crest_main = rounded_rect_prism(3.30, -5.25, 10.80, 2.00, 3.15, M16_BOSS_Z[0], M16_BOSS_Z[1])
     crest_main = crest_main.fillet(
-        0.75, [e for e in crest_main.edges() if e.center().Z < M16_BOSS_Z[0] + 0.05 or e.center().Z > M16_BOSS_Z[1] - 0.05]
+        0.65, [e for e in crest_main.edges() if e.center().Z < M16_BOSS_Z[0] + 0.05 or e.center().Z > M16_BOSS_Z[1] - 0.05]
     )
 
-    # South Tail Fastener Boss S2 @ (17.50, 56.55) — >=1.10 mm outer & >=1.05 mm inner counterbore wall
-    boss_s2 = rounded_rect_prism(14.70, 53.40, 20.30, 59.35, 2.75, M16_BOSS_Z[0], M16_BOSS_Z[1])
+    # South Tail Fastener Boss S2 @ (17.50, 57.05) — >=0.87 mm 360-deg dowel wall & 1.55 mm cbore wall
+    boss_s2 = rounded_rect_prism(14.30, 53.40, 20.70, 60.25, 3.15, M16_BOSS_Z[0], M16_BOSS_Z[1])
     boss_s2 = boss_s2.fillet(
         0.65, [e for e in boss_s2.edges() if e.center().Z < M16_BOSS_Z[0] + 0.05 or e.center().Z > M16_BOSS_Z[1] - 0.05]
     )
 
-    # North Dorsal Crown Boss S3 @ (19.60, -1.55) — clears MK1 (12.62) by +4.18 mm & ANT2 keepout by +9.90 mm
-    boss_s3 = rounded_rect_prism(16.80, -4.35, 22.40, 1.60, 2.75, M16_BOSS_Z[0], M16_BOSS_Z[1])
+    # North Dorsal Crown Boss S3 @ (19.60, -2.05) — >=0.87 mm 360-deg dowel wall, +9.74 mm to ANT2 keepout
+    boss_s3 = rounded_rect_prism(16.40, -5.25, 22.80, 1.60, 3.15, M16_BOSS_Z[0], M16_BOSS_Z[1])
     boss_s3 = boss_s3.fillet(
         0.65, [e for e in boss_s3.edges() if e.center().Z < M16_BOSS_Z[0] + 0.05 or e.center().Z > M16_BOSS_Z[1] - 0.05]
     )
 
-    # East-South Flank Boss S4 @ (39.15, 41.20) — clears SW3 (<=34.10) by +4.30 mm & leaves SW1..4 unobstructed
-    boss_s4 = rounded_rect_prism(36.00, 38.40, 41.95, 44.00, 2.75, M16_BOSS_Z[0], M16_BOSS_Z[1])
+    # East-South Flank Boss S4 @ (39.65, 41.20) — >=0.87 mm 360-deg dowel wall & leaves SW1..4 unobstructed
+    boss_s4 = rounded_rect_prism(36.00, 38.00, 42.85, 44.40, 3.15, M16_BOSS_Z[0], M16_BOSS_Z[1])
     boss_s4 = boss_s4.fillet(
         0.65, [e for e in boss_s4.edges() if e.center().Z < M16_BOSS_Z[0] + 0.05 or e.center().Z > M16_BOSS_Z[1] - 0.05]
     )
@@ -1025,9 +1080,11 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
     ]:
         full_outer = fuse_connected(full_outer, lug, lug_name)
 
-    # 5.2 Primary Internal Cavities (exact 1.15 mm structural walls, 1.20 mm rear wall, 0 NFC!)
-    # Main electronics/battery cavity Z=[2.70, 14.60], XY=[1.15..36.45, 1.15..53.85], R=1.10 mm
+    # 5.2 Primary Internal Cavities (exact 1.15 mm structural walls incl. 45-deg corners, 1.20 mm rear wall, 0 NFC!)
+    # Main cavity Z=[2.70, 14.60], R=2.05 (concentric w/ R=3.20 -> 1.150 mm 45-deg wall) + local Z=[3.85, 5.05]
+    # R=1.26 PCB-corner relief (clears R=1.00 PCB corners w/ 0.823 mm >= 0.80 mm solid 45-deg wall!).
     cav_main = rounded_rect_prism(CAV_X1, CAV_Y1, CAV_X2, CAV_Y2, CAV_CORNER_R, 2.70, INNER_Z)
+    cav_pcb_corners = rounded_rect_prism(CAV_X1, CAV_Y1, CAV_X2, CAV_Y2, CAV_PCB_CORNER_R, 3.85, 5.05)
 
     # B2 straight unbent 40.10 mm west-wall recess (0.90 mm outer wall) + rear-lid inner lip (0.95 mm rear wall)
     cav_b2_west = box_at(
@@ -1049,13 +1106,20 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
     cav_south_fcu = box_at(2.40, 44.85, 2.20, 35.20, 52.35, 2.75)
     assert cav_south_fcu.bounding_box().min.X < u5_x - 2.0 and cav_south_fcu.bounding_box().max.Y > u6_y + 1.2
 
-    # Rear CAM1 stepped optical seat at (6.55, 6.55) — closes ME-18 (positive 0.87 mm trim ledge + 0.40 mm quartz ledge!)
-    cam_bore_r = 3.60        # D7.20 mm through optical aperture (retains D8.00 quartz w/ 0.40 mm radial lip)
-    cam_win_pocket_r = 4.08  # D8.16 mm quartz seat (Z=[14.38, 15.85] -> D8.00x1.00 sits Z=[14.40, 15.40])
-    cam_trim_pocket_r = 4.95 # D9.90 mm ENC-05 trim seat (Z=[14.95, 15.85], 0.87 mm radial shelf, +0.21 mm clear of B2 lip)
-    cav_cam_bore = cyl_z(cam_cx, cam_cy, cam_bore_r, INNER_Z - 0.50, OUTER_Z + 0.50)
-    cav_cam_win = cyl_z(cam_cx, cam_cy, cam_win_pocket_r, 14.38, OUTER_Z + 0.50)
-    cav_cam_trim = cyl_z(cam_cx, cam_cy, cam_trim_pocket_r, 14.95, OUTER_Z + 0.50)
+    # Rear CAM1 stepped optical seat at (6.55, 6.55) — closes ME-18 + R1 P1-1:
+    #   - Integral ENC-02 concentric CAM1 turret (fused below in 5.5A2, Z=[9.60..14.60], 100% support-free!)
+    #     forms a solid 0.88 mm thick (Z=[13.90..14.78]) annular -Z quartz-stop shelf r=[3.50..4.08]
+    #     (> 10 mm^3 B-Rep support directly under HW-03 D8.00x1.00 quartz @ Z=[14.80..15.80]),
+    #     a concentric D8.70 mm socket (Z=[11.65..13.90]) retaining ENC-06 baffle (r=[3.40..4.25], 0.85 mm wall),
+    #     and a precision 8.70 x 8.70 mm (+0.10 mm/side) square cradle (Z=[9.60..11.65], w/ south FPC gate)
+    #     locating CAM1's 8.50 x 8.50 mm base, backed by solid 1.10 mm ASA (Z=[13.90..15.00]) under ENC-05!
+    #   - ENC-05 is a 0.82 mm radial x 0.80 mm axial (r=[4.12..4.94], Z=[15.00..15.80]) flush co-printed cream
+    #     outer surround ring (ID 8.24 mm > D8.16 mm quartz seat), so HW-03 installs top-in from +Z onto the
+    #     0.88 mm -Z shelf on BOTH Bambu X1C AMS co-prints AND single-piece SLA prints!
+    cam_bore_r = 3.50        # D7.00 mm clear optical aperture (0.50 mm radial -Z stop lip under D8.00 quartz)
+    cam_win_pocket_r = 4.08  # D8.16 mm top-in quartz seat Z=[14.78..15.80] (HW-03 sits Z=[14.80..15.80])
+    cam_trim_pocket_r = 5.00 # D10.00 mm outer ring groove r=[4.08..5.00], Z=[15.00..15.80] (1.10 mm floor to 13.90)
+    cav_cam_trim = cyl_z(cam_cx, cam_cy, cam_trim_pocket_r, 15.00, OUTER_Z + 0.50)
 
     # J1 USB-C true C22374573 cutout (J1_Z_CENTER=4.93, 9.44x3.66) + 12.80x7.40 overmold relief + STEP visual relief
     cav_j1_inner = stadium_prism_y(j1_x, 53.40, CORE_H + 0.60, J1_Z_CENTER, J1_APERTURE_WH[0], J1_APERTURE_WH[1])
@@ -1064,22 +1128,31 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
         j1_x, CORE_H - J1_OVERMOLD_DEPTH, CORE_H + 0.60, J1_Z_CENTER, J1_OVERMOLD_WH[0], J1_OVERMOLD_WH[1]
     )
 
-    # SW1, SW2, SW4 right-edge captive button apertures (0.80 mm outer lip, >=0.90 mm dividers, closes ME-13)
+    # SW1, SW2, SW4 right-edge captive button apertures (0.80 mm outer lip, >=0.80 mm dividers, >=0.55 mm -X stroke!)
+    # Captive flange rides strictly above PCB (Z>=5.10) & SW1/2/4 body (Z=6.34) with 0.84 mm solid X thickness!
+    sw_slot_z_ctr = 6.25     # Slot Z=[5.25..7.25] (2.00 mm); pill Z=[5.40..7.10] (1.70 mm) spans stem Z=[5.24..6.09]
     btn_defs = [
-        ("07_btn_sw1_talk_cream",      "SW1", sw1_y, 4.00, "cream",      2),
-        ("08_btn_sw2_snap_terracotta", "SW2", sw2_y, 3.60, "terracotta", 1),
-        ("09_btn_sw4_pwr_terracotta",  "SW4", sw4_y, 3.60, "terracotta", 1),
+        ("07_btn_sw1_talk_cream",      "SW1", sw1_y, 3.40, 0.00, "cream",      2),
+        ("08_btn_sw2_snap_terracotta", "SW2", sw2_y, 3.20, 0.00, "terracotta", 1),
+        ("09_btn_sw4_pwr_terracotta",  "SW4", sw4_y, 3.00, 0.00, "terracotta", 1),
     ]
     sw_cuts = []
-    for _, _, sy, blen, _, _ in btn_defs:
-        # Outer pill opening X=[36.78, 38.10] (+0.15 mm/side around blen x 1.80 mm pill cap)
-        sw_cuts.append(stadium_prism_x(36.78, CORE_W + 0.50, sy, SW_TACT_Z, blen + 0.30, 1.80 + 0.30))
-        # Captive flange pocket X=[36.35, 36.80] -> leaves exact 0.80 mm solid outer retaining lip [36.80..37.60]!
-        sw_cuts.append(box_at(36.35, sy - (0.5 * blen + 0.70), SW_TACT_Z - 1.55, 36.80, sy + (0.5 * blen + 0.70), SW_TACT_Z + 1.55))
+    for _, _, sy, blen, fpad, _, _ in btn_defs:
+        # Outer pill opening X=[36.78, 38.10] (+0.15 mm/side around blen x 1.70 mm pill cap)
+        sw_cuts.append(stadium_prism_x(36.78, CORE_W + 0.50, sy, sw_slot_z_ctr, blen + 0.30, 1.70 + 0.30))
+        # Captive flange pocket X=[36.40, 36.80], Z=[5.10, 8.25] -> 0.80 mm outer lip & >=1.40 mm inter-button webs!
+        phalf = round(0.5 * blen + fpad + 0.15, 3)
+        sw_cuts.append(box_at(36.40, sy - phalf, 5.10, 36.80, sy + phalf, 8.25))
 
-    # SW3 right-edge 3-pos privacy slider opening + internal captive slide track (0.80 mm outer lip, closes ME-02)
-    sw3_outer_slot = stadium_prism_x(36.78, CORE_W + 0.50, sw3_y, SW3_Z, 6.50, 2.00)
-    sw3_slide_track = box_at(35.65, sw3_y - 5.05, 4.10, 36.80, sw3_y + 5.05, 7.35)
+    # SW3 right-edge 3-pos privacy slider opening + full-shutter captive slide track (closes ME-02 + R1 P1-2):
+    #   - Outer slot: 6.76 x 2.00 mm (Y=sw3_y+/-3.38=[27.47..34.23], Z=[5.50..7.50]), 0.80 mm outer lip [36.80..37.60]
+    #   - Internal track: X=[35.60..36.80], Y=sw3_y+/-6.95=[23.90..37.80] (+0.80 mm web to SW4 Y<=23.10,
+    #     +1.07 mm web to S4 dowel socket Y>=38.87!), Z=[5.04..8.40]
+    #   - Monolithic 0.96 mm X x 10.30 mm Y keeper (Z=[5.10..8.30]) gives +0.40 mm -Z & +0.80 mm +Z retention and
+    #     shutters 100% (0.00 mm^2 hole!) of outer slot across BOTH +/-1.50 mm detents AND +/-1.70 mm WC travel!
+    sw3_slot_z_ctr = 6.50    # Z=[5.50..7.50] (h=2.00 mm); nub Z=[5.65..7.35] (h=1.70 mm, 1.04 mm wall over socket 6.31!)
+    sw3_outer_slot = stadium_prism_x(36.78, CORE_W + 0.60, sw3_y, sw3_slot_z_ctr, 6.76, 2.00)
+    sw3_slide_track = box_at(35.60, sw3_y - 6.95, 5.04, 36.80, sw3_y + 6.95, 8.40)
 
     # Rear cosmetic inlay pockets (0.25 mm deep -> leaves 1.20 - 0.25 = 0.95 mm >= 0.90 mm solid rear wall!)
     # Belly inlay strictly clipped to X=[6.20, 12.60] (+0.70 mm disjoint from B2 lip X<=5.50!)
@@ -1107,14 +1180,13 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
     for cname, cut in (
         [
             ("cav_main", cav_main),
+            ("cav_pcb_corners", cav_pcb_corners),
             ("cav_b2_west", cav_b2_west),
             ("cav_b2_lip", cav_b2_lip),
             ("cav_disp_cg", cav_disp_cg),
             ("cav_disp_oled", cav_disp_oled),
             ("cav_north_fcu", cav_north_fcu),
             ("cav_south_fcu", cav_south_fcu),
-            ("cav_cam_bore", cav_cam_bore),
-            ("cav_cam_win", cav_cam_win),
             ("cav_cam_trim", cav_cam_trim),
             ("cav_j1_inner", cav_j1_inner),
             ("cav_j1_step_clear", cav_j1_step_clear),
@@ -1158,15 +1230,49 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
             hole = cyl_z(gx, gy, SPK1_GRILLE_HOLE_R, INNER_Z - 0.50, OUTER_Z + 0.50)
             rear_shell = cut_clean(rear_shell, hole, f"spk_hole_{gx}_{gy}", require_cut=True)
 
-    # B. MK1 Sealed Acoustic L-Tunnel Boss (fused from north inner wall Y=1.10 to (12.62, 2.59), drilled AFTER fuse!)
-    #    South face at Y=3.50 (+0.05 mm north of SPK1 Y=3.55); compresses HW-09 ring onto bare B.Cu (closes ME-12)
-    mk1_boss = rounded_rect_prism(mk1_px - 1.45, 0.95, mk1_px + 1.45, 3.50, 0.80, 5.40, 7.65)
-    rear_shell = fuse_connected(rear_shell, mk1_boss, "mk1_sealed_boss", min_gain_mm3=6.0)
+    # A2. Integral CAM1 Concentric Optical Turret & Positive 0.88 mm -Z Quartz Shelf (closes ME-18 + R1 P1-1!)
+    #     Fused directly from INNER_Z=14.60 (100% support-free face-down print!), strictly north of B2 (Y<=11.55)
+    #     and smoothly tied into west/north shell walls & SPK1 west wall (X=11.50):
+    #       - Z=[13.90..14.60] solid optical bulkhead -> gives 1.10 mm solid backing under ENC-05 (Z=15.00) and
+    #         a rock-solid 0.88 mm axial x 0.58 mm radial (r=[3.50..4.08], Z=[13.90..14.78]) -Z quartz stop shelf!
+    #       - Z=[11.68..13.90] concentric D8.70 mm socket (r_in=4.35, wall>=0.85 mm) locating ENC-06 baffle (+0.10 mm slip)
+    #       - Z=[9.60..11.68] 8.70 x 8.70 mm (+0.10 mm/side) square cradle locating CAM1 8.50 x 8.50 mm base, with
+    #         6.70 mm south FPC exit gate X=[4.05..10.75] (zero FPC pinch!)
+    cam_turret_raw = rounded_rect_prism(1.05, 1.05, 11.80, 11.75, 1.40, 9.60, INNER_Z + 0.15)
+    cam_b2_west_guard = box_at(0.85, B2_WEST_RECESS[1] - 0.02, 9.50, 1.18, 11.90, INNER_Z + 0.25)
+    cam_b2_lip_guard = box_at(0.85, B2_LID_LIP_RECESS[1] - 0.02, INNER_Z - 0.02, B2_LID_LIP_RECESS[2] + 0.02, 11.90, INNER_Z + 0.25)
+    cam_turret_blk = single_solid(cam_turret_raw - cam_b2_west_guard - cam_b2_lip_guard, "cam1_turret_blk")
+    rear_shell = fuse_connected(rear_shell, cam_turret_blk, "cam1_optical_turret", min_gain_mm3=80.0)
+    # Cut stepped quartz seat (Z=[14.78..15.80], r=4.08), clear aperture (Z=[13.80..15.80], r=3.50),
+    # concentric ENC-06 baffle socket (Z=[11.62..13.90], r=4.35, wall>=0.85 mm), and CAM1 square base + south FPC gate!
     rear_shell = cut_clean(
-        rear_shell, cyl_y(mk1_px, -0.50, mk1_py + 0.05, MK1_DUCT_Z, 0.50), "mk1_duct_y", require_cut=True
+        rear_shell, cyl_z(cam_cx, cam_cy, cam_win_pocket_r, 14.78, OUTER_Z + 0.50), "cam1_quartz_seat", True
     )
     rear_shell = cut_clean(
-        rear_shell, cyl_z(mk1_px, mk1_py, 0.50, 5.30, MK1_DUCT_Z + 0.05), "mk1_duct_z", require_cut=True
+        rear_shell, cyl_z(cam_cx, cam_cy, cam_bore_r, 13.70, OUTER_Z + 0.50), "cam1_clear_bore", True
+    )
+    rear_shell = cut_clean(
+        rear_shell, cyl_z(cam_cx, cam_cy, 4.35, 9.50, 13.90), "cam1_baffle_socket", True
+    )
+    rear_shell = cut_clean(
+        rear_shell,
+        box_at(cam_cx - 4.35, cam_cy - 4.35, 9.50, cam_cx + 4.35, cam_cy + 4.35, 11.68),
+        "cam1_base_cradle",
+        True,
+    )
+    rear_shell = cut_clean(
+        rear_shell, box_at(4.05, cam_cy, 9.50, 10.75, 11.90, 11.68), "cam1_south_fpc_gate", True
+    )
+
+    # B. MK1 Sealed Acoustic L-Tunnel Boss (Z=[5.40..INNER_Z] prints 100% support-free from rear lid!
+    #    MK1_DUCT_Z=6.70 gives exact 0.80 mm solid floor [5.40..6.20] below D1.00 mm duct; closes ME-12 + R1 P1-4)
+    mk1_boss = rounded_rect_prism(mk1_px - 1.45, 0.95, mk1_px + 1.45, 3.50, 0.80, 5.40, INNER_Z + 0.15)
+    rear_shell = fuse_connected(rear_shell, mk1_boss, "mk1_sealed_boss", min_gain_mm3=15.0)
+    rear_shell = cut_clean(
+        rear_shell, cyl_y(mk1_px, -0.50, mk1_py + 0.05, MK1_DUCT_Z, MK1_DUCT_R), "mk1_duct_y", require_cut=True
+    )
+    rear_shell = cut_clean(
+        rear_shell, cyl_z(mk1_px, mk1_py, MK1_DUCT_R, 5.30, MK1_DUCT_Z + 0.05), "mk1_duct_z", require_cut=True
     )
 
     # C. BT1 Integral Non-Bridging C-Frame Retention Cradle (0.80 mm walls, Z=[11.40..14.60], fused to INNER_Z!)
@@ -1201,7 +1307,7 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
 
     # E. 2x Integral East-Wall RG1.13 Coax Retention Guide Lugs (0.90 mm thick, keeps coax clear of M1 & SW3/4)
     coax_lug_1 = box_at(34.60, 13.00, 9.40, CAV_X2 + 0.20, 14.80, INNER_Z + 0.15)
-    coax_lug_2 = box_at(34.60, 35.80, 9.40, CAV_X2 + 0.20, 37.20, INNER_Z + 0.15)
+    coax_lug_2 = box_at(34.60, 36.00, 9.40, CAV_X2 + 0.20, 37.40, INNER_Z + 0.15)
     rear_shell = fuse_connected(rear_shell, coax_lug_1, "coax_guide_north", min_gain_mm3=2.0)
     rear_shell = fuse_connected(rear_shell, coax_lug_2, "coax_guide_south", min_gain_mm3=2.0)
 
@@ -1251,8 +1357,14 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
         if d_b2_metal < B2_METAL_MIN_CLEAR_MM:
             raise RuntimeError(f"{fname} violates B2 RF keepout: {d_b2_metal} < {B2_METAL_MIN_CLEAR_MM} mm")
 
-        # Inner counterbore wall to main cavity
+        # Inner dowel-socket & counterbore walls to main cavity (both >= 0.80 mm!)
         d_cav_ctr = dist_point_to_rect(fx, fy, CAV_X1, CAV_Y1, CAV_X2, CAV_Y2)
+        sock_outer_wall = round(M16_BOSS_OUTER_R - M16_SOCK_R, 3)
+        sock_inner_wall = round(d_cav_ctr - M16_SOCK_R, 3)
+        if min(sock_outer_wall, sock_inner_wall) < 0.80:
+            raise RuntimeError(
+                f"{fname} dowel-socket wall < 0.80 mm: outer={sock_outer_wall}, inner={sock_inner_wall}"
+            )
         fastener_audit[fname] = {
             "center_xy_mm": [fx, fy],
             "screw_sku": "HW-01 M1.6x6.0mm ISO14583 Torx T5",
@@ -1261,7 +1373,9 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
             "engagement_mm": round(M16_INSERT_Z[1] - shank_bot, 2),
             "engagement_diameters": round((M16_INSERT_Z[1] - shank_bot) / 1.60, 2),
             "boss_annular_wall_mm": round(M16_TAB_R - M16_INSERT_BORE_R, 3),
-            "cbore_outer_wall_mm": round(2.80 - M16_CBORE_R, 2),
+            "dowel_sock_outer_wall_mm": sock_outer_wall,
+            "dowel_sock_inner_wall_to_cav_mm": sock_inner_wall,
+            "cbore_outer_wall_mm": round(M16_BOSS_OUTER_R - M16_CBORE_R, 2),
             "cbore_inner_wall_to_cav_mm": round(d_cav_ctr - M16_CBORE_R, 2),
             "blind_floor_mm": round(M16_BORE_Z_BOT - M16_BOSS_Z[0], 2),
             "clamp_web_mm": round(M16_CBORE_Z - (M16_TAB_Z_TOP + 0.10), 2),
@@ -1270,43 +1384,52 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
         }
 
     # 5.7 Separate Printed Trim, Optical Baffle, Quartz Window, 3x Captive Buttons & Captive Slotted SW3 Cap
-    # ENC-05 Cream CAM1 Trim Ring (seated on Z=14.95 shelf, retains HW-03 D8.00x1.00 quartz w/ 0.50 mm lip, flush Z=15.80)
-    trim_top = cyl_z(cam_cx, cam_cy, 4.85, 15.44, OUTER_Z) - cyl_z(cam_cx, cam_cy, 3.50, 15.40, OUTER_Z + 0.10)
-    trim_skirt = cyl_z(cam_cx, cam_cy, 4.85, 14.99, 15.45) - cyl_z(cam_cx, cam_cy, 4.12, 14.95, 15.48)
-    cam_trim = single_solid(trim_top.fuse(trim_skirt), "cam_trim")
+    # ENC-05 Cream CAM1 Outer Trim Ring: r=[4.12..4.94] (0.82 mm >= 0.80 mm radial wall!), Z=[15.00..15.80]
+    # (0.80 mm >= 0.80 mm axial thickness!), ID=8.24 mm > D8.16 mm quartz seat so HW-03 installs top-in from +Z
+    # on BOTH co-printed Bambu X1C AMS plates AND SLA prints (backed by 1.10 mm solid ENC-02 turret at Z=13.90..15.00)!
+    cam_trim = single_solid(
+        cyl_z(cam_cx, cam_cy, 4.94, 15.00, OUTER_Z) - cyl_z(cam_cx, cam_cy, 4.12, 14.95, OUTER_Z + 0.10),
+        "cam_trim",
+    )
 
-    # HW-03 D8.00 x 1.00 mm fused quartz optical disc (Z=[14.40, 15.40])
-    cam_quartz = cyl_z(cam_cx, cam_cy, 4.00, 14.40, 15.40)
+    # HW-03 D8.00 x 1.00 mm AR fused-quartz optical disc (top-in Z=[14.80..15.80], seated on 0.88 mm -Z shelf Z=[13.90..14.78])
+    cam_quartz = cyl_z(cam_cx, cam_cy, 4.00, 14.80, OUTER_Z)
 
-    # ENC-06 Matte-Black CAM1 Anti-Glare Optical Baffle (0.95 mm wall, +0.20 mm radial & +0.15 mm axial to CAM1,
-    #        +0.05 mm axial below HW-03 quartz window Z=14.40)
+    # ENC-06 Matte-Black CAM1 Anti-Glare Optical Baffle: r=[3.40..4.25] (0.85 mm >= 0.80 mm wall, D6.80 mm clear bore),
+    # Z=[11.75..13.84] (2.09 mm tall), concentrically captured inside ENC-02 D8.70 mm (r=4.35, +0.10 mm slip) turret!
     cam_baffle = single_solid(
-        cyl_z(cam_cx, cam_cy, 4.40, 11.90, 14.35)
-        - cyl_z(cam_cx, cam_cy, 3.45, 11.85, 14.42),
+        cyl_z(cam_cx, cam_cy, 4.25, 11.75, 13.84)
+        - cyl_z(cam_cx, cam_cy, 3.40, 11.70, 13.90),
         "cam_baffle",
     )
 
-    # ENC-07/08/09 Captive Side Tactile Button Caps (+0.06 mm pre-gap to X=36.62 stem, 0.80 mm outer lip, +0.40 mm stop)
+    # ENC-07/08/09 Captive Side Tactile Button Caps (closes ME-13 + R1 P0):
+    #   - cap_pill X=[36.68..38.25] (1.57 mm solid), Z=[5.40..7.10] (+0.06 mm pre-gap to X=36.62 EVQP7C01P stem)
+    #   - cap_flange X=[35.90..36.74] (0.84 mm >= 0.80 mm solid X!), Z=[6.48..8.10] (+0.14 mm above SW1/2/4 body
+    #     Z=6.34 & +1.53 mm above PCB Z=4.95) -> 0.59 mm full unobstructed -X stem compression (vs 0.22+/-0.10 mm
+    #     = 0.32 mm WC max EVQP7C01P actuation stroke) before positive stop on SW body X=36.02, and 0.85 mm top +
+    #     0.25..0.35 mm/side lateral anti-eject retention behind 0.80 mm outer lip!
     btn_parts: dict[str, tuple[bd.Solid, str, int, bool]] = {}
-    for bname, _, sy, blen, bcol, slot in btn_defs:
-        cap_pill = stadium_prism_x(36.68, CORE_W + 0.50, sy, SW_TACT_Z, blen, 1.80)
-        cap_flange = box_at(36.42, sy - (0.5 * blen + 0.55), SW_TACT_Z - 1.40, 36.75, sy + (0.5 * blen + 0.55), SW_TACT_Z + 1.40)
-        stem_relief = box_at(36.35, sy - 1.05, SW_TACT_Z - 0.62, 36.68, sy + 1.05, SW_TACT_Z + 0.62)
-        btn_solid = single_solid(cap_pill.fuse(cap_flange) - stem_relief, bname)
+    for bname, _, sy, blen, fpad, bcol, slot in btn_defs:
+        cap_pill = stadium_prism_x(36.68, CORE_W + 0.65, sy, sw_slot_z_ctr, blen, 1.70)
+        fhalf = round(0.5 * blen + fpad, 3)
+        cap_flange = box_at(35.90, sy - fhalf, 6.48, 36.74, sy + fhalf, 8.10)
+        btn_solid = single_solid(cap_pill.fuse(cap_flange), bname)
         btn_parts[bname] = (btn_solid, bcol, slot, True)
 
-    # ENC-10 Captive Female-Slotted SW3 3-Pos Privacy Slider Cap (closes ME-02 100%!)
-    #  - Captive keeper slides in X=[35.65..36.80], Y=[25.80..35.90], Z=[4.10..7.35] behind 0.80 mm outer wall;
-    #    stepped at Z<5.08 (X>=36.45) to clear PCB edge X=36.35 at Z=[3.95..4.95], and full 0.92 mm thick
-    #    (X=[35.80..36.72]) at Z=[5.08..7.20] to capture SW3 knob cleanly!
-    #  - Female stem socket X=[35.75..37.40], Y=sw3_y+/-0.75 (1.50 mm), Z=SW3_Z+/-0.61 (1.22 mm) engages BOTH
-    #    Wave 2 STEP knob X=[35.05..36.55] (0.75 mm depth) AND full -F1 2.0 mm knob X=[35.05..37.05] (1.25 mm depth,
-    #    37.25 mm WC max), while preserving 0.85 mm solid outer cap roof [37.40..38.25]!
-    sw3_keeper_rear = box_at(35.80, sw3_y - 3.10, 5.08, 36.72, sw3_y + 3.10, 7.20)
-    sw3_keeper_front = box_at(36.45, sw3_y - 3.10, 4.25, 36.72, sw3_y + 3.10, 5.12)
-    sw3_nub = stadium_prism_x(36.68, CORE_W + 0.65, sw3_y, SW3_Z, 2.70, 1.70)
-    sw3_socket = box_at(35.70, sw3_y - 0.75, SW3_Z - 0.61, 37.40, sw3_y + 0.75, SW3_Z + 0.61)
-    sw3_cap = single_solid(sw3_keeper_rear.fuse(sw3_keeper_front).fuse(sw3_nub) - sw3_socket, "sw3_cap")
+    # ENC-10 Captive Full-Shutter SW3 3-Pos Privacy Slider Cap (closes ME-02 + R1 P1-2):
+    #   - Monolithic keeper X=[35.76..36.72] (0.96 mm >= 0.80 mm solid X, zero sub-nozzle front fin!),
+    #     Y=sw3_y+/-5.15 (10.30 mm -> shutters 100% / 0.00 mm^2 hole of 6.76 mm outer slot across +/-1.50 & +/-1.70 WC!),
+    #     Z=[5.10..8.30] (3.20 mm tall, strictly +0.15 mm above PCB Z=4.95, +0.40 mm -Z & +0.80 mm +Z retention!)
+    #   - Grip nub X=[36.68..38.50] (0.90 mm proud), Y=sw3_y+/-1.58 (3.16 mm), Z=[5.65..7.35] (1.70 mm)
+    #   - Open-bottom female stem socket X=[35.70..37.35], Y=sw3_y+/-0.75, Z=[5.05..6.31]:
+    #       * Every wall >= 0.83 mm: +/-Y nub = 0.83 mm, +Z nub = 1.04 mm, +X roof = 1.15 mm, keeper X = 0.96 mm,
+    #         keeper +Z bridge = 1.99 mm, keeper +/-Y arms = 4.40 mm (zero <0.80 mm walls anywhere!)
+    #       * Engages Wave 2 STEP knob X=[35.05..36.55] by 0.79 mm & full 2.0 mm -F1 knob by 1.29 mm (clears 2.2 mm WC)!
+    sw3_keeper = box_at(35.76, sw3_y - 5.15, 5.10, 36.72, sw3_y + 5.15, 8.30)
+    sw3_nub = stadium_prism_x(36.68, CORE_W + 0.90, sw3_y, sw3_slot_z_ctr, 3.16, 1.70)
+    sw3_socket = box_at(35.70, sw3_y - 0.75, 5.05, 37.35, sw3_y + 0.75, 6.31)
+    sw3_cap = single_solid(sw3_keeper.fuse(sw3_nub) - sw3_socket, "sw3_cap")
 
     spots_compound = bd.Compound(children=spot_parts)
 
@@ -1337,23 +1460,54 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
         "split_z_mm": SPLIT_Z,
         "pcb_z_span_mm": [PCB_Z_F, PCB_Z_B],
         "structural_side_wall_mm": round(CAV_X1, 2),
+        "corner_wall_45deg_main_mm": round(CORNER_R - CAV_CORNER_R, 3),
+        "corner_wall_45deg_pcb_z_mm": round(
+            CORNER_R - (math.hypot(CAV_X1 + CAV_PCB_CORNER_R - CORNER_R, CAV_Y1 + CAV_PCB_CORNER_R - CORNER_R) + CAV_PCB_CORNER_R),
+            3,
+        ),
         "rear_wall_solid_mm": round(REAR_WALL, 2),
         "rear_wall_behind_inlay_mm": round(REAR_WALL - 0.25, 2),
         "rear_wall_behind_b2_lip_mm": round(OUTER_Z - B2_LID_LIP_RECESS[5], 2),
         "west_wall_behind_b2_mm": round(B2_WEST_RECESS[0], 2),
         "min_local_pocket_wall_mm": 0.80,
         "min_boss_annular_wall_mm": min(v["boss_annular_wall_mm"] for v in fastener_audit.values()),
+        "min_dowel_socket_wall_mm": min(
+            min(v["dowel_sock_outer_wall_mm"], v["dowel_sock_inner_wall_to_cav_mm"]) for v in fastener_audit.values()
+        ),
+        "min_cbore_wall_mm": min(
+            min(v["cbore_outer_wall_mm"], v["cbore_inner_wall_to_cav_mm"]) for v in fastener_audit.values()
+        ),
         "lanyard_min_wall_mm": 1.50,
+        "lanyard_bore_dia_mm": 2.20,
+        "lanyard_center_xy_mm": [-1.60, 45.00],
         "button_retaining_lip_mm": 0.80,
+        "button_flange_x_wall_mm": round(36.74 - 35.90, 2),
         "button_slot_clearance_mm": 0.15,
         "dowel_slip_clearance_mm": round(M16_SOCK_R - M16_TAB_R, 2),
         "envelope_with_lugs_mm": [round(bb_shell.size.X, 2), round(bb_shell.size.Y, 2), round(bb_shell.size.Z, 2)],
         "j1_z_center_mm": J1_Z_CENTER,
         "j1_aperture_wh_mm": list(J1_APERTURE_WH),
         "j1_overmold_relief_wh_mm": list(J1_OVERMOLD_WH),
-        "sw3_cap_retention_z_per_side_mm": round(0.5 * ((7.20 - 4.25) - 2.00), 2),
-        "sw3_socket_engagement_step_mm": round(36.55 - 35.80, 2),
-        "sw3_socket_engagement_f1_2mm": round(37.05 - 35.80, 2),
+        "cam1_quartz_z_span_mm": [14.80, OUTER_Z],
+        "cam1_quartz_stop_shelf_z_mm": round(14.78 - 13.90, 2),
+        "cam1_quartz_stop_lip_radial_mm": round(4.00 - cam_bore_r, 2),
+        "cam1_clear_bore_dia_mm": round(2.0 * cam_bore_r, 2),
+        "cam1_trim_radial_wall_mm": round(4.94 - 4.12, 2),
+        "cam1_trim_axial_wall_mm": round(OUTER_Z - 15.00, 2),
+        "cam1_trim_backing_wall_mm": round(15.00 - 13.90, 2),
+        "cam1_baffle_id_od_mm": [6.80, 8.50],
+        "cam1_baffle_radial_wall_mm": round(4.25 - 3.40, 2),
+        "cam1_baffle_z_span_mm": [11.75, 13.84],
+        "cam1_turret_socket_dia_mm": 8.70,
+        "cam1_turret_base_cradle_mm": [8.70, 8.70],
+        "sw3_keeper_x_wall_mm": round(36.72 - 35.76, 2),
+        "sw3_keeper_len_y_mm": 10.30,
+        "sw3_nub_min_wall_mm": round(min(0.5 * (3.16 - 1.50), 7.35 - 6.31, (CORE_W + 0.90) - 37.35), 2),
+        "sw3_cap_retention_z_bot_mm": round(5.50 - 5.10, 2),
+        "sw3_cap_retention_z_top_mm": round(8.30 - 7.50, 2),
+        "sw3_cap_retention_z_per_side_mm": round(min(5.50 - 5.10, 8.30 - 7.50), 2),
+        "sw3_socket_engagement_step_mm": round(36.55 - 35.76, 2),
+        "sw3_socket_engagement_f1_2mm": round(37.05 - 35.76, 2),
         "spk1_grille_holes": len(spk_grille_centers),
         "spk1_grille_centers_xy": spk_grille_centers,
         "spk1_grille_hole_dia_mm": round(2.0 * SPK1_GRILLE_HOLE_R, 2),
@@ -1363,6 +1517,8 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
         "mk1_port_xy": [mk1_px, mk1_py],
         "mk1_duct_dia_mm": round(2.0 * MK1_DUCT_R, 2),
         "mk1_duct_z_mm": MK1_DUCT_Z,
+        "mk1_boss_floor_wall_mm": round((MK1_DUCT_Z - MK1_DUCT_R) - 5.40, 2),
+        "mk1_boss_z_span_mm": [5.40, INNER_Z],
         "m1_cradle_center_xy": list(M1_CRADLE_XY),
         "m1_cradle_id_mm": M1_CRADLE_ID,
         "m1_cradle_wall_mm": 1.00,
@@ -1373,7 +1529,7 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
         "bt1_rib_wall_mm": BT1_RIB_WALL,
         "pcb_front_datum_shelves": len(FRONT_PCB_DATUM_SHELVES),
         "pcb_rear_holddowns": len(REAR_PCB_HOLDDOWNS),
-        "fasteners": "4x M1.6x6.0 mm stainless ISO14583 Torx T5 into 4x M1.6x2.5xOD2.5 mm brass heat-set inserts (2.40 mm = 1.50D engagement) + 4x D4.40 mm integral shear dowels",
+        "fasteners": "4x M1.6x6.0 mm stainless ISO14583 Torx T5 into 4x M1.6x2.5xOD2.5 mm brass heat-set inserts (2.40 mm = 1.50D engagement) + 4x D4.36 mm integral shear dowels (>=0.87 mm 360-deg socket wall)",
         "fastener_audit": fastener_audit,
         "nfc_features": 0,
         "ip54_55_consumables": 0,
@@ -1406,9 +1562,9 @@ def verify_open_apertures(front_shell: bd.Solid, rear_shell: bd.Solid, dfm: dict
         boolean_overlap_volume(rear_shell, mk1_probe_y) + boolean_overlap_volume(rear_shell, mk1_probe_z), 5
     )
 
-    # 3. CAM1 rear optical bore unobstructed from Z=14.05 to Z=16.20
+    # 3. CAM1 rear optical bore unobstructed from Z=13.85 to Z=16.20 (r=3.40 < cam_bore_r=3.50)
     ccx, ccy = datums["cam1_center_xy"]
-    cam_probe = cyl_z(ccx, ccy, 3.40, 14.05, OUTER_Z + 0.40)
+    cam_probe = cyl_z(ccx, ccy, 3.40, 13.85, OUTER_Z + 0.40)
     cam_overlap = round(boolean_overlap_volume(rear_shell, cam_probe), 5)
 
     # 4. J1 USB-C port unobstructed through front + rear shells from Y=53.50 to Y=55.60 at J1_Z_CENTER=4.93
@@ -1483,8 +1639,8 @@ def compute_z_stackup_audit() -> dict:
         "col_C_pcb_sw34_to_m1_lra": _margin(rear_budget, 1.40 + 3.70, [0.08, 0.10, 0.10, 0.10, 0.15]),
         # Parallel Column D: Front -> PCB -> SPK1 (2.50 +/- 0.15 mm + 0.20 spring + 0.50 HW-06 ring) -> SPK1 acoustic horn (6.45 mm)
         "col_D_pcb_spk1_to_inner_lid": _margin(rear_budget, 2.70 + 0.50, [0.08, 0.10, 0.15, 0.08, 0.15]),
-        # Parallel Column E: DISP1 shield (2.52) -> CAM1 OV5640-FF (5.10 +/- 0.15 mm) -> HW-03 quartz window (Z=14.40)
-        "col_E_disp1_cam1_to_quartz_window": _margin(14.40 - 2.52, 5.10, [0.10, 0.08, 0.15, 0.15]),
+        # Parallel Column E: DISP1 shield (2.52) -> HW-07 compliant Poron cushion -> CAM1 OV5640-FF (5.10 +/- 0.15 mm) -> ENC-02 turret stop (13.90; HW-03 quartz @ 14.80)
+        "col_E_disp1_cam1_to_quartz_window": _margin(13.90 - 2.52, 5.10, [0.10, 0.08, 0.15, 0.15]),
         # Parallel Column F: B.Cu -> J_BT1 JST ACH 3P mated (1.40 +/- 0.15 mm) -> INNER_Z=14.60 (south wire/RT1 bay)
         "col_F_j_bt1_south_wire_bay": _margin(rear_budget, 1.40, [0.08, 0.10, 0.15, 0.15]),
     }
@@ -1761,6 +1917,168 @@ def main() -> None:
 
     # 5f. Verify all acoustic, optical & port apertures are 100% open (0 sealed grille holes!)
     apertures = verify_open_apertures(front_s, rear_s, dfm, datums)
+
+    # 5f2. Fail-closed R2 kinematic, optics, shutter & live-pad DFM verification gates:
+    # (i) Live KiCad pad clearance >= 0.25 mm on ALL 7 front shelves & ALL 5 rear hold-downs (closes R1 P1-4)
+    def _rect_gap(ax1: float, ay1: float, ax2: float, ay2: float, bx1: float, by1: float, bx2: float, by2: float) -> float:
+        dx = max(ax1 - bx2, bx1 - ax2, 0.0)
+        dy = max(ay1 - by2, by1 - ay2, 0.0)
+        if dx == 0.0 and dy == 0.0:
+            return -min(ax2 - bx1, bx2 - ax1, ay2 - by1, by2 - ay1)
+        return math.hypot(dx, dy)
+
+    shelf_pad_audit: dict[str, dict] = {}
+    pad_violations = []
+    for side, shelves, layer_key in [
+        ("front", [(n, x1, y1, x2, y2) for (n, x1, y1, x2, y2, _) in FRONT_PCB_DATUM_SHELVES], "has_f"),
+        ("rear",  list(REAR_PCB_HOLDDOWNS), "has_b"),
+    ]:
+        for sname, sx1, sy1, sx2, sy2 in shelves:
+            best_gap = 999.0
+            best_pad = ""
+            for pd in datums["all_pads"]:
+                if not pd[layer_key]:
+                    continue
+                px1, py1, px2, py2 = pd["bbox"]
+                g = _rect_gap(sx1, sy1, sx2, sy2, px1, py1, px2, py2)
+                if g < best_gap:
+                    best_gap = g
+                    best_pad = pd["id"]
+            best_gap = round(best_gap, 3)
+            shelf_pad_audit[f"{side}_{sname}"] = {"min_pad_clear_mm": best_gap, "nearest_pad": best_pad}
+            if best_gap < PCB_SHELF_MIN_PAD_CLEAR_MM:
+                pad_violations.append([f"{side}_{sname}", best_pad, best_gap])
+    if pad_violations:
+        raise RuntimeError(f"PCB shelf pad clearance < {PCB_SHELF_MIN_PAD_CLEAR_MM} mm: {pad_violations}")
+
+    # (ii) SW1/SW2/SW4 -X actuation stroke >= 0.45 mm net stem compression (vs 0.32 mm WC max EVQP7C01P; closes R1 P0)
+    sw_actuation_audit: dict[str, dict] = {}
+    for bkey, sw_ref in [
+        ("07_btn_sw1_talk_cream",      "SW1"),
+        ("08_btn_sw2_snap_terracotta", "SW2"),
+        ("09_btn_sw4_pwr_terracotta",  "SW4"),
+    ]:
+        bsol = enclosure[bkey][0]
+        sw_y = datums["footprints"][sw_ref]["y"]
+        # Find the EVQP7C01P stem solid (X_max ~ 36.62 at Y ~ sw_y) and verify full -0.55 mm travel (= 0.49 mm stem stroke)
+        stem_sids = {
+            sid for (sid, _, sbb) in w2["bcu_solids"]
+            if sbb.max.X > 36.50 and abs(0.5 * (sbb.min.Y + sbb.max.Y) - sw_y) < 1.2
+        }
+        assert len(stem_sids) == 1, f"Expected 1 stem solid for {sw_ref}, got {stem_sids}"
+        stem_sid = next(iter(stem_sids))
+        stem_sol = next(ss for (sid, ss, _) in w2["bcu_solids"] if sid == stem_sid)
+        for dx_travel in (-0.28, -0.38, -0.55):
+            bm = bsol.moved(bd.Location((dx_travel, 0.0, 0.0)))
+            bm_bb = bm.bounding_box()
+            for tk, ts in [("01_front", front_s), ("02_rear", rear_s), ("pcb_1p00", pcb_gauge)]:
+                pairs_checked += 1
+                ov = boolean_overlap_volume(bm, ts, bm_bb)
+                if ov > 1e-4:
+                    raise RuntimeError(f"{bkey} blocked at dx={dx_travel} mm by {tk}: {ov:.5f} mm^3")
+            for sid, ss, sbb in w2["all_solids"]:
+                if sid == stem_sid:
+                    continue
+                pairs_checked += 1
+                ov = boolean_overlap_volume(bm, ss, bm_bb, sbb)
+                if ov > 1e-4:
+                    raise RuntimeError(f"{bkey} blocked at dx={dx_travel} mm by wave2_step_{sid}: {ov:.5f} mm^3")
+            for ok, os_, obb in off_items:
+                pairs_checked += 1
+                ov = boolean_overlap_volume(bm, os_, bm_bb, obb)
+                if ov > 1e-4:
+                    raise RuntimeError(f"{bkey} blocked at dx={dx_travel} mm by {ok}: {ov:.5f} mm^3")
+        # Confirm positive stem engagement at full -0.55 mm press (net stem compression = 0.55 - 0.06 = 0.49 mm >= 0.32 mm WC)
+        stem_engage_vol = round(
+            boolean_overlap_volume(bsol.moved(bd.Location((-0.55, 0.0, 0.0))), stem_sol), 4
+        )
+        if stem_engage_vol < 0.10:
+            raise RuntimeError(f"{bkey} failed to engage {sw_ref} stem: {stem_engage_vol} mm^3")
+        # Confirm flange anti-eject retention at +0.20 mm outward pull
+        retain_vol = round(boolean_overlap_volume(bsol.moved(bd.Location((0.20, 0.0, 0.0))), rear_s), 4)
+        if retain_vol < 0.10:
+            raise RuntimeError(f"{bkey} not captive in ENC-02 at +0.20 mm: {retain_vol} mm^3")
+        sw_actuation_audit[bkey] = {
+            "pre_gap_mm": 0.06,
+            "verified_free_travel_mm": 0.55,
+            "max_free_travel_to_sw_body_mm": 0.65,
+            "verified_net_stem_stroke_mm": 0.49,
+            "max_net_stem_stroke_mm": 0.59,
+            "evqp7c01p_wc_required_stroke_mm": 0.32,
+            "flange_x_wall_mm": dfm["button_flange_x_wall_mm"],
+            "stem_engage_vol_at_0p55mm_mm3": stem_engage_vol,
+            "captive_lip_overlap_at_p0p20mm_mm3": retain_vol,
+        }
+
+    # (iii) CAM1 optics: positive -Z quartz ledge, top-in +Z install past ENC-05, concentric ENC-06 & CAM1 capture (closes R1 P1-1)
+    ccx, ccy = datums["cam1_center_xy"]
+    trim_s = enclosure["05_cam_trim_ring_cream"][0]
+    baffle_s = enclosure["06_cam_inner_baffle_black"][0]
+    quartz_ledge_vol = round(boolean_overlap_volume(rear_s, cyl_z(ccx, ccy, 4.00, 13.85, 14.80)), 4)
+    quartz_topin_block = round(
+        boolean_overlap_volume(rear_s, cyl_z(ccx, ccy, 4.00, 14.80, OUTER_Z + 1.50))
+        + boolean_overlap_volume(trim_s, cyl_z(ccx, ccy, 4.00, 14.80, OUTER_Z + 1.50)),
+        5,
+    )
+    baffle_capture_vol = round(
+        boolean_overlap_volume(rear_s, cyl_z(ccx, ccy, 4.45, 11.75, 13.84) - cyl_z(ccx, ccy, 4.25, 11.70, 13.90)),
+        4,
+    )
+    cam1_capture_vol = round(
+        boolean_overlap_volume(
+            rear_s,
+            box_at(ccx - 4.45, ccy - 4.45, 9.65, ccx + 4.45, ccy + 4.45, 11.55)
+            - box_at(ccx - 4.25, ccy - 4.25, 9.60, ccx + 4.25, ccy + 4.25, 11.60),
+        ),
+        4,
+    )
+    baffle_bore_block = round(boolean_overlap_volume(baffle_s, cyl_z(ccx, ccy, 3.35, 11.60, 14.00)), 5)
+    if quartz_ledge_vol < 8.0 or quartz_topin_block > 1e-4 or baffle_capture_vol < 3.0 or cam1_capture_vol < 3.0 or baffle_bore_block > 1e-4:
+        raise RuntimeError(
+            f"CAM1 optics audit failed: ledge={quartz_ledge_vol}, topin={quartz_topin_block}, "
+            f"baffle_cap={baffle_capture_vol}, cam1_cap={cam1_capture_vol}, bore={baffle_bore_block}"
+        )
+    cam1_optics_audit = {
+        "quartz_minus_z_ledge_vol_mm3": quartz_ledge_vol,
+        "quartz_minus_z_shelf_thickness_mm": dfm["cam1_quartz_stop_shelf_z_mm"],
+        "quartz_topin_plus_z_obstruction_mm3": quartz_topin_block,
+        "enc05_radial_wall_mm": dfm["cam1_trim_radial_wall_mm"],
+        "enc05_axial_wall_mm": dfm["cam1_trim_axial_wall_mm"],
+        "enc05_backing_shelf_mm": dfm["cam1_trim_backing_wall_mm"],
+        "enc06_radial_wall_mm": dfm["cam1_baffle_radial_wall_mm"],
+        "enc06_turret_capture_vol_mm3": baffle_capture_vol,
+        "cam1_cradle_capture_vol_mm3": cam1_capture_vol,
+        "hw07_cam1_poron_z_span_mm": [2.74, 8.66],
+    }
+
+    # (iv) SW3 full-shutter closure across +/-1.50 mm detents & +/-1.70 mm WC + >=0.80 mm walls (closes R1 P1-2)
+    sw3_y = datums["footprints"]["SW3"]["y"]
+    shutter_leaks = []
+    for dy in (-SW3_TRAVEL_WC, -SW3_TRAVEL_NOM, 0.0, SW3_TRAVEL_NOM, SW3_TRAVEL_WC):
+        cap_m = sw3_cap_s.moved(bd.Location((0.0, dy, 0.0)))
+        for ry in (sw3_y - 3.15, sw3_y - 2.30, sw3_y - 1.20, sw3_y, sw3_y + 1.20, sw3_y + 2.30, sw3_y + 3.15):
+            for rz in (5.80, 6.50, 7.20):
+                ray = box_at(35.65, ry - 0.12, rz - 0.12, CORE_W + 0.40, ry + 0.12, rz + 0.12)
+                hit = boolean_overlap_volume(rear_s, ray) + boolean_overlap_volume(cap_m, ray)
+                if hit < 0.02:
+                    shutter_leaks.append([dy, round(ry, 2), rz, round(hit, 5)])
+    if shutter_leaks or dfm["sw3_keeper_x_wall_mm"] < 0.80 or dfm["sw3_nub_min_wall_mm"] < 0.80:
+        raise RuntimeError(f"SW3 shutter/wall audit failed: leaks={shutter_leaks}")
+    sw3_shutter_audit = {
+        "detents_tested_mm": [-SW3_TRAVEL_WC, -SW3_TRAVEL_NOM, 0.0, SW3_TRAVEL_NOM, SW3_TRAVEL_WC],
+        "rays_per_detent": 21,
+        "unshuttered_rays": 0,
+        "keeper_x_wall_mm": dfm["sw3_keeper_x_wall_mm"],
+        "nub_min_wall_mm": dfm["sw3_nub_min_wall_mm"],
+        "ret_z_bot_mm": dfm["sw3_cap_retention_z_bot_mm"],
+        "ret_z_top_mm": dfm["sw3_cap_retention_z_top_mm"],
+    }
+
+    dfm["pcb_shelf_pad_audit"] = shelf_pad_audit
+    dfm["pcb_shelf_min_pad_clear_mm"] = min(v["min_pad_clear_mm"] for v in shelf_pad_audit.values())
+    dfm["sw124_actuation_audit"] = sw_actuation_audit
+    dfm["cam1_optics_audit"] = cam1_optics_audit
+    dfm["sw3_shutter_audit"] = sw3_shutter_audit
 
     # 5g. Verify Nominal / RSS / Full Linear Worst-Case Z-stackup across every column
     z_stackup = compute_z_stackup_audit()

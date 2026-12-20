@@ -57,7 +57,7 @@ def mesh_to_xml_element(obj_id, name, mesh, pid=None, pindex=None):
     mesh_el = ET.SubElement(obj, "mesh")
     verts_el = ET.SubElement(mesh_el, "vertices")
     for vx, vy, vz in mesh.vertices:
-        ET.SubElement(verts_el, "vertex", {"x": f"{vx:.4f}", "y": f"{vy:.4f}", "z": f"{vz:.4f}"})
+        ET.SubElement(verts_el, "vertex", {"x": f"{vx:.6f}", "y": f"{vy:.6f}", "z": f"{vz:.6f}"})
     tris_el = ET.SubElement(mesh_el, "triangles")
     for a, b, c in mesh.faces:
         ET.SubElement(tris_el, "triangle", {"v1": str(int(a)), "v2": str(int(b)), "v3": str(int(c))})
@@ -147,11 +147,11 @@ def build_3mf():
     # --- Plate Placement 3: Small Trim, Baffle & Captive Button/Slider Parts ---
     # Rotate buttons/slider -90 deg around Y so their wide inner captive flange (X_min face) sits FLAT on Z=0.00 PEI bed!
     small_parts = [
-        ("06_cam_inner_baffle_black",    108.0, 178.0,   0.0),
-        ("07_btn_sw1_talk_cream",        122.0, 178.0, -90.0),
-        ("08_btn_sw2_snap_terracotta",   134.0, 178.0, -90.0),
-        ("09_btn_sw4_pwr_terracotta",    146.0, 178.0, -90.0),
-        ("10_slider_sw3_privacy_sienna", 158.0, 178.0, -90.0),
+        ("06_cam_inner_baffle_black",    106.0, 182.0,   0.0),
+        ("07_btn_sw1_talk_cream",        120.0, 182.0, -90.0),
+        ("08_btn_sw2_snap_terracotta",   132.0, 182.0, -90.0),
+        ("09_btn_sw4_pwr_terracotta",    144.0, 182.0, -90.0),
+        ("10_slider_sw3_privacy_sienna", 158.0, 182.0, -90.0),
     ]
     for pname, tx, ty, ry in small_parts:
         slot = int(parts[pname]["ams_slot"])
@@ -213,9 +213,22 @@ def build_3mf():
             "600", "650", "550", "0",
         ],
         "first_layer_filament_sequence": "2,1,3,4",
+        "enable_support": "1",
+        "support_type": "normal(auto)",
+        "support_style": "snug",
+        "support_on_build_plate_only": "1",
+        "support_threshold_angle": "30",
+        "support_top_z_distance": "0.16",
+        "support_interface_top_layers": "2",
         "brim_type": "outer_only",
         "brim_width": "5",
-        "notes": "Preheat bed 100C x 15-20min to ~50C chamber; slow-cool <45C before removal; carbon filter + vent VOCs.",
+        "notes": (
+            "Build-plate-only snug supports support exterior elevated S1..S4 fastener bosses "
+            "(Z_bed=1.30 mm front / 2.20 mm rear) & SW lanyard lug (Z_bed=4.40 mm rear) while all internal "
+            "cavities (CAM1 turret, MK1 L-boss, SPK1 horn, BT1/M1 cradles) print 100% support-free; "
+            "ENC-05 co-prints flush (ID 8.24 mm > D8.16 mm quartz seat) for top-in +Z HW-03 install. "
+            "Preheat bed 100C x 15-20min to ~50C chamber; slow-cool <45C; carbon filter + vent VOCs."
+        ),
     }
 
     content_types = (

@@ -606,7 +606,7 @@ def mesh_to_xml_element(obj_id, name, mesh, pid=None, pindex=None):
     mesh_el = ET.SubElement(obj, "mesh")
     verts_el = ET.SubElement(mesh_el, "vertices")
     for vx, vy, vz in mesh.vertices:
-        ET.SubElement(verts_el, "vertex", {"x": f"{vx:.4f}", "y": f"{vy:.4f}", "z": f"{vz:.4f}"})
+        ET.SubElement(verts_el, "vertex", {"x": f"{vx:.6f}", "y": f"{vy:.6f}", "z": f"{vz:.6f}"})
     tris_el = ET.SubElement(mesh_el, "triangles")
     for a, b, c in mesh.faces:
         ET.SubElement(tris_el, "triangle", {"v1": str(int(a)), "v2": str(int(b)), "v3": str(int(c))})
@@ -897,13 +897,20 @@ def build_combined_dryfit_3mf(meshes_by_name: dict, out_path: pathlib.Path):
             "600", "650", "550", "0",
         ],
         "first_layer_filament_sequence": "2,1,3,4",
+        "enable_support": "1",
+        "support_type": "normal(auto)",
+        "support_style": "snug",
+        "support_on_build_plate_only": "1",
+        "support_threshold_angle": "30",
+        "support_top_z_distance": "0.16",
+        "support_interface_top_layers": "2",
         "brim_type": "outer_only",
         "brim_width": "5",
         "notes": (
-            "Combined Concept A + Dummy PCB dry-fit plate. All 13 meshes flush at Z=0.000mm. "
-            "For completely support-free single-plate printing, delete or disable full 2-sided dummy_pcb "
-            "and print bcu_flat + bare_shim alongside the Concept A shell; or enable snug build-plate-only "
-            "support for charm_rev_a_dummy_pcb."
+            "Combined Bronto Pebble + Dummy PCB dry-fit plate. All 13 meshes flush at Z=0.000mm. "
+            "Build-plate-only snug supports support exterior elevated S1..S4 bosses (Z_bed=1.30/2.20 mm), "
+            "SW lanyard lug (Z_bed=4.40 mm), and 2-sided charm_rev_a_dummy_pcb while keeping all internal "
+            "enclosure cavities 100% support-free; ENC-05 co-prints flush (ID 8.24 mm > D8.16 mm) for top-in +Z HW-03."
         ),
     }
     write_3mf_package(out_path, model, ms_root, project_cfg)

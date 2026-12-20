@@ -8,7 +8,7 @@ Verifies without mocking:
      U6, ANT2).
   2. Exact core Pebble envelope (37.60 x 55.00 x 15.80 mm, R=3.20 mm corners, 1.20 mm lid,
      INNER_Z=14.60 mm, split Z=3.95 mm), zero NFC geometry, zero IP54/55 seals/membranes.
-  3. Fail-closed OpenCASCADE B-Rep collision matrix (11,130 solid pairs = 0.000000 mm^3),
+  3. Fail-closed OpenCASCADE B-Rep collision matrix (13,860 solid pairs = 0.000000 mm^3),
      including real 245-solid Wave 2 STEP, +10% swelled DTP502535 (5.83 mm), flat unbent B2
      (C496569 39.6 x 14.5 x 0.20 mm + 40.0 x 6.0 x 0.20 mm gauge), rigid rear-lid M1 coin-LRA
      cradle, SW3 3-detent + +-1.70 mm WC stroke + fork engagement on real Wave 2 STEP knob,
@@ -224,8 +224,40 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
         self.assertEqual(ap["j1_usbc_probe_overlap_mm3"], 0.0)
         self.assertGreaterEqual(dfm["spk1_grille_open_area_mm2"], 16.0)
         self.assertGreaterEqual(dfm["spk1_grille_oar_pct"], 20.0)
-        self.assertGreaterEqual(dfm["sw3_socket_engagement_step_mm"], 0.65)
-        self.assertGreaterEqual(dfm["sw3_socket_engagement_f1_2mm"], 1.15)
+        # R1 P0-1 & P1-1: HW-03 quartz solid -Z stop shelf + unobstructed +Z entry + ENC-02 CAM1/ENC-06 turret
+        cam_opt = dfm["cam1_optics_audit"]
+        self.assertEqual(cam_opt["quartz_topin_plus_z_obstruction_mm3"], 0.0)
+        self.assertGreaterEqual(cam_opt["quartz_minus_z_ledge_vol_mm3"], 8.0)
+        self.assertGreaterEqual(cam_opt["quartz_minus_z_shelf_thickness_mm"], 0.80)
+        self.assertGreaterEqual(cam_opt["enc05_radial_wall_mm"], 0.80)
+        self.assertGreaterEqual(cam_opt["enc05_axial_wall_mm"], 0.80)
+        self.assertGreaterEqual(cam_opt["enc05_backing_shelf_mm"], 1.00)
+        self.assertGreaterEqual(cam_opt["enc06_radial_wall_mm"], 0.85)
+        self.assertGreaterEqual(cam_opt["enc06_turret_capture_vol_mm3"], 4.0)
+        self.assertGreaterEqual(cam_opt["cam1_cradle_capture_vol_mm3"], 4.0)
+        # R1 P1-2: SW1/2/4 full actuation stroke >=0.49 mm (>0.32 mm WC) + captive retention + >=0.80 mm flange
+        sw124 = dfm["sw124_actuation_audit"]
+        self.assertEqual(len(sw124), 3)
+        for bname, ba in sw124.items():
+            self.assertGreaterEqual(ba["max_net_stem_stroke_mm"], 0.55, bname)
+            self.assertGreaterEqual(ba["verified_net_stem_stroke_mm"], 0.45, bname)
+            self.assertGreaterEqual(ba["flange_x_wall_mm"], 0.80, bname)
+            self.assertGreaterEqual(ba["stem_engage_vol_at_0p55mm_mm3"], 0.40, bname)
+            self.assertGreaterEqual(ba["captive_lip_overlap_at_p0p20mm_mm3"], 0.30, bname)
+        # R1 P1-3: SW3 full-shutter closure across +-1.70 mm, >=0.80 mm walls, >=0.75/1.25 mm fork engagement
+        sw3a = dfm["sw3_shutter_audit"]
+        self.assertEqual(sw3a["unshuttered_rays"], 0)
+        self.assertGreaterEqual(sw3a["keeper_x_wall_mm"], 0.90)
+        self.assertGreaterEqual(sw3a["nub_min_wall_mm"], 0.80)
+        self.assertGreaterEqual(dfm["sw3_socket_engagement_step_mm"], 0.75)
+        self.assertGreaterEqual(dfm["sw3_socket_engagement_f1_2mm"], 1.25)
+        # R1 P1-4 & P1-5: >=0.80 mm corner/dowel/MK1 walls + >=0.30 mm clearance to all live PCB pads
+        self.assertGreaterEqual(dfm["corner_wall_45deg_main_mm"], 1.10)
+        self.assertGreaterEqual(dfm["corner_wall_45deg_pcb_z_mm"], 0.80)
+        self.assertGreaterEqual(dfm["min_dowel_socket_wall_mm"], 0.85)
+        self.assertGreaterEqual(dfm["mk1_boss_floor_wall_mm"], 0.80)
+        self.assertGreaterEqual(dfm["mk1_duct_z_mm"], 6.50)
+        self.assertGreaterEqual(dfm["pcb_shelf_min_pad_clear_mm"], 0.30)
         self.assertGreaterEqual(dfm["j1_overmold_relief_wh_mm"][0], 12.6)
         self.assertGreaterEqual(dfm["j1_overmold_relief_wh_mm"][1], 7.2)
 
@@ -432,13 +464,21 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
         n1_all = sum(float(r["unit_cost_n1_usd"]) for r in rows)
         n10_all = sum(float(r["unit_cost_n10_usd"]) for r in rows)
         n100_all = sum(float(r["unit_cost_n100_usd"]) for r in rows)
-        self.assertAlmostEqual(n1_excl, 3.69, delta=0.01)
-        self.assertAlmostEqual(n1_all, 4.44, delta=0.01)
-        self.assertAlmostEqual(n10_all, 3.00, delta=0.01)
+        self.assertAlmostEqual(n1_excl, 3.72, delta=0.01)
+        self.assertAlmostEqual(n1_all, 4.47, delta=0.01)
+        self.assertAlmostEqual(n10_all, 3.03, delta=0.01)
         self.assertAlmostEqual(n100_all, 7.84, delta=0.01)
 
+        # HW-04 (0.35 mm U3 dielectric/BT1 front barrier) & HW-05 (0.30 mm rear-lid Poron + west strip) parity
+        rows_by_id = {r["item_id"]: r for r in rows}
+        self.assertIn("0.35 mm", rows_by_id["HW-04"]["spec_material"])
+        self.assertIn("kapton", rows_by_id["HW-04"]["spec_material"].lower())
+        self.assertIn("0.30 mm", rows_by_id["HW-05"]["spec_material"])
+        self.assertIn("rear-lid", rows_by_id["HW-05"]["spec_material"].lower())
+        self.assertIn("6.35 mm", rows_by_id["HW-07"]["spec_material"])
+
         bom_csv_txt = (ENC_DIR / "BOM-enclosure.csv").read_text().lower()
-        for banned in ("eptfe", "ip54", "ip55", "o-ring", "silicone gasket", "ferrite", "m1.4"):
+        for banned in ("eptfe", "ip54", "ip55", "o-ring", "silicone gasket", "ferrite", "m1.4", "9473pc"):
             self.assertNotIn(banned, bom_csv_txt, f"Banned legacy item {banned!r} in BOM-enclosure.csv")
 
         bom_md = (ENC_DIR / "BOM-enclosure.md").read_text()
@@ -447,7 +487,7 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
         assy_md = (ENC_DIR / "ASSEMBLY.md").read_text()
         for iid in ("ENC-01", "ENC-10", "HW-01", "HW-08"):
             self.assertIn(iid, bom_md)
-        for phrase in ("37.60 × 55.00 × 15.80", "M1.6", "$3.69", "$2.55", "$7.59"):
+        for phrase in ("37.60 × 55.00 × 15.80", "M1.6", "$3.72", "$2.58", "$7.59", "9.23 g"):
             self.assertIn(phrase, bom_md)
             self.assertIn(phrase, docs_bom)
         self.assertIn("37.60 × 55.00 × 15.80", spec_md)
@@ -489,13 +529,13 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
                 ):
                     continue
                 inter = s & probe
-                v = sum(abs(x.volume) for x in inter.solids())
+                v = 0.0 if inter is None else sum(abs(x.volume) for x in inter.solids())
                 if v > worst:
                     worst = v
             return worst
 
-        # 1. +10% swelled DTP502535 cell (25.5 x 35.5 x 5.83 mm) in BT1 bay X=[1.45,27.35], Y=[12.55,50.05]
-        bt1_swell = Pos(1.65, 13.55, 8.52) * Box(25.50, 35.50, 5.83, align=(Align.MIN, Align.MIN, Align.MIN))
+        # 1. +10% swelled DTP502535 cell (25.5 x 35.5 x 5.83 mm) seated on HW-04 at Z=[7.75, 13.58]
+        bt1_swell = Pos(1.65, 13.55, 7.75) * Box(25.50, 35.50, 5.83, align=(Align.MIN, Align.MIN, Align.MIN))
         self.assertLess(max_overlap(bt1_swell), 1e-4)
         # 2. Straight unbent B2 FPC strip (40.0 x 6.0 x 0.20 mm) in west pocket X=[0.90,1.15], Y=[11.60,51.70]
         b2_strip = Pos(0.92, 11.65, 4.10) * Box(0.20, 40.00, 6.00, align=(Align.MIN, Align.MIN, Align.MIN))
@@ -503,12 +543,64 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
         # 3. M1 sealed coin LRA (D8.0 x 3.2 mm) seated in rigid rear-lid cradle at (32.275, 23.50)
         m1_lra = Pos(32.275, 23.50, 11.39) * Cylinder(4.00, 3.20, align=(Align.CENTER, Align.CENTER, Align.MIN))
         self.assertLess(max_overlap(m1_lra), 1e-4)
-        # 4. CAM1 clear optical aperture (D6.8 mm) through rear-lid quartz window bore at (6.55, 6.55)
+        # 4. CAM1 clear aperture (D6.8), unobstructed +Z top-in HW-03 entry (D8.0, Z>=14.80), AND solid -Z shelf
         cam_ray = Pos(6.55, 6.55, 13.50) * Cylinder(3.40, 2.50, align=(Align.CENTER, Align.CENTER, Align.MIN))
         self.assertLess(max_overlap(cam_ray), 1e-4)
-        # 5. J1 USB-C plug tongue + 12.5 x 7.0 mm overmold probe at (29.50, Z=4.93)
+        hw03_entry = Pos(6.55, 6.55, 14.80) * Cylinder(4.00, 2.00, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        self.assertLess(max_overlap(hw03_entry), 1e-4)
+        hw03_under = Pos(6.55, 6.55, 13.90) * Cylinder(4.00, 0.88, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        self.assertGreater(max_overlap(hw03_under), 8.0)
+        # 5. MK1 B.Cu bottom-port L-duct (D1.00 mm) open from north exterior through (12.62, 2.59) down to Z=5.38
+        from build123d import Rot
+        mk1_inlet = Pos(12.62, 1.20, 6.70) * Rot(90, 0, 0) * Cylinder(0.48, 2.78, align=(Align.CENTER, Align.CENTER, Align.CENTER))
+        mk1_riser = Pos(12.62, 2.59, 5.38) * Cylinder(0.48, 1.35, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        self.assertLess(max_overlap(mk1_inlet), 1e-4)
+        self.assertLess(max_overlap(mk1_riser), 1e-4)
+        # 6. SW3 full-shutter (10.30 x 3.20 mm keeper X=[35.76,36.72]) 100% occludes external slot
+        #    (Y=30.85+-3.38, Z=6.50+-1.00) across all 3 detents (+-1.50 mm) & +-1.70 mm WC travel
+        sw3_solid = [
+            s for s in shell_solids
+            if s.bounding_box().max.X > 38.0 and abs(s.bounding_box().center().Y - 30.85) < 1.0
+        ][0]
+        sw3_slot_probe = Pos(36.70, 30.85, 6.50) * Box(0.03, 6.76, 2.00, align=(Align.CENTER, Align.CENTER, Align.CENTER))
+        for dy in (-1.70, -1.50, 0.0, +1.50, +1.70):
+            moved = Pos(0, dy, 0) * sw3_solid
+            # Keeper X=[35.76,36.72] fills 100% of slot minus blind 1.50x0.81 knob socket (0.4056 - 0.03645 = 0.36915 mm3),
+            # and solid 1.15 mm nub roof X=[37.35,38.50] seals 100% of the blind knob socket behind it (0 through-gap).
+            inter = moved & sw3_slot_probe
+            self.assertAlmostEqual(
+                sum(abs(x.volume) for x in inter.solids()),
+                abs(sw3_slot_probe.volume) - 0.03 * 1.50 * 0.81,
+                delta=1e-3,
+            )
+            roof_probe = Pos(37.90, 30.85 + dy, 5.98) * Box(0.50, 1.50, 0.66, align=(Align.CENTER, Align.CENTER, Align.CENTER))
+            inter_roof = moved & roof_probe
+            self.assertAlmostEqual(sum(abs(x.volume) for x in inter_roof.solids()), abs(roof_probe.volume), delta=1e-3)
+        # 7. SW1/2/4 full actuation stroke (-0.55 mm): 0 overlap with shells, 1.00 mm PCB, or keys + captive at +0.20 mm
+        pcb_slab = Pos(1.25, 1.25, 3.95) * Box(35.10, 52.50, 1.00, align=(Align.MIN, Align.MIN, Align.MIN))
+        for by in (9.50, 15.60, 21.70):
+            btn = [
+                s for s in shell_solids
+                if s.bounding_box().max.X > 38.0 and abs(s.bounding_box().center().Y - by) < 0.5
+            ][0]
+            pressed = Pos(-0.55, 0, 0) * btn
+            for other in (*shell_solids, pcb_slab):
+                if other is btn:
+                    continue
+                inter = pressed & other
+                vol = 0.0 if inter is None else sum(abs(x.volume) for x in inter.solids())
+                self.assertLess(vol, 1e-4)
+            pulled = Pos(+0.20, 0, 0) * btn
+            cap_vol = max(
+                (0.0 if (pulled & o) is None else sum(abs(x.volume) for x in (pulled & o).solids()))
+                for o in shell_solids if o is not btn
+            )
+            self.assertGreater(cap_vol, 0.30)
+        # 8. J1 USB-C plug tongue + 12.5 x 7.0 mm overmold probe at (29.50, Z=4.93)
         j1_plug = Pos(29.50, 54.40, 4.93) * Box(8.35, 3.00, 2.56, align=(Align.CENTER, Align.CENTER, Align.CENTER))
         self.assertLess(max_overlap(j1_plug), 1e-4)
+        j1_over = Pos(29.50, 55.02, 4.93) * Box(12.50, 2.00, 7.00, align=(Align.CENTER, Align.MIN, Align.CENTER))
+        self.assertLess(max_overlap(j1_over), 1e-4)
 
 
 if __name__ == "__main__":
