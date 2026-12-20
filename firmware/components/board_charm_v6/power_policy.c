@@ -211,16 +211,23 @@ esp_err_t charm_power_prepare_deep_sleep2(charm_exp_t *exp, charm_exp_t *exp2,
     if (err != ESP_OK) {
         return err;
     }
-    /* NEW-FW-03b: Dropping DISP_PWR_EN discharges +3V3_DISP via U24 200 Ohm QOD (~4 ms),
-     * collapsing R61 on U15 P1.3 (TP_INT_N) 1->0 and latching U15 EXP_INT_N LOW on GPIO11.
-     * Wait for QOD discharge and read both expanders' INPUT ports so EXT1 ANY_LOW never
-     * immediate-re-wakes on a stale rail-collapse interrupt. */
-#if defined(ESP_PLATFORM)
-    if (!keep_touch_wake) {
-        vTaskDelay(pdMS_TO_TICKS(5));
-    }
-#endif
+    /* NEW-FW-03b: Dropping DISP_PWR_EN cuts no-QOD U24 (TPS22916CNYFPR, C2655476); +3V3_DISP
+     * (~20.3 uF bulk) bleeds passively through R24 (10k) || R48 (10k) = 5.0 kOhm (tau ~101.5 ms,
+     * ~70-122 ms to PCA9535 V_IL = 0.95 V), collapsing R61 on U15 P1.3 (TP_INT_N) 1->0 and
+     * latching U15 EXP_INT_N LOW on GPIO11. Poll until TP_INT_N settles LOW (bounded at 200 ms)
+     * before executing the final clearing INPUT reads on both U15 and U26. */
     uint16_t dummy_in = 0u;
+    if (!keep_touch_wake) {
+        for (int attempt = 0; attempt < 20; attempt++) {
+            if (charm_exp_read_inputs(exp, &dummy_in) == ESP_OK &&
+                (dummy_in & CHARM_EXP_TP_INT_N) == 0u) {
+                break;
+            }
+#if defined(ESP_PLATFORM)
+            vTaskDelay(pdMS_TO_TICKS(10));
+#endif
+        }
+    }
     (void)charm_exp_read_inputs(exp, &dummy_in);
     if (exp2 && exp2->initialized) {
         (void)charm_exp_read_inputs(exp2, &dummy_in);

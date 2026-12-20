@@ -214,7 +214,7 @@ def render_stacked_3d_views():
         ("", False),
         ("Rev A.1 Hardware Highlights", True),
         ("• +J_BT1 BM03B-ACHSS-GAN-ETF 3P + RT1", False),
-        ("• +M1 LD0832AA-0099F SMT LRA", False),
+        ("• +M1 LD0832AA-0099F non-reflow coin LRA", False),
         ("• 0 NFC (U11/L_NFC/J_NFC dropped)", False),
         ("• 239 SMT placements / 83 LCSC codes", False),
     ]
@@ -236,14 +236,14 @@ def render_stacked_3d_views():
     add_box(faces_f, proj_f, 3.50, 6.50, 1.45, 34.11, 44.90, 1.55, (14, 116, 144), (56, 189, 248), "CHARM v6 Rev A\n1.78\" 368x448 AMOLED\n2.5D Cover Glass\nLTE + G1 GPS", (255, 255, 255), layer_order=3)
     im_f = render_faces(
         W, H, bg, faces_f,
-        "Charm Rev A — Front 1.78\" 2.5D Cover Glass Display & Pocket Enclosure",
-        "37.6 x 47.3 x 13.35 mm Flush Shell | DO0180FMST08 (368x448 QSPI) + SW1-4 Side Buttons + USB-C",
+        "Charm Rev A.1 — Front 1.78\" 2.5D Cover Glass Display & Pocket Enclosure",
+        "37.60 x 55.00 x 15.80 mm Bronto Pebble Shell | DO0180FMST08 (368x448 QSPI) + SW1-4 Side Buttons + USB-C",
     )
     draw_f = ImageDraw.Draw(im_f)
     draw_f.rounded_rectangle([W - 490, 150, W - 40, 470], radius=14, fill=(255, 255, 255), outline=(203, 213, 225), width=2)
     f_specs = [
         ("Front Enclosure Specs", True),
-        ("• Outer Envelope: 37.6 x 47.3 x 13.35 mm", False),
+        ("• Outer Envelope: 37.60 x 55.00 x 15.80 mm", False),
         ("• Cover Glass: 33.60 x 41.20 mm (2.5D)", False),
         ("• Display: DO0180FMST08 1.78\" AMOLED", False),
         ("• East Edge: SW1 TALK, SW2 SNAP,", False),

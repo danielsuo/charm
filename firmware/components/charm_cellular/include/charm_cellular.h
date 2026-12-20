@@ -106,6 +106,8 @@ typedef struct {
     void *pre_power_on_ctx;
     bool (*tx_allowed)(void *ctx); /* Rev A.1 cold-pack / V_OCV / Wi-Fi+audio / <=25% duty arbiter */
     void *tx_allowed_ctx;
+    int64_t last_uplink_tx_ms;     /* Timestamp (ms) of most recent real PPP uplink write */
+    bool has_uplink_tx;            /* True once a real PPP uplink write occurred in active PPP_UP */
     bool rf_quiesced;     /* true when AT+CFUN=4 flight-mode quiesced PA for cold U31 GNSS switch */
     bool initialized;
 } charm_cellular_t;
@@ -135,7 +137,11 @@ esp_err_t charm_cellular_power_off(charm_cellular_t *ctx);
 esp_err_t charm_cellular_hard_reset(charm_cellular_t *ctx);
 /* Quiesce (AT+CFUN=4 + 25 ms PA settle) or resume (AT+CFUN=1) LTE RF TX for cold-switched U31 SPDT. */
 esp_err_t charm_cellular_set_rf_quiesced(charm_cellular_t *ctx, bool quiesce);
+/* U31 cold-switch predicate: true whenever the modem PA may be energized (any powered, un-quiesced state). */
 bool charm_cellular_is_rf_tx_active(const charm_cellular_t *ctx);
+/* Real PPP uplink TX activity tracker for 60 s <= 25% duty accounting (never counts idle/attach/DRX). */
+void charm_cellular_note_uplink_tx(charm_cellular_t *ctx, int64_t now_ms);
+bool charm_cellular_is_uplink_tx_active(const charm_cellular_t *ctx, int64_t now_ms);
 
 /* Run the profile's AT initialization sequence up to PDP / registration check. */
 esp_err_t charm_cellular_connect_at(charm_cellular_t *ctx, bool enter_ppp);

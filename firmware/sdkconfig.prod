@@ -1,4 +1,4 @@
-# Charm v6 Rev A Production Security Overlay (ESP32-S3FN8, 0 external ATECC608B)
+# Charm v6 Rev A.1 Production Security Overlay (ESP32-S3FN8, 0 external ATECC608B)
 # Apply alongside defaults:
 #   idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.prod" build
 # Requires an out-of-tree RSA-3072 signing key at release_signing_key.pem
@@ -31,7 +31,10 @@ CONFIG_PARTITION_TABLE_OFFSET=0x14000
 # SPIRAM_XIP_FROM_PSRAM=n eliminates XIP flash-cache stalls, so re-enable both watchdogs in prod.
 CONFIG_ESP_INT_WDT=y
 CONFIG_ESP_INT_WDT_TIMEOUT_MS=800
+CONFIG_ESP_INT_WDT_CHECK_CPU1=y
 CONFIG_ESP_TASK_WDT_EN=y
 CONFIG_ESP_TASK_WDT_INIT=y
 CONFIG_ESP_TASK_WDT_TIMEOUT_S=15
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0=y
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=y
 CONFIG_ESP_TASK_WDT_PANIC=y

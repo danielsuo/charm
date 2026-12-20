@@ -19,6 +19,7 @@
 #include "charm_pattern.h"
 #include "charm_sdcard_queue.h"
 #include "expander_pca9535.h"
+#include "power_policy.h"
 
 /* Minimal PCA9535 + TCA9548 I2C mock shared across subsystem tests. */
 typedef struct {
@@ -32,6 +33,21 @@ typedef struct {
 static bool test_tx_gate_cb(void *ctx)
 {
     return ctx && *(const bool *)ctx;
+}
+
+typedef struct {
+    charm_cellular_t *cell;
+    charm_lte_duty_t duty;
+    int64_t now_ms;
+    uint8_t last_duty_pct;
+} test_duty_gate_ctx_t;
+
+static bool test_duty_tx_gate_cb(void *ctx)
+{
+    test_duty_gate_ctx_t *g = (test_duty_gate_ctx_t *)ctx;
+    bool uplink = charm_cellular_is_uplink_tx_active(g->cell, g->now_ms);
+    g->last_duty_pct = charm_power_lte_duty_update(&g->duty, g->now_ms, uplink);
+    return charm_power_lte_tx_allowed(4000u, 230, true, false, g->last_duty_pct);
 }
 
 static esp_err_t sub_pca_write(void *ctx, uint8_t addr7, const uint8_t *tx, size_t len)
@@ -360,6 +376,50 @@ static void test_cellular_profiles(charm_exp_t *exp)
     assert(charm_cellular_set_rf_quiesced(&cell3, false) == ESP_OK);
     assert(!cell3.rf_quiesced && charm_radio_has_connectivity(&rh, &cell3));
     (void)charm_cellular_power_off(&cell3);
+    charm_cellular_set_tx_gate(&cell3, NULL, NULL);
+
+    /* 5. R1 P1-1 regression: live PPP uplink duty tracking MUST count only real PPP uplink writes
+     * (never idle REGISTERED / zero-byte PPP_UP), while 16 s of continuous uplink TX trips 27% > 25%. */
+    charm_radio_hysteresis_init(&rh);
+    test_duty_gate_ctx_t dg = {.cell = &cell3, .duty = {0}, .now_ms = 2000000, .last_duty_pct = 0u};
+    charm_cellular_set_tx_gate(&cell3, test_duty_tx_gate_cb, &dg);
+    assert(charm_radio_hysteresis_tick(&rh, false, 2000000, &cell3) == CHARM_RADIO_WIFI_OUTAGE_PENDING);
+    dg.now_ms = 2120000;
+    assert(charm_radio_hysteresis_tick(&rh, false, dg.now_ms, &cell3) == CHARM_RADIO_CELLULAR_ACTIVE);
+    assert(cell3.state == CHARM_MODEM_STATE_PPP_UP);
+    assert(charm_cellular_is_rf_tx_active(&cell3)); /* U31 cold-switch predicate stays true */
+
+    /* 60 s of zero-byte PPP_UP idle must remain at 0% duty and NEVER drop the session. */
+    for (int s = 0; s < 60; s++) {
+        dg.now_ms = 2120000 + (int64_t)s * 1000;
+        assert(!charm_cellular_is_uplink_tx_active(&cell3, dg.now_ms));
+        assert(charm_radio_hysteresis_tick(&rh, false, dg.now_ms, &cell3) == CHARM_RADIO_CELLULAR_ACTIVE);
+        assert(cell3.state == CHARM_MODEM_STATE_PPP_UP && dg.last_duty_pct == 0u);
+    }
+    /* 60 s of idle REGISTERED DRX must also remain at 0% duty and never flap AT+CFUN=4. */
+    cell3.state = CHARM_MODEM_STATE_REGISTERED;
+    for (int s = 0; s < 60; s++) {
+        dg.now_ms = 2200000 + (int64_t)s * 1000;
+        charm_cellular_note_uplink_tx(&cell3, dg.now_ms); /* ignored outside PPP_UP */
+        assert(!charm_cellular_is_uplink_tx_active(&cell3, dg.now_ms));
+        assert(charm_radio_hysteresis_tick(&rh, false, dg.now_ms, &cell3) == CHARM_RADIO_CELLULAR_ACTIVE);
+        assert(!cell3.rf_quiesced && dg.last_duty_pct == 0u);
+    }
+    /* Active PPP_UP: 15 s of continuous uplink writes -> 25% (allowed), 16th s -> 27% > 25% (veto + teardown). */
+    cell3.state = CHARM_MODEM_STATE_PPP_UP;
+    for (int s = 0; s < 15; s++) {
+        dg.now_ms = 2300000 + (int64_t)s * 1000 + 200;
+        charm_cellular_note_uplink_tx(&cell3, dg.now_ms);
+        assert(charm_cellular_is_uplink_tx_active(&cell3, dg.now_ms));
+        assert(charm_radio_hysteresis_tick(&rh, false, dg.now_ms, &cell3) == CHARM_RADIO_CELLULAR_ACTIVE);
+        assert(cell3.state == CHARM_MODEM_STATE_PPP_UP);
+    }
+    assert(dg.last_duty_pct == 25u);
+    dg.now_ms = 2315200;
+    charm_cellular_note_uplink_tx(&cell3, dg.now_ms);
+    assert(charm_radio_hysteresis_tick(&rh, false, dg.now_ms, &cell3) == CHARM_RADIO_WIFI_OUTAGE_PENDING);
+    assert(dg.last_duty_pct == 27u);
+    assert(cell3.state == CHARM_MODEM_STATE_OFF && !cell3.has_uplink_tx);
     charm_cellular_set_tx_gate(&cell3, NULL, NULL);
 }
 

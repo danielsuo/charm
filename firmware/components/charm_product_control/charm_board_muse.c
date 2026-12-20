@@ -65,17 +65,30 @@ static SemaphoreHandle_t s_gnss_mu = NULL;
 static int64_t s_last_gnss_poll_ms = 0;
 static int64_t s_last_thermal_poll_ms = 0;
 static charm_lte_duty_t s_lte_duty = {0};
+static SemaphoreHandle_t s_lte_duty_mu = NULL;
+
+static uint8_t charm_runtime_lte_duty_sample(int64_t now_ms)
+{
+    bool uplink_active = charm_cellular_is_uplink_tx_active(&s_cellular, now_ms);
+    if (s_lte_duty_mu) {
+        xSemaphoreTake(s_lte_duty_mu, portMAX_DELAY);
+    }
+    uint8_t duty_pct = charm_power_lte_duty_update(&s_lte_duty, now_ms, uplink_active);
+    if (s_lte_duty_mu) {
+        xSemaphoreGive(s_lte_duty_mu);
+    }
+    return duty_pct;
+}
 
 /* Rev A.1 LTE RF TX gate (battery-present, V_OCV/cold-pack, Wi-Fi/speaker mutex, live <=25% 60 s duty).
- * Wired continuously via charm_power_lte_duty_update() (NEW-FW-04 / PI-P2-03). */
+ * Counts real PPP uplink TX activity only (never idle/attach/DRX) under s_lte_duty_mu (NEW-FW-04 / PI-P2-03). */
 static bool charm_runtime_lte_tx_allowed(void *ctx)
 {
     (void)ctx;
     const charm_i2c_ops_t *i2c = (const charm_i2c_ops_t *)board_charm_i2c_ops();
     const charm_audio_t *audio = (const charm_audio_t *)board_charm_audio();
     bool wifi_or_audio = s_radio.wifi_connected || (audio && audio->initialized && audio->amp_enabled);
-    uint8_t duty_pct = charm_power_lte_duty_update(
-        &s_lte_duty, charm_esp_now_ms(), charm_cellular_is_rf_tx_active(&s_cellular));
+    uint8_t duty_pct = charm_runtime_lte_duty_sample(charm_esp_now_ms());
     return charm_power_lte_tx_gate_check(i2c, wifi_or_audio, duty_pct);
 }
 
@@ -355,6 +368,9 @@ static esp_err_t charm_muse_init(void)
     if (!s_gnss_mu) {
         s_gnss_mu = xSemaphoreCreateMutex();
     }
+    if (!s_lte_duty_mu) {
+        s_lte_duty_mu = xSemaphoreCreateMutex();
+    }
 
     (void)muse_gpio_button_init(&s_btn_exp_int, CHARM_GPIO_EXP_INT_N);
     (void)muse_gpio_button_init(&s_btn_power, CHARM_GPIO_BTN_POWER_N);
@@ -470,7 +486,7 @@ static unsigned charm_muse_poll_buttons(void)
     if ((now_ms - s_last_gnss_poll_ms) >= 200) {
         s_last_gnss_poll_ms = now_ms;
         bool lte_active = charm_cellular_is_rf_tx_active(&s_cellular);
-        (void)charm_power_lte_duty_update(&s_lte_duty, now_ms, lte_active);
+        (void)charm_runtime_lte_duty_sample(now_ms);
         charm_runtime_gnss_lock();
         if (s_gnss.initialized) {
             (void)charm_gnss_sync_rf_switch(&s_gnss, lte_active);
@@ -602,9 +618,12 @@ static esp_err_t charm_muse_power_off(void)
     charm_runtime_gnss_unlock();
     charm_display_safe_off();
     (void)charm_emmc_sleep_and_unmount();
-    /* NEW-FW-03a: Keep a 45 s periodic RTC wake whenever USB VBUS is present so the
-     * 43.0 / 40.0 C U26 P1.1 CHG_CE thermal inhibit stays active during deep-sleep charging. */
-    bool vbus = board_charm_usb_vbus_present();
+    /* NEW-FW-03a: Refresh live U10 temperature -> U26 P1.1 CHG_CE right before sleep entry,
+     * and keep a 45 s periodic RTC wake whenever USB VBUS is present. */
+    charm_power_status_t sleep_st = {0};
+    bool vbus = (charm_power_sample_status2(exp, exp2, i2c, &sleep_st) == ESP_OK)
+                    ? sleep_st.usb_vbus_present
+                    : board_charm_usb_vbus_present();
     (void)charm_power_prepare_deep_sleep2(exp, exp2, i2c, false, false);
     return charm_power_enter_deep_sleep(charm_power_sleep_wake_sec(0u, vbus), false);
 }

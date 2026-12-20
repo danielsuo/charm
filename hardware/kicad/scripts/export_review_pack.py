@@ -169,7 +169,7 @@ def main():
     layer_specs = [
         ("01_F_Cu_top_copper_silk.png",   "F.Cu,F.Silkscreen,Edge.Cuts", False, False, 400,
          "Layer 1 / 8 — F.Cu (Top Copper + Silkscreen)",
-         "Top View | 35.10 x 44.80 x 1.00 mm (JLC08101H-3313) | CAM1 9x9mm Cutout | MK1 Open Port | ANT2 Keepout"),
+         "Top View | 35.10 x 52.50 x 1.00 mm (JLC08101H-3313) | CAM1 9x9mm Cutout | MK1 Open Port | ANT2 Keepout"),
         ("02_In1_Cu_gnd_plane.png",       "In1.Cu,Edge.Cuts",            False, False, 320,
          "Layer 2 / 8 — In1.Cu (Pure Monolithic GND Reference Plane)",
          "Top View | 0.00 mm non-GND | Continuous RF & High-Speed Return Plane under F.Cu"),
@@ -193,10 +193,10 @@ def main():
          "Bottom View (Mirrored so RefDes Read Forward) | U3 LTE, J1 USB-C, J6/J8/J3/J_BT1, M1 LRA, SW1-4"),
         ("09_top_assembly_fab.png",       "F.Fab,F.Silkscreen,Edge.Cuts", False, True, 450,
          "Top Assembly & Fab Drawing (F.Fab + F.Silkscreen + Sketched Pads)",
-         "Top View | 183 SMT Placements | RefDes, Pin-1 Markers & DNP Crossouts | 35.10 x 52.50 mm"),
+         "Top View | 168 SMT Placements | RefDes, Pin-1 Markers & DNP Crossouts | 35.10 x 52.50 mm"),
         ("10_bottom_assembly_fab.png",    "B.Fab,B.Silkscreen,Edge.Cuts", True, True,  450,
          "Bottom Assembly & Fab Drawing (B.Fab + B.Silkscreen + Sketched Pads, Mirrored)",
-         "Bottom View (Mirrored Forward-Reading) | 56 SMT Placements | Rev A.1 M1 LRA, 3P J_BT1, SPK1 Pads (0 NFC)"),
+         "Bottom View (Mirrored Forward-Reading) | 71 SMT Placements | Rev A.1 M1 LRA Wire Pads, 3P J_BT1, SPK1 Pads (0 NFC)"),
     ]
 
     with tempfile.TemporaryDirectory(prefix="charm_review_pdf_") as tmpdir:

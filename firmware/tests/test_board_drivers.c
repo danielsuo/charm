@@ -38,6 +38,8 @@ typedef struct {
     int retired_nfc_accesses;
     int pca_input_reads;
     int pca2_input_reads;
+    bool tp_int_bleed_sim;      /* When true, simulate slow no-QOD U24 +3V3_DISP bleed on U15 P1.3 TP_INT_N */
+    int tp_int_high_reads_left;
 } fake_i2c0_bus_t;
 
 static esp_err_t fake_i2c_write(void *ctx, uint8_t addr7, const uint8_t *tx, size_t tx_len)
@@ -170,6 +172,14 @@ static esp_err_t fake_i2c_write_read(void *ctx, uint8_t addr7,
         uint8_t reg = tx[0];
         if (reg == PCA9535_REG_INPUT0) {
             bus->pca_input_reads++;
+            if (bus->tp_int_bleed_sim) {
+                if (bus->tp_int_high_reads_left > 0) {
+                    bus->pca_regs[PCA9535_REG_INPUT1] |= (uint8_t)(CHARM_EXP_TP_INT_N >> 8);
+                    bus->tp_int_high_reads_left--;
+                } else {
+                    bus->pca_regs[PCA9535_REG_INPUT1] &= (uint8_t)~(CHARM_EXP_TP_INT_N >> 8);
+                }
+            }
         }
         for (size_t i = 0; i < rx_len && (reg + i) < 8; i++) {
             rx[i] = bus->pca_regs[reg + i];
@@ -718,14 +728,19 @@ static void test_i2c0_sensors_and_power(void)
                                     CHARM_EXP2_CAM_PWDN | CHARM_EXP2_CAM_RST_N |
                                     CHARM_EXP2_RF_SW_GNSS,
                                     0u) == ESP_OK);
+    /* Simulate slow no-QOD U24 +3V3_DISP passive bleed: TP_INT_N stays HIGH for 3 polls before falling LOW. */
+    bus.tp_int_bleed_sim = true;
+    bus.tp_int_high_reads_left = 3;
     int u15_reads_before = bus.pca_input_reads;
     int u26_reads_before = bus.pca2_input_reads;
     assert(charm_power_prepare_deep_sleep2(&exp, &exp2, &ops, true, false) == ESP_OK);
+    bus.tp_int_bleed_sim = false;
     assert((charm_exp_get_output_shadow(&exp) & CHARM_EXP_GNSS_PWR_EN) == 0u);
     assert((charm_exp_get_output_mask(&exp2) & CHARM_EXP2_GNSS_RST_N) == 0u); /* Hi-Z open-drain in sleep */
     assert(charm_exp_get_output_shadow(&exp2) == CHARM_EXP2_I2C_MUX_RST_N);
-    /* NEW-FW-03b: Post-DISP_PWR_EN INPUT read on both U15 & U26 clears latched EXP_INT_N before EXT1 sleep. */
-    assert(bus.pca_input_reads > u15_reads_before);
+    /* NEW-FW-03b: Polled past the 3 HIGH reads until TP_INT_N settled LOW + final clearing read on U15 & U26. */
+    assert(bus.tp_int_high_reads_left == 0);
+    assert(bus.pca_input_reads - u15_reads_before == 5); /* 3 HIGH + 1 LOW settle + 1 final clear */
     assert(bus.pca2_input_reads > u26_reads_before);
     charm_i2c0_set_default_mux_mask(CHARM_I2C_MUX_CH_NONE);
     charm_exp_deinit(&exp2);

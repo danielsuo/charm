@@ -14,6 +14,7 @@ static charm_touch_ic_t s_detected_touch_ic = CHARM_TOUCH_IC_NONE;
 #if defined(ESP_PLATFORM)
 #include "driver/i2c_master.h"
 #include "esp_log.h"
+#include "esp_rom_sys.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -682,7 +683,7 @@ static esp_err_t haptics_play_op(const charm_i2c_ops_t *i2c, void *arg)
     esp_err_t err = write_reg8(i2c, CHARM_I2C_ADDR_DRV2605L, DRV2605_REG_MODE, 0x00u);
 #if defined(ESP_PLATFORM)
     if (err == ESP_OK) {
-        vTaskDelay(pdMS_TO_TICKS(1));
+        esp_rom_delay_us(1000u); /* Full >= 1.0 ms standby exit (SLOS854D §8.4.1.4) independent of tick phase */
     }
 #endif
     if (err == ESP_OK) {

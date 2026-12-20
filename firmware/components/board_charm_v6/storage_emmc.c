@@ -9,9 +9,13 @@
 #include <string.h>
 
 #if defined(ESP_PLATFORM)
+#include "diskio_impl.h"
+#include "diskio_sdmmc.h"
 #include "driver/sdmmc_host.h"
 #include "esp_log.h"
 #include "esp_vfs_fat.h"
+#include "ff.h"
+#include "sd_protocol_types.h"
 #include "sdmmc_cmd.h"
 
 static const char *TAG = "charm.emmc";
@@ -97,31 +101,48 @@ esp_err_t charm_emmc_sleep_and_unmount(void)
     if (!s_mounted) {
         return ESP_OK;
     }
+    bool slept = false;
 #if defined(ESP_PLATFORM)
-    if (s_card && s_card->host.do_transaction) {
-        /* JEDEC JESD84-B51 §6.6.25: CMD7 (arg=0, deselect -> Stand-by) then CMD5 (Sleep=1 -> Sleep). */
-        sdmmc_command_t desel = {
-            .opcode = 7u,
-            .arg = 0u,
-            .flags = SCF_CMD_AC | SCF_RSP_NONE,
-            .timeout_ms = 200,
-        };
-        (void)s_card->host.do_transaction(s_card->host.slot, &desel);
+    if (s_card) {
+        /* Flush & detach FatFs BEFORE CMD7+CMD5 so no sector write/CTRL_SYNC ever targets a sleeping card. */
+        BYTE pdrv = ff_diskio_get_pdrv_card(s_card);
+        if (pdrv != 0xFFu) {
+            (void)ff_diskio_ioctl(pdrv, CTRL_SYNC, NULL);
+            char drv[3] = {(char)('0' + pdrv), ':', '\0'};
+            (void)f_mount(NULL, drv, 0);
+        }
+        if (s_card->is_mmc && s_card->host.do_transaction) {
+            /* JEDEC JESD84-B51 §6.6.25: CMD7 (arg=0, deselect -> Stand-by) then CMD5 (Sleep=1 -> Sleep). */
+            sdmmc_command_t desel = {
+                .opcode = 7u,
+                .arg = 0u,
+                .flags = SCF_CMD_AC | SCF_RSP_NONE,
+                .timeout_ms = 200,
+            };
+            esp_err_t desel_err = s_card->host.do_transaction(s_card->host.slot, &desel);
 
-        sdmmc_command_t sleep_cmd = {
-            .opcode = 5u,
-            .arg = ((uint32_t)s_card->rca << 16) | (1u << 15),
-            .flags = SCF_CMD_AC | SCF_RSP_R1B | SCF_WAIT_BUSY,
-            .timeout_ms = 500,
-        };
-        esp_err_t sleep_err = s_card->host.do_transaction(s_card->host.slot, &sleep_cmd);
-        if (sleep_err != ESP_OK) {
-            ESP_LOGW(TAG, "eMMC CMD5 sleep returned %s; continuing unmount", esp_err_to_name(sleep_err));
+            sdmmc_command_t sleep_cmd = {
+                .opcode = 5u,
+                .arg = ((uint32_t)s_card->rca << 16) | (1u << 15),
+                .flags = SCF_CMD_AC | SCF_RSP_R1B | SCF_WAIT_BUSY,
+                .timeout_ms = 500,
+            };
+            esp_err_t sleep_err = (desel_err == ESP_OK)
+                                      ? s_card->host.do_transaction(s_card->host.slot, &sleep_cmd)
+                                      : desel_err;
+            if (sleep_err == ESP_OK) {
+                slept = true;
+            } else {
+                ESP_LOGW(TAG, "eMMC CMD7/CMD5 sleep returned %s; continuing unmount",
+                         esp_err_to_name(sleep_err));
+            }
         }
     }
+#else
+    slept = true;
 #endif
     charm_emmc_unmount();
-    s_sleeping = true;
+    s_sleeping = slept;
     return ESP_OK;
 }
 

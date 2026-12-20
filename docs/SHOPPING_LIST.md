@@ -57,12 +57,12 @@ Because JLCPCB's unauthenticated quote API returns `smtPriceInfo: null` until BO
     2. `SPK1` `HDK-150808ZA-8P` (`C52164134`, `1/bd` loose LCSC): **`126` in stock** — co-order Q5 + spares immediately.
     3. `U3` `EG800QNALC-N03-SNNSA` (`C20068931`, `1/bd` SMT): **`159` in stock** — pre-reserve Q5 at checkout.
 
-### 1.3 `4` Loose LCSC Assembly Parts (Live LCSC Stock — `2026-12-19`; NFC Removed in Rev A.1)
+### 1.3 `4` Loose LCSC Assembly Parts (Live LCSC Stock — `2026-12-20`; NFC Removed in Rev A.1)
 Ordered loose from LCSC (`0` SMT feeder fee; co-order optional loose `JST ACHR-03V-S` + `SACH-003G-P0.2` leads & Murata `LQG15HS` `C77106/C77107/C86061/C86064` VNA kit):
 
-| RefDes | Part / MPN | LCSC SKU | Live Stock (`Dec 19`) | Unit Price (`1+`) | Q1 · Q5 Ext | Mechanical Interface & Notes | Direct Verified Links |
+| RefDes | Part / MPN | LCSC SKU | Live Stock (`Dec 20`) | Unit Price (`1+`) | Q1 · Q5 Ext | Mechanical Interface & Notes | Direct Verified Links |
 |---|---|---|---:|---:|---:|---|---|
-| **`SPK1`** | Dragonstate `HDK-150808ZA-8P` (`15×8×2.5 mm`, `8 Ω 0.8 W`) | **`C52164134`** | **`111`** | `$1.5160` | `$1.52` · **`$7.58`** | Seats onto `B.Cu` spring pads (`19.30, 7.55`); preloaded by `HW-06` `0.45 mm` Poron pad | [LCSC](https://www.lcsc.com/product-detail/C52164134.html) · [JLCPCB](https://jlcpcb.com/partdetail/C52164134) |
+| **`SPK1`** | Dragonstate `HDK-150808ZA-8P` (`15×8×2.5 mm`, `8 Ω 0.8 W`) | **`C52164134`** | **`126`** | `$1.5160` | `$1.52` · **`$7.58`** | Seats onto `B.Cu` spring pads (`19.30, 7.55`); preloaded by `HW-06` `0.45 mm` Poron pad | [LCSC](https://www.lcsc.com/product-detail/C52164134.html) · [JLCPCB](https://jlcpcb.com/partdetail/C52164134) |
 | **`M1`** | LEADER `LD0832AA-0099F` (`Ø8.0×3.25 mm`, `1.8 Vrms` `235 Hz` Coin LRA) | **`C2682305`** | **`761`** | `$1.1576` | `$1.16` · **`$5.79`** | **NON-REFLOW** (storage `≤ 70°C`, excluded from SMT CPL); mounts via 3M 9448HK PSA on `ENC-02` east bay (`32.275, 23.50`), 32 AWG leads hand-soldered to 2× `B.Cu` `1.60×1.20 mm` wire pads (`29.10, 23.00/25.50`; `U12` closed-loop LRA) | [LCSC](https://www.lcsc.com/product-detail/C2682305.html) · [JLCPCB](https://jlcpcb.com/partdetail/C2682305) |
 | **`B2`** | Bat Wireless `BW4GFNX39-15B1` (`39.6×14.5×0.20 mm`, `120 mm` `RG1.13` + IPEX-1) | **`C496569`** | **`3,217`** | `$0.5906` | `$0.59` · **`$2.95`** | Sticks to west inner wall (`Y = 11.60..51.70`, clear of `CAM1`); snaps onto `J3` U.FL (`≥ 824 MHz` preferred LTE bands + quad-GNSS via `F1` `C2650956`) | [LCSC](https://www.lcsc.com/product-detail/C496569.html) · [JLCPCB](https://jlcpcb.com/partdetail/C496569) |
 | **`RT1`** | SURGING `MF52B103F3950L100` (`10 kΩ ±1%`, `B = 3950 K` Pouch NTC Bead) | **`C5439719`** | **`5,048`** | `$0.0813` | `$0.08` · **`$0.41`** | Kapton-taped to `BT1` south PCM shoulder (`J_BT1` `Pin 2 = BQ_TS` ↔ `Pin 1 = GND`; onboard `R7` `C77131` DNP) | [LCSC](https://www.lcsc.com/product-detail/C5439719.html) · [JLCPCB](https://jlcpcb.com/partdetail/C5439719) |
