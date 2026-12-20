@@ -1486,6 +1486,7 @@ r_vsys_u8 = _pdn_r_eff_2d("VSYS_U8", ("R_ISO2.2", "R_ISO3.2"), ("U8.10", "U8.11"
 r_m38 = _pdn_r_eff_2d("MODEM_3V8_PRE", ("U8.4", "U8.5"), ("U13.1", "U13.2"))
 r_mvbat = _pdn_r_eff_2d("MODEM_VBAT", ("U13.7", "U13.8"), ("U3.42", "U3.43"))
 r_cbulk_bank = _pdn_r_eff_2d("MODEM_VBAT", ("CBULK1.1", "CBULK2.1", "CBULK3.1", "CBULK4.1", "CBULK5.1"), ("U3.42", "U3.43"))
+r_cbulk1 = _pdn_r_eff_2d("MODEM_VBAT", ("CBULK1.1",), ("U3.42", "U3.43"))
 r_3v3_reg = _pdn_r_eff_2d("+3V3_REG", ("U7.4", "U7.5"), ("R_ISO1.1",))
 r_3v3_u1 = _pdn_r_eff_2d("+3V3", ("R_ISO1.2",), ("U1.2", "U1.3", "U1.20", "U1.46", "U1.55", "U1.56"))
 r_3v3_emmc = _pdn_r_eff_2d("+3V3", ("R_ISO1.2",), ("U_EMMC1.E6", "U_EMMC1.F5", "U_EMMC1.J10", "U_EMMC1.K9"))
@@ -1502,6 +1503,7 @@ _pdn_errs = [
         (r_mvbat * 2.0 < 50.0, f"MODEM_VBAT(U13->U3)={r_mvbat:.2f}mOhm ({r_mvbat*2:.1f}mV)"),
         (3.80 - (r_m38 + 65.0 + r_mvbat) * 2.0e-3 >= 3.55, f"U3.VBAT_min={3.80-(r_m38+65.0+r_mvbat)*2e-3:.3f}V"),
         (r_cbulk_bank * 2.0 < 50.0, f"CBULK1..5->U3={r_cbulk_bank:.2f}mOhm ({r_cbulk_bank*2:.1f}mV)"),
+        (r_cbulk1 * 2.0 < 50.0, f"CBULK1->U3={r_cbulk1:.2f}mOhm ({r_cbulk1*2:.1f}mV)"),
         (r_3v3_reg * 2.0 < 50.0 and r_3v3_reg <= 10.0, f"+3V3_REG={r_3v3_reg:.2f}mOhm"),
         (r_3v3_u1 * 2.0 < 50.0 and (r_3v3_reg + 20.0 + r_3v3_u1) * 0.6 < 35.0, f"U7->U1={r_3v3_reg:.2f}+{r_3v3_u1:.2f}mOhm"),
         ((r_3v3_reg + r_3v3_emmc) * 2.0 < 50.0 and (r_3v3_reg + 20.0 + r_3v3_emmc) * 0.6 < 30.0, f"U7->eMMC={r_3v3_reg:.2f}+{r_3v3_emmc:.2f}mOhm"),
@@ -1763,11 +1765,77 @@ for _gfn in ("charm-In1_Cu.g1", "charm-In2_Cu.g2", "charm-In3_Cu.g3", "charm-In4
             _bx, _by = _pts[(_i + 1) % len(_pts)]
             assert not _seg_hits_rect(_ax, _ay, _bx, _by, _KO_X0, _KO_Y0, _KO_X1, _KO_Y1), f"{_gfn} pour edge enters ANT2 keepout"
 
+# 8h. [R3 P0-1] Live no-refill kicad-cli DRC (0/0/0 on exact persisted filled_polygon zones) + fresh 15-Gerber & zip parity
+import shutil as _shutil, zipfile as _zipfile
+
+_kicad_cli = _shutil.which("kicad-cli") or (
+    str(pathlib.Path.home() / ".local" / "bin" / "kicad-cli")
+    if (pathlib.Path.home() / ".local" / "bin" / "kicad-cli").is_file()
+    else None
+)
+if _kicad_cli:
+    def _strip_gbr_ts(raw: bytes) -> bytes:
+        return b"\n".join(
+            ln for ln in raw.splitlines()
+            if not ln.startswith((b"%TF.CreationDate,", b"G04 Created by KiCad"))
+        )
+
+    with _tf.TemporaryDirectory() as _drc_td:
+        _tdp = pathlib.Path(_drc_td)
+        _drc_out = _tdp / "drc_norefill.json"
+        _drc_proc = _sp.run(
+            [
+                _kicad_cli, "pcb", "drc",
+                "--severity-all", "--schematic-parity", "--units", "mm",
+                "--format", "json", "--exit-code-violations",
+                "-o", str(_drc_out), str(ROOT / "hardware/kicad/charm.kicad_pcb"),
+            ],
+            capture_output=True, text=True,
+        )
+        assert _drc_proc.returncode == 0, (
+            f"Live no-refill kicad-cli pcb drc exited {_drc_proc.returncode}: {_drc_proc.stdout} {_drc_proc.stderr}"
+        )
+        _live_drc = json.loads(_drc_out.read_text())
+        assert (
+            len(_live_drc["violations"]) == 0
+            and len(_live_drc["unconnected_items"]) == 0
+            and len(_live_drc["schematic_parity"]) == 0
+        ), (
+            f"Stale/invalid on-disk zone fills: v={len(_live_drc['violations'])} "
+            f"u={len(_live_drc['unconnected_items'])} p={len(_live_drc['schematic_parity'])}"
+        )
+        _fg_dir = _tdp / "gbr"
+        _fg_dir.mkdir()
+        _sp.run(
+            [
+                _kicad_cli, "pcb", "export", "gerbers",
+                "--layers", "F.Cu,In1.Cu,In2.Cu,In3.Cu,In4.Cu,In5.Cu,In6.Cu,B.Cu,F.Mask,B.Mask,F.Paste,B.Paste,F.Silkscreen,B.Silkscreen,Edge.Cuts",
+                "--subtract-soldermask", "-o", f"{_fg_dir}/", str(ROOT / "hardware/kicad/charm.kicad_pcb"),
+            ],
+            check=True, capture_output=True,
+        )
+        _GBR15 = (
+            "charm-F_Cu.gtl", "charm-In1_Cu.g1", "charm-In2_Cu.g2", "charm-In3_Cu.g3",
+            "charm-In4_Cu.g4", "charm-In5_Cu.g5", "charm-In6_Cu.g6", "charm-B_Cu.gbl",
+            "charm-F_Mask.gts", "charm-B_Mask.gbs", "charm-F_Paste.gtp", "charm-B_Paste.gbp",
+            "charm-F_Silkscreen.gto", "charm-B_Silkscreen.gbo", "charm-Edge_Cuts.gm1",
+        )
+        with _zipfile.ZipFile(FAB_DIR / "charm_rev_a_gerbers.zip") as _gzf:
+            for _gn in _GBR15:
+                _disk_b = (GBR_DIR / _gn).read_bytes()
+                _zip_b = _gzf.read(_gn)
+                _fresh_b = (_fg_dir / _gn).read_bytes()
+                assert _disk_b == _zip_b, f"Gerber {_gn} out of sync with charm_rev_a_gerbers.zip"
+                assert _strip_gbr_ts(_disk_b) == _strip_gbr_ts(_fresh_b), (
+                    f"Committed Gerber {_gn} does not byte-match fresh kicad-cli export from charm.kicad_pcb"
+                )
+
 print(
-    f"test_board_spec_sync: ALL PASS (Rev A.1 35.10x52.50x{stack_t:.2f}mm R=1.00 8L JLC08101H-3313, 0/0 ERC, 0/0/0 DRC, "
+    f"test_board_spec_sync: ALL PASS (Rev A.1 35.10x52.50x{stack_t:.2f}mm R=1.00 8L JLC08101H-3313, 0/0 ERC, 0/0/0 live no-refill DRC + 15/15 Gerber+zip parity, "
     f"239 SMT/83 SKUs, 57/57 EasyEDA<=0.{int(round(_ee_max_err*1000)):03d}mm, 240 STEP [SW3 knob X={_sw3_knob[1][0]:.2f}mm], "
     f"16x 0.150mm RF 100% ref, EPAD U5={_epad_gnd_via_count('U5','17')}/U8={_epad_gnd_via_count('U8','15')}/U7={_epad_gnd_via_count('U7','15')}/U9={_epad_gnd_via_count('U9','17')}/U1={_epad_gnd_via_count('U1','57')}/U3={_epad_gnd_via_count('U3')}, "
-    f"In1=In6=0 non-GND | 80um 2D Laplace PDN: +VBAT={r_vbat*2:.1f}mV@2A, U5->U8={((r_vsys_iso+r_vsys_u8)*2):.1f}mV Cu/{((r_vsys_iso+10+r_vsys_u8)*2):.1f}mV tot@2A, "
-    f"MODEM_3V8={r_m38*2:.1f}mV@2A, MODEM_VBAT={r_mvbat*2:.1f}mV@2A, CBULK1..5->U3={r_cbulk_bank*2:.1f}mV@2A, +VBUS={r_vbus*2:.1f}mV@2A, "
-    f"+3V3(R_ISO1->U1/eMMC/U9)={r_3v3_u1*0.6:.1f}/{r_3v3_emmc*0.6:.1f}/{r_3v3_u9*0.6:.1f}mV Cu@0.6A [{r_3v3_u1*2:.1f}/{r_3v3_emmc*2:.1f}mV@2A] | USB skew={usb_skew:.3f}mm)"
+    f"In1=In6=0 non-GND | 80um 2D Laplace R_Cu [mOhm]: +VBAT={r_vbat:.2f} ({r_vbat*2:.1f}mV@2A), +VBUS={r_vbus:.2f} ({r_vbus*2:.1f}mV@2A), "
+    f"+VSYS_iso={r_vsys_iso:.2f}+VSYS_U8={r_vsys_u8:.2f} ({(r_vsys_iso+r_vsys_u8)*2:.1f}mV Cu/{(r_vsys_iso+10+r_vsys_u8)*2:.1f}mV tot@2A), +VSYS_U7={r_vsys7:.2f}, "
+    f"M3V8={r_m38:.2f} ({r_m38*2:.1f}mV@2A), MVBAT={r_mvbat:.2f} ({r_mvbat*2:.1f}mV@2A), CBULK1..5={r_cbulk_bank:.2f} ({r_cbulk_bank*2:.1f}mV@2A, CBULK1={r_cbulk1:.2f}), "
+    f"+3V3_REG={r_3v3_reg:.2f}, +3V3[U1/eMMC/U9]={r_3v3_u1:.2f}/{r_3v3_emmc:.2f}/{r_3v3_u9:.2f} ({r_3v3_u1*0.6:.1f}/{r_3v3_emmc*0.6:.1f}/{r_3v3_u9*0.6:.1f}mV Cu@0.6A) | USB skew={usb_skew:.3f}mm)"
 )

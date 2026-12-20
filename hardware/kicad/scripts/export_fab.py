@@ -123,10 +123,11 @@ def main():
         shutil.rmtree(GERBER_DIR)
     GERBER_DIR.mkdir(parents=True, exist_ok=True)
 
-    # 1. Fresh strict ERC & DRC (--refill-zones --severity-all --schematic-parity --exit-code-violations) receipts
-    run(["kicad-cli", "sch", "erc", "--severity-all", "--exit-code-violations", "--format", "json", "-o", str(FAB_DIR / "erc_report.json"), str(SCH_PATH)])
-    run(["kicad-cli", "pcb", "drc", "--refill-zones", "--severity-all", "--schematic-parity", "--exit-code-violations", "--format", "json", "-o", str(FAB_DIR / "drc_report.json"), str(PCB_PATH)])
-    run(["kicad-cli", "pcb", "drc", "--refill-zones", "--severity-all", "--schematic-parity", "--exit-code-violations", "-o", str(FAB_DIR / "drc.rpt"), str(PCB_PATH)])
+    # 1. Fresh strict ERC & DRC (WITHOUT --refill-zones, auditing exact persisted on-disk filled_polygon zones
+    #    that kicad-cli pcb export gerbers plots verbatim!) --severity-all --schematic-parity --exit-code-violations
+    run(["kicad-cli", "sch", "erc", "--severity-all", "--units", "mm", "--exit-code-violations", "--format", "json", "-o", str(FAB_DIR / "erc_report.json"), str(SCH_PATH)])
+    run(["kicad-cli", "pcb", "drc", "--severity-all", "--schematic-parity", "--units", "mm", "--exit-code-violations", "--format", "json", "-o", str(FAB_DIR / "drc_report.json"), str(PCB_PATH)])
+    run(["kicad-cli", "pcb", "drc", "--severity-all", "--schematic-parity", "--units", "mm", "--exit-code-violations", "-o", str(FAB_DIR / "drc.rpt"), str(PCB_PATH)])
 
     erc = json.loads((FAB_DIR / "erc_report.json").read_text())
     erc_err = sum(1 for sh in erc.get("sheets", []) for v in sh.get("violations", []) if v.get("severity") == "error")

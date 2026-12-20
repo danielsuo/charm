@@ -1355,16 +1355,38 @@ def harden_r2(b):
                 z.SetThermalReliefSpokeWidth(200_000)
                 z.SetThermalReliefGap(150_000)
 
+    # [R3 P0-1] 2x 5-layer MODEM_VBAT stitch vias (B.Cu<->In2/In3/In4/In5.Cu) keeping post-refill
+    # MODEM_VBAT = 22.6mOhm (45.3mV@2A < 50mV) & CBULK1..5->U3 = 19.5mOhm (39.0mV@2A < 50mV) at 0/0/0 no-refill DRC
+    _mv_net = b.FindNet("MODEM_VBAT")
+    if _mv_net is not None:
+        for _sx, _sy in ((16.50, 27.20), (24.50, 27.50)):
+            add_via(b, _mv_net.GetNetname(), _sx, _sy, 0.35, 0.20)
+
     assert pcbnew.ZONE_FILLER(b).Fill(b.Zones())
     return keep
 
 
 
 
+def _bind_project(b: pcbnew.BOARD, pcb_path: str | None = None) -> pcbnew.SETTINGS_MANAGER | None:
+    """Attach charm.kicad_pro design rules so ZONE_FILLER applies true project clearances on disk."""
+    cand = os.path.splitext(pcb_path or b.GetFileName())[0] + ".kicad_pro"
+    if not os.path.exists(cand):
+        cand = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "charm.kicad_pro")
+    if os.path.exists(cand):
+        pm = pcbnew.GetSettingsManager()
+        assert pm.LoadProject(os.path.abspath(cand)), f"LoadProject failed: {cand}"
+        b.SetProject(pm.Prj(), False)
+        return pm
+    return None
+
+
 if __name__ == "__main__":
     pcb = [a for a in sys.argv[1:] if not a.startswith("-")][0] if [a for a in sys.argv[1:] if not a.startswith("-")] else os.path.join(os.path.dirname(__file__), "..", "charm.kicad_pcb")
     board = pcbnew.LoadBoard(pcb)
+    _pm = _bind_project(board, pcb)
     _k = harden_r2(board) if "--r2" in sys.argv[1:] else harden(board)
-    pcbnew.SaveBoard(pcb, board)
+    assert pcbnew.ZONE_FILLER(board).Fill(board.Zones()), "Final project-bound ZONE_FILLER failed"
+    assert pcbnew.SaveBoard(pcb, board), f"SaveBoard failed: {pcb}"
     sys.stdout.flush()
     os._exit(0)
