@@ -138,23 +138,23 @@ Full DFM, CIE $L^*a^*b^*$ filament palette, and unit economics: [`hardware/enclo
 
 | ID | Category | Part | Qty | Material / Spec | AMS Slot / US Vendor SKU | Mass (g) |
 |---|---|---|---:|---|---|---:|
-| `ENC-01` | Printed_Shell | 01_front_shell_terracotta | 1 | Neat ASA (0% CF, RF-safe) Terracotta #DE7036 (or MJF PA12) | AMS Slot 1 (West3D Ambrosia AMB1498 / Polymaker PF01007) | 1.48 |
-| `ENC-02` | Printed_Shell | 02_rear_shell_terracotta | 1 | Neat ASA (0% CF, RF-safe) Terracotta #DE7036 (or MJF PA12) | AMS Slot 1 (West3D Ambrosia AMB1498 / Polymaker PF01007) | 4.11 |
-| `ENC-03` | Printed_Inlay | 03_rear_belly_inlay_cream | 1 | Neat ASA Apricot Cream #F5CBA0 (0.25 mm flush inlay) | AMS Slot 2 (West3D Ambrosia AMB3767SKI / Polymaker PF01006) | 0.03 |
-| `ENC-04` | Printed_Inlay | 04_rear_dorsal_spots_sienna | 1 | Neat ASA Burnt Sienna #A6481D (5x 0.25 mm flush dorsal spots) | AMS Slot 3 (West3D Ambrosia AMB5532MIL / Polymaker PF01032) | 0.01 |
-| `ENC-05` | Printed_Trim | 05_cam_trim_ring_cream | 1 | Neat ASA Apricot Cream #F5CBA0 (CAM1 outer ring w/ stepped window rebate) | AMS Slot 2 (West3D Ambrosia AMB3767SKI / Polymaker PF01006) | 0.03 |
-| `ENC-06` | Printed_Optics | 06_cam_inner_baffle_black | 1 | Neat ASA Matte Black #1E1E22 (anti-glare lens hood) | AMS Slot 4 (West3D Ambrosia AMB1492 / Polymaker PF01001) | 0.01 |
-| `ENC-07` | Printed_Control | 07_btn_sw1_talk_cream | 1 | Neat ASA Apricot Cream #F5CBA0 (captive Talk key) | AMS Slot 2 (West3D Ambrosia AMB3767SKI / Polymaker PF01006) | 0.01 |
-| `ENC-08` | Printed_Control | 08_btn_sw2_snap_terracotta | 1 | Neat ASA Terracotta #DE7036 (captive Snap key) | AMS Slot 1 (West3D Ambrosia AMB1498 / Polymaker PF01007) | 0.01 |
-| `ENC-09` | Printed_Control | 09_btn_sw4_pwr_terracotta | 1 | Neat ASA Terracotta #DE7036 (captive Power key) | AMS Slot 1 (West3D Ambrosia AMB1498 / Polymaker PF01007) | 0.01 |
-| `ENC-10` | Printed_Control | 10_slider_sw3_privacy_sienna | 1 | Neat ASA Burnt Sienna #A6481D (captive Privacy slider) | AMS Slot 3 (West3D Ambrosia AMB5532MIL / Polymaker PF01032) | 0.01 |
-| `HW-01A` | Fastener | M1.4 x 6.0 mm Pan-Head Axial Screw | 2 | 18-8/304 Stainless Steel thread-forming (IP3/T3, Ø2.35 mm head) or DIN 7985 PH00 | McMaster-Carr 96817A787 / Amazon B0G6Y1DBM4 | 0.16 |
-| `HW-01B` | Fastener | M1.4 x 3.0 mm Pan-Head Radial Screw | 2 | 18-8/304 Stainless Steel thread-forming (IP3/T3, Ø2.35 mm head) or DIN 7985 PH00 | McMaster-Carr 96817A780 / Amazon B0G6Y1DBM4 | 0.10 |
-| `HW-02` | Optics | CAM1 Rear Lens Window (Ø8.0 x 1.0 mm) | 1 | Fused quartz / borosilicate optical disc Ø8.0 x 1.00 mm | Amazon B0HCLZ74CK (5 pcs) / Edmund Optics | 0.12 |
-| `HW-03` | Thermal_Spacer | Gate A F-05 DISP1 Back Insulating Spacer | 1 | 0.15 mm Rogers Poron 4701-30 / 2-layer 1-mil Kapton frame (29.6 x 37.4 mm w/ J4 & CAM1 cutouts) | Amazon B006ZFNB2I (2x 1-mil) / 3M 5413 B007Y7I9BE | 0.15 |
-| `HW-04` | Thermal_Spacer | BT1 Under-Cell Dielectric Sheet | 1 | 0.07 mm (1-mil) Kapton PI film (25.5 x 37.0 mm) over U3 EG800Q-NA shield | Amazon B006ZFNB2I (1 in x 36 yd) / 3M 5413 B007Y7I9BE | 0.06 |
-| `HW-05` | Foam_Retention | CAM1 Front Support Cushion | 1 | 4.88 mm compliant foam block (7.9 x 7.9 x 4.88 mm) behind DISP1 shield | Amazon B0BFQZ6HBL (5 mm high-density EVA) / Rogers Poron | 0.11 |
-| `HW-06` | Acoustic_Foam | SPK1 Rear Acoustic Backing Pad | 1 | 0.45 mm Poron foam pad (14.2 x 7.2 x 0.45 mm) behind SPK1 | Amazon B0BRC2CX72 (DUROCK 0.5 mm Poron 120 pcs) | 0.05 |
-| `HW-07` | Adhesive | DISP1 Perimeter Bonding Tape | 1 | 3M 467MP 2 mil double-sided PSA perimeter frame (1.2 mm wide) | Amazon B007Y7CU6E (3M 467MP 4 in x 5 yd) | 0.08 |
-| `HW-08` | Adhesive | BT1 Reworkable Pull-Tab Battery Adhesive | 1 | Stretch-release battery adhesive strip (10 x 22 x 0.15 mm) | Amazon B0CWQM6SL7 (10 pcs stretch-release) | 0.06 |
-| `HW-09` | Lanyard | Braided Wrist / Bag Charm Cord | 1 | Ø1.8 mm nylon charm lanyard + clasp (fits Ø2.2 mm tail lanyard bore) | Amazon B0GXWN8C3M (10 pcs) / SURPHY B0CMLSM2Q5 | 2.20 |
+| `ENC-01` | Printed_Shell | `01_front_shell_terracotta` | 1 | Neat ASA (0% CF, RF-safe) Terracotta `#DE7036` (alt JLCPCB 9000R SLA / MJF PA12); `37.60×55.00×3.95 mm` + 4× `M1.6` heat-set bosses & 4× `Ø4.40` shear dowels | AMS Slot 1 (Polymaker PolyLite ASA Orange PM70838) | 2.48 |
+| `ENC-02` | Printed_Shell | `02_rear_shell_terracotta` | 1 | Neat ASA (0% CF, RF-safe) Terracotta `#DE7036` (alt JLCPCB 9000R SLA / MJF PA12); `15.80 mm` outer Z (`INNER_Z=14.60`, 0 NFC), `1.20 mm` rear wall, `40.10 mm` west `B2` pocket, `M1` lid cradle `(32.275,23.50)`, `15×Ø1.20` `SPK1` grille | AMS Slot 1 (Polymaker PolyLite ASA Orange PM70838) | 6.01 |
+| `ENC-03` | Printed_Inlay | `03_rear_belly_inlay_cream` | 1 | Neat ASA Apricot Cream `#F5CBA0` (`0.25 mm` flush bronto belly inlay, `0.95 mm` ASA behind) | AMS Slot 2 (West3D Ambrosia AMB3767SKI / Polymaker PF01006) | 0.03 |
+| `ENC-04` | Printed_Inlay | `04_rear_dorsal_spots_sienna` | 1 | Neat ASA Burnt Sienna `#A6481D` (`5× 0.25 mm` flush dorsal spots, `0.95 mm` ASA behind) | AMS Slot 3 (Bambu Lab ASA Red 45102 / Flashforge Burnt Titanium) | 0.01 |
+| `ENC-05` | Printed_Trim | `05_cam_trim_ring_cream` | 1 | Neat ASA Apricot Cream `#F5CBA0` (`CAM1` outer trim ring @ `(6.55,6.55)` w/ stepped window rebate) | AMS Slot 2 (West3D Ambrosia AMB3767SKI / Polymaker PF01006) | 0.02 |
+| `ENC-06` | Printed_Optics | `06_cam_inner_baffle_black` | 1 | Neat ASA Obsidian Black `#18181C` (`Ø7.20 mm` anti-glare `CAM1` optical baffle) | AMS Slot 4 (Bambu Lab ASA Black 45101 / JLCPCB Imagine Black SLA) | 0.06 |
+| `ENC-07` | Printed_Control | `07_btn_sw1_talk_cream` | 1 | Neat ASA Apricot Cream `#F5CBA0` (captive `SW1` Talk key @ `Y=9.50`, `0.80 mm` flange) | AMS Slot 2 (West3D Ambrosia AMB3767SKI / Polymaker PF01006) | 0.01 |
+| `ENC-08` | Printed_Control | `08_btn_sw2_snap_terracotta` | 1 | Neat ASA Terracotta `#DE7036` (captive `SW2` Snap key @ `Y=15.60`, `0.80 mm` flange) | AMS Slot 1 (Polymaker PolyLite ASA Orange PM70838) | 0.01 |
+| `ENC-09` | Printed_Control | `09_btn_sw4_pwr_terracotta` | 1 | Neat ASA Terracotta `#DE7036` (captive `SW4` Power key @ `Y=21.70`, `0.80 mm` flange) | AMS Slot 1 (Polymaker PolyLite ASA Orange PM70838) | 0.01 |
+| `ENC-10` | Printed_Control | `10_slider_sw3_privacy_sienna` | 1 | Neat ASA Burnt Sienna `#A6481D` (captive `SW3` 3-pos Privacy slider @ `Y=30.85`, fork on `X=[35.05,36.55]`) | AMS Slot 3 (Bambu Lab ASA Red 45102 / Flashforge Burnt Titanium) | 0.02 |
+| `HW-01` | Fastener | M1.6 × 6.0 mm Pan-Head Torx T5 Screw | 4 | 18-8/304 Stainless ISO 14583 (`Ø3.0` head, `2.40 mm = 1.50D` engagement; `>=9.61 mm` from `ANT2` keepout) | McMaster-Carr 92095A102 / Accu SFE-M1.6-6-A2 | 0.36 |
+| `HW-02` | Fastener | M1.6 × 2.5 × OD2.5 mm Brass Heat-Set Insert | 4 | C36000 knurled brass threaded insert (`1.025 mm` annular boss wall, `1.15 mm` blind floor in `ENC-01`) | CNC Kitchen M1.6x2.5 / McMaster-Carr 94459A110 | 0.28 |
+| `HW-03` | Optics | `CAM1` Rear Lens Window (`Ø8.0 × 1.0 mm`) | 1 | Fused quartz / borosilicate optical disc (`Ø7.00 mm` clear aperture, `Z=14.60..15.60 mm`) | Amazon B0HCLZ74CK (5 pcs) / Edmund Optics | 0.11 |
+| `HW-04` | Adhesive | `BT1` Rear-Lid Bonding Tape (3M 9473PC VHB) | 1 | `0.25 mm` 3M 9473PC VHB (`22.0 × 33.0 mm`, UL94 V-0; bonds `BT1` to `INNER_Z=14.60 mm`, 0 NFC) | DigiKey 3M9473PC / McMaster-Carr 76665A86 | 0.18 |
+| `HW-05` | Thermal_Spacer | `U3` Shield Dielectric & Swell Guard Pad | 1 | `0.50 mm` Rogers Poron 4701-30-20019 + 1-mil Kapton face (`15.4 × 17.2 mm` on `U3` `EG800Q-NA` shield) | DigiKey / Rogers Poron 4701-30 (alt Amazon B0BRC2CX72) | 0.08 |
+| `HW-06` | Acoustic_Foam | `MK1` + `SPK1` Poron Acoustic Foam Pads | 1 | `0.50 mm` Poron `MK1` coupler ring (`Ø3.0/Ø1.1`) + `0.40 mm` `SPK1` backing pad (`14.2 × 7.2 mm`) | Amazon B0BRC2CX72 (0.5 mm Poron die-cut) | 0.07 |
+| `HW-07` | Adhesive_Foam | `DISP1` Bezel PSA + `J4` & `CAM1` Retention Pads | 1 | 3M 467MP `0.05 mm` bezel frame + `0.30 mm` `J4` B2B Poron pad + `3.50 mm` `CAM1` front cushion | Amazon B007Y7CU6E (3M 467MP) + Rogers Poron 4701-30 | 0.19 |
+| `HW-08` | Lanyard | Braided Wrist / Bag Charm Cord | 1 | `Ø1.8 mm` nylon charm lanyard + clasp (fits `Ø2.40 mm` west lanyard eyelet @ `(-1.60, 33.50)`) | Amazon B0GXWN8C3M / SURPHY B0CMLSM2Q5 | 2.20 |
+
+_Enclosure roll-up (`hardware/enclosure/BOM-enclosure.csv` / `BOM-enclosure.md`, `37.60 × 55.00 × 15.80 mm` core Bronto Pebble, `8.66 g` printed ASA + `1.27 g` `HW-01..HW-07` = `9.93 g` excl. `HW-08` lanyard; `0` NFC, `0` IP54/55 seals): **`$3.69`** (`$4.44` w/ lanyard; `~$6.30` JLCPCB SLA) @ `N=1` · **`$2.55`** (`$3.00` w/ lanyard) @ `N=10` · **`$7.59`** (`$7.84` w/ lanyard, commercial MJF PA12) @ `N=100`._

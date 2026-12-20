@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """Build 1:1 FDM-printable Dummy PCB STLs, Bambu X1C .3mf dry-fit projects, and verification manifest
-directly from canonical Charm Rev A KiCad sources (charm.kicad_pcb + charm_rev_a.step).
+directly from canonical Charm Rev A.1 KiCad sources (charm.kicad_pcb + charm-rev-a1.step).
 
 Zero hand-typed XY coordinates:
-  - PCB outline, corner fillets, 9.0x9.0 mm CAM1 through-cutout, J1 USB-C mid-mount notch,
-    and all NPTH/PTH holes (MK1 acoustic port, SW1-4 alignment pegs, J1 shield slots) are
-    extracted directly from hardware/kicad/fab/charm_rev_a.step (cross-checked against Edge.Cuts
+  - PCB outline (35.10 x 52.50 mm, R=1.00 mm corners), 9.0x9.0 mm CAM1 through-cutout, J1 USB-C
+    mid-mount notch, and all NPTH/PTH holes (MK1 acoustic port, SW1-4 alignment pegs, J1 shield slots)
+    are extracted directly from hardware/kicad/fab/charm-rev-a1.step (cross-checked against Edge.Cuts
     in hardware/kicad/charm.kicad_pcb) and extruded to the exact 1.000 mm 8L board thickness.
   - Every component/connector 3D keepout envelope is derived programmatically from footprint
-    positions, rotations, Fab graphics, and pads parsed from hardware/kicad/charm.kicad_pcb.
+    positions, rotations, Fab graphics, and pads parsed from hardware/kicad/charm.kicad_pcb (0 NFC!).
   - OpenCASCADE B-Rep boolean interference is checked against all solids in
-    hardware/enclosure/cad/charm_bronto_pebble_dfm.step (Concept A shell) and off-board modules
-    (DISP1, CAM1, BT1, SPK1, L_NFC1, B2) — asserting 0.000 mm^3 overlap.
+    hardware/enclosure/cad/charm_bronto_pebble_dfm.step (Rev A.1 Bronto Pebble shell) and all
+    off-board modules (DISP1, CAM1, BT1 DTP502535, RT1, SPK1, M1 LD0832, B2 C496569) — 0.000 mm^3.
 
 Outputs under hardware/enclosure/exports/:
   - charm_rev_a_dummy_pcb.stl           (full 2-sided 1:1 populated Dummy PCB, Z_min=0.000 mm)
@@ -38,27 +38,28 @@ ENC_DIR = SCRIPT_DIR.parent
 REPO_DIR = ENC_DIR.parents[1]
 KICAD_DIR = REPO_DIR / "hardware" / "kicad"
 PCB_KICAD_PATH = KICAD_DIR / "charm.kicad_pcb"
-PCB_STEP_PATH = KICAD_DIR / "fab" / "charm_rev_a.step"
+PCB_STEP_PATH = KICAD_DIR / "fab" / "charm-rev-a1.step"
 CAD_DIR = ENC_DIR / "cad"
 STL_DIR = CAD_DIR / "stl"
 DFM_STEP_PATH = CAD_DIR / "charm_bronto_pebble_dfm.step"
 EXPORTS_DIR = ENC_DIR / "exports"
 EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
-# Enclosure-frame PCB Z datum (matches build_bronto_pebble.py)
-PCB_Z_F = 3.60  # F.Cu face (display side)
-PCB_Z_B = 4.60  # B.Cu face (battery/rear side; 1.000 mm 8L JLC08101H-3313)
+# Enclosure-frame PCB Z datum (matches Rev A.1 build_bronto_pebble.py: 37.60 x 55.00 x 15.80 mm)
+PCB_Z_F = 3.95  # F.Cu face (display side)
+PCB_Z_B = 4.95  # B.Cu face (battery/rear side; 1.000 mm 8L JLC08101H-3313)
 PCB_THICKNESS = 1.00
 
 # Mechanically critical component Z heights (mm above mounting surface), keyed by RefDes.
-# XY envelopes and centers are extracted strictly from charm.kicad_pcb (zero hardcoded XY!).
+# XY envelopes and centers are extracted strictly from charm.kicad_pcb (zero hardcoded XY, 0 NFC!).
 FCU_HEIGHTS_MM = {
-    "J4":       0.80,  # GY071S034 34P AMOLED Display+Touch B2B mated height
+    "J4":       0.80,  # GY071S034 / AXE534127 34P AMOLED Display+Touch B2B socket @ (18.80, 13.67)
     "U1":       0.85,  # ESP32-S3FN8 QFN-56
     "U_EMMC1":  0.80,  # KLMBG2JETD-B041 32GB eMMC BGA-153
     "U_PSRAM1": 0.55,  # APS6404L-3SQR-ZR USON-8
     "U29":      0.90,  # AT6558R-5N32 GNSS QFN-40
-    "U5":       0.90,  # BQ24074RGTR Charger VQFN-16
+    "U5":       1.00,  # BQ24074RGTR Charger VQFN-16 (1.00 mm max height)
+    "U6":       0.80,  # MAX17048G+T10 Fuel Gauge TDFN-8
     "U15":      0.75,  # PCA9535AHF IO Expander 1
     "U25":      0.80,  # TCA9548ARGER I2C Mux
     "U26":      0.75,  # PCA9535AHF IO Expander 2
@@ -66,15 +67,17 @@ FCU_HEIGHTS_MM = {
     "U10":      0.80,  # BMI270 6-axis IMU
     "U32":      0.90,  # TXU0102DCUR Mic Clock Isolator
     "U23":      0.90,  # TXU0102DCUR Modem Isolator
-    "U12":      1.10,  # DRV2605L Haptic Driver (top clear band)
-    "U21":      1.15,  # RT9013-30GB CAM 3.0V LDO (top clear band)
+    "U33":      0.90,  # TXU0202DCUR GNSS UART Isolator
+    "U17":      0.55,  # SN74AVC4T774RSVR SIM Level Shifter
+    "U12":      1.10,  # DRV2605LDGST Closed-Loop LRA Haptic Driver (top clear band)
+    "U21":      1.15,  # TLV75728PDBVR CAM 2.80V LDO (top clear band)
     "Q1":       1.15,  # AO3401A Hardware Mic-Cutoff PMOS (top clear band)
     "MK1":      0.98,  # ICS-43434 I2S MEMS Mic (acoustic port preserved open!)
-    "ANT2":     1.10,  # Johanson 2450AT42A100E 2.4 GHz Ceramic Chip Antenna
+    "ANT2":     1.10,  # PulseLarsen W3008 2.4 GHz Ceramic Chip Antenna
 }
 
 BCU_HEIGHTS_MM = {
-    "U3":       2.40,  # Quectel EG800Q-NA LTE Cat-1bis Module Shield
+    "U3":       2.40,  # Quectel EG800Q-NA LTE Cat-1bis Module Shield (2.45 mm max)
     "CBULK1":   2.10,  # 100uF 10V Polymer Bulk Cap
     "CBULK2":   2.10,
     "CBULK3":   2.10,
@@ -85,28 +88,25 @@ BCU_HEIGHTS_MM = {
     "U7":       1.00,  # TPS63020 Buck-Boost (3V3)
     "U8":       1.00,  # TPS63020 Buck-Boost (3V8)
     "ESD_SIM1": 1.10,  # ESDALC6V1W5 beside J8
-    "ESD_USB1": 1.10,  # USBLC6-2SC6 USB ESD
-    "U27":      1.15,  # RT9013-15GB CAM 1.5V LDO
-    "C57":      0.50,  # 100nF Audio Bypass beside MK1 port
-    "J6":       1.50,  # XUNPU FPC-05F-24PH15 24P CAM1 ZIF FPC Connector
-    "J8":       1.40,  # XUNPU SMN-305-ARP7 4FF Hinged Nano-SIM Tray
-    "J3":       1.25,  # Hirose U.FL-R-SMT-1 LTE+GNSS Coax Receptacle
-    "M1":       3.60,  # KOTL Z3OC1T8219731 SMT Haptic ERM Motor
-    "J_BT1":    4.40,  # HCTL HC-1.0-2PLT Vertical 2P 1.0mm JST-SH Battery Header
+    "ESD_USB1": 0.60,  # TPD2E2U06DRLR VBUS-free USB ESD
+    "U27":      1.15,  # TLV75515PDBVR CAM 1.50V LDO
+    "U31":      0.31,  # BGS12P2L6E6327 LTE/GNSS RF SPDT Switch
+    "J6":       1.50,  # XUNPU FPC-05F-24PH15 24P CAM1 ZIF FPC Connector @ (10.50, 14.50)
+    "J8":       1.40,  # XUNPU SMN-305-ARP7 4FF Hinged Nano-SIM Tray @ (8.38, 46.20)
+    "J3":       1.25,  # Hirose U.FL-R-SMT-1 LTE+GNSS Coax Receptacle @ (30.00, 9.12)
+    "J_BT1":    1.40,  # JST BM03B-ACHSS-GAN-ETF(LF)(SN) 3P 1.2mm 2.0A Battery Header @ (19.10, 50.60)
 }
 
-# Special-geometry B.Cu mechanical parts (XY strictly from charm.kicad_pcb):
-# - J1: Mid-mount USB-C (MC-109-C16-EP16, 3.16 mm tall stadium shell, Z_center=5.25 mm -> Z=3.67..6.83)
-# - SW1/SW2/SW4: EVQP7C01P right-edge tactile switches (1.35 mm tall + actuator stem)
-# - SW3: K3-1311S-F1 3-pos right-edge privacy slider (1.40 mm tall + actuator stem)
-# - J_NFC1/J_NFC2: YTC1P-6030-01 SMD pogo pins (8.18 mm compressed height to rear-lid L_NFC1)
-# - SPK1: Off-board spring-contact speaker (0.15 mm contact-pad alignment markers so real SPK1 drops right in!)
+# Special-geometry B.Cu mechanical parts (XY strictly from charm.kicad_pcb; zero NFC!):
+# - J1: Mid-mount USB-C (MC-109-C16-EP16 C22374573, 3.16 mm shell, true Z_center=4.93 -> Z=3.35..6.51)
+# - SW1/SW2/SW4: EVQP7C01P right-edge tactile switches (1.35 mm tall + actuator stem X=36.62)
+# - SW3: K3-1311S-F1 3-pos right-edge privacy slider (1.40 mm tall + actuator knob X=35.05..36.55)
+# - SPK1 & M1: Off-board loose parts (0.20 mm engraved pad recesses for SPK1 spring contacts & M1 wire lands)
 J1_HEIGHT_MM = 3.16
-J1_Z_CENTER = 5.25
+J1_Z_CENTER = 4.93
 SW_TACT_HEIGHT_MM = 1.35
 SW3_HEIGHT_MM = 1.40
-JNFC_COMPRESSED_H_MM = 8.18  # 12.78 - 4.60 (matches Concept A L_NFC1 Z=12.78..13.05)
-SPK1_PAD_RECESS_DEPTH_MM = 0.20  # Engraved SPK1 spring-contact pad pockets (0.000 mm^3 overlap w/ real SPK1)
+SPK1_PAD_RECESS_DEPTH_MM = 0.20  # Engraved SPK1 & M1 pad markers (0.000 mm^3 overlap w/ real parts)
 
 
 # ---------------------------------------------------------------------------
@@ -373,9 +373,10 @@ def boolean_overlap_volume(a, b):
 
 
 def build_exact_pcb_substrate():
-    """Extract exact 2D outline + cutouts + drill holes from charm_rev_a.step and extrude to 1.000 mm."""
-    raw = bd.import_step(str(PCB_STEP_PATH)).solids()[0]
-    aligned = raw.rotate(bd.Axis.X, 180.0).move(bd.Location((0.0, 0.0, 4.565)))
+    """Extract exact 2D outline + R=1.00 corners + cutouts + drills from charm-rev-a1.step -> 1.000 mm."""
+    all_sols = list(bd.import_step(str(PCB_STEP_PATH)).solids())
+    raw = max(all_sols, key=lambda s: s.volume)  # PCB substrate (~1544 mm^3 among 245 populated solids)
+    aligned = raw.rotate(bd.Axis.X, 180.0).move(bd.Location((0.0, 0.0, 4.905)))
     bb = aligned.bounding_box()
     bot_faces = [
         f for f in aligned.faces()
@@ -425,21 +426,30 @@ def build_dummy_pcb_solids(pcb_1mm, footprints):
             "height_mm": h,
         })
 
-    # 3. J1 USB-C Mid-Mount (MC-109-C16-EP16): stadium shell + side flange bridges fused to PCB ears
+    # 3. J1 USB-C Mid-Mount (MC-109-C16-EP16 C22374573): true 1.60mm sunken mid-mount stadium shell + ear bridges
     fp_j1 = footprints["J1"]
     j1_x1, j1_y1, j1_x2, j1_y2 = fp_j1["fab_bbox"]
     j1_cx = fp_j1["x"]
+    j1_cy = fp_j1["y"]
     j1_shell_w = min(8.94, j1_x2 - j1_x1)
-    # Trim Y max slightly inside enclosure USB-C aperture (Concept A J1 ends at Y=46.45)
-    j1_y_end = min(j1_y2, 46.45)
-    j1_shell = stadium_prism_y(j1_cx, max(j1_y1, 39.25), j1_y_end, J1_Z_CENTER, j1_shell_w, J1_HEIGHT_MM)
-    # North anchor block onto PCB substrate (Y=j1_y1..39.85, Z=PCB_Z_B-0.05..J1_Z_CENTER+1.58)
-    j1_anchor = box_at(j1_cx - j1_shell_w / 2.0 + 0.6, j1_y1, PCB_Z_B - 0.05, j1_cx + j1_shell_w / 2.0 - 0.6, 39.85, J1_Z_CENTER + 0.80)
+    # Mouth = J1_cy + 7.25 = 54.15 mm (true C22374573 6.50 mm body inside Rev A.1 south USB-C aperture)
+    j1_y_end = min(max(j1_y2, j1_cy + 7.25), 54.15)
+    j1_y_start = j1_y_end - 6.50  # 47.65 mm (clears PCB notch north edge Y=47.21)
+    j1_shell = stadium_prism_y(j1_cx, j1_y_start, j1_y_end, J1_Z_CENTER, j1_shell_w, J1_HEIGHT_MM)
+    # North anchor block onto PCB substrate (Y=j1_y1..j1_y_start+0.40, Z=PCB_Z_B-0.05..J1_Z_CENTER+0.80)
+    j1_anchor = box_at(
+        j1_cx - j1_shell_w / 2.0 + 0.6,
+        min(j1_y1, 46.80),
+        PCB_Z_B - 0.05,
+        j1_cx + j1_shell_w / 2.0 - 0.6,
+        j1_y_start + 0.40,
+        J1_Z_CENTER + 0.80,
+    )
     # Side mounting bridges connecting shell to PCB shield-tab ears (from real J1 S1 hole coordinates)
     s1_xs = sorted({round(h["x"], 3) for h in fp_j1["holes"]})
     s1_ys = sorted({round(h["y"], 3) for h in fp_j1["holes"]})
-    j1_ear_w = box_at(s1_xs[0] - 0.35, s1_ys[0] - 0.40, PCB_Z_B - 0.05, j1_cx - j1_shell_w / 2.0 + 0.6, s1_ys[-1] + 0.40, PCB_Z_B + 0.70)
-    j1_ear_e = box_at(j1_cx + j1_shell_w / 2.0 - 0.6, s1_ys[0] - 0.40, PCB_Z_B - 0.05, s1_xs[-1] + 0.35, s1_ys[-1] + 0.40, PCB_Z_B + 0.70)
+    j1_ear_w = box_at(s1_xs[0] - 0.30, s1_ys[0] - 0.35, PCB_Z_B - 0.05, j1_cx - j1_shell_w / 2.0 + 0.6, s1_ys[-1] + 0.35, PCB_Z_B + 0.70)
+    j1_ear_e = box_at(j1_cx + j1_shell_w / 2.0 - 0.6, s1_ys[0] - 0.35, PCB_Z_B - 0.05, s1_xs[-1] + 0.30, s1_ys[-1] + 0.35, PCB_Z_B + 0.70)
     j1_sol = j1_shell.fuse(j1_anchor).fuse(j1_ear_w).fuse(j1_ear_e).solids()[0]
     bcu_solids.append(("J1", j1_sol))
     comp_log.append({
@@ -448,54 +458,43 @@ def build_dummy_pcb_solids(pcb_1mm, footprints):
         "height_mm": J1_HEIGHT_MM,
     })
 
-    # 4. SW1, SW2, SW4 right-edge tactile switches (derived from KiCad center + Fab bbox)
+    # 4. SW1, SW2, SW4 right-edge tactile switches (derived from KiCad center + Fab bbox; stem X<=36.62)
     for sw_ref in ("SW1", "SW2", "SW4"):
         fp = footprints[sw_ref]
         sx1, sy1, sx2, sy2 = fp["fab_bbox"]
         sy = fp["y"]
-        # Body strictly on PCB up to X=36.10, actuator stem protruding to fab X max (~36.72 mm)
-        body = box_at(max(sx1, 33.10), sy - 1.80, PCB_Z_B - 0.05, 36.10, sy + 1.80, PCB_Z_B + SW_TACT_HEIGHT_MM)
-        stem = box_at(36.05, sy - 0.80, PCB_Z_B + 0.25, min(sx2, 36.72), sy + 0.80, PCB_Z_B + 1.05)
+        body = box_at(max(sx1, 33.10), sy - 1.80, PCB_Z_B - 0.05, 36.02, sy + 1.80, PCB_Z_B + SW_TACT_HEIGHT_MM)
+        stem = box_at(35.98, sy - 0.80, PCB_Z_B + 0.25, min(max(sx2, 36.62), 36.62), sy + 0.80, PCB_Z_B + 1.05)
         sw_sol = body.fuse(stem).solids()[0]
         bcu_solids.append((sw_ref, sw_sol))
         comp_log.append({
             "ref": sw_ref, "val": fp["val"], "side": "B.Cu (east-edge)",
-            "xy_mm": [round(max(sx1, 33.10), 3), round(sy - 1.80, 3), round(min(sx2, 36.72), 3), round(sy + 1.80, 3)],
+            "xy_mm": [round(max(sx1, 33.10), 3), round(sy - 1.80, 3), 36.62, round(sy + 1.80, 3)],
             "height_mm": SW_TACT_HEIGHT_MM,
         })
 
-    # 5. SW3 right-edge 3-position privacy slider (K3-1311S-F1)
+    # 5. SW3 right-edge 3-position privacy slider (K3-1311S-F1; outward knob X=35.05..36.55)
     fp_sw3 = footprints["SW3"]
     s3x1, s3y1, s3x2, s3y2 = fp_sw3["fab_bbox"]
     s3y = fp_sw3["y"]
-    sw3_body = box_at(max(s3x1, 32.80), s3y1, PCB_Z_B - 0.05, s3x2, s3y2, PCB_Z_B + SW3_HEIGHT_MM)
-    # Actuator stem engages Concept A SW3 slider cap (cap starts at X=36.55 -> stem ends at X=36.50)
-    sw3_stem = box_at(s3x2 - 0.10, s3y - 0.70, PCB_Z_B + 0.25, 36.50, s3y + 0.70, PCB_Z_B + 1.10)
+    sw3_body_x2 = min(s3x2, 35.05)
+    sw3_body = box_at(max(s3x1, 32.35), s3y1, PCB_Z_B - 0.05, sw3_body_x2, s3y2, PCB_Z_B + SW3_HEIGHT_MM)
+    # Knob engages the SW3 slider cap fork socket (socket X=[35.80, 37.10], Y=[30.02, 31.68], Z=[5.00, 6.42])
+    sw3_stem = box_at(sw3_body_x2 - 0.10, s3y - 0.65, PCB_Z_B + 0.24, 36.55, s3y + 0.65, PCB_Z_B + 1.24)
     sw3_sol = sw3_body.fuse(sw3_stem).solids()[0]
     bcu_solids.append(("SW3", sw3_sol))
     comp_log.append({
         "ref": "SW3", "val": fp_sw3["val"], "side": "B.Cu (east-edge)",
-        "xy_mm": [round(max(s3x1, 32.80), 3), round(s3y1, 3), 36.50, round(s3y2, 3)],
+        "xy_mm": [round(max(s3x1, 32.35), 3), round(s3y1, 3), 36.55, round(s3y2, 3)],
         "height_mm": SW3_HEIGHT_MM,
     })
 
-    # 6. J_NFC1 & J_NFC2 SMD Pogo Pins (compressed 8.18 mm height; FDM-stiffened stepped barrel)
-    for nfc_ref in ("J_NFC1", "J_NFC2"):
-        fp = footprints[nfc_ref]
-        px, py = fp["x"], fp["y"]
-        flange = cyl_z(px, py, 1.00, PCB_Z_B - 0.05, PCB_Z_B + 0.80)
-        barrel = cyl_z(px, py, 0.75, PCB_Z_B + 0.75, PCB_Z_B + 5.80)
-        plunger = cyl_z(px, py, 0.60, PCB_Z_B + 5.75, PCB_Z_B + JNFC_COMPRESSED_H_MM)
-        pogo = flange.fuse(barrel).fuse(plunger).solids()[0]
-        bcu_solids.append((nfc_ref, pogo))
-        comp_log.append({
-            "ref": nfc_ref, "val": fp["val"], "side": "B.Cu (pogo)",
-            "xy_mm": [round(px - 1.00, 3), round(py - 1.00, 3), round(px + 1.00, 3), round(py + 1.00, 3)],
-            "height_mm": JNFC_COMPRESSED_H_MM,
-        })
+    # 6. Zero NFC assertion (NFC purged completely in Rev A.1 charm-rev-a1-wave0-lock/v5)
+    nfc_refs = [r for r in footprints if "NFC" in r.upper()]
+    assert not nfc_refs, f"NFC footprints must be 0 in Rev A.1, found {nfc_refs}"
 
-    # 7. SPK1 Spring-Contact Pad Registration Recesses (0.20 mm engraved pockets at exact SPK1 pads
-    #    so real off-board SPK1 + spring fingers drop in cleanly with 0.000 mm^3 collision!)
+    # 7. SPK1 Spring-Contact & M1 LRA Wire-Land Registration Recesses (0.20 mm engraved pockets at exact pads
+    #    so real off-board SPK1 + spring fingers & M1 wire leads drop in cleanly with 0.000 mm^3 collision!)
     fp_spk = footprints["SPK1"]
     spk_recesses = []
     for p in fp_spk["pads"]:
@@ -504,6 +503,15 @@ def build_dummy_pcb_solids(pcb_1mm, footprints):
     comp_log.append({
         "ref": "SPK1 (pad recesses)", "val": fp_spk["val"], "side": "B.Cu (off-board seat)",
         "xy_mm": [round(v, 3) for v in fp_spk["fab_bbox"]],
+        "height_mm": -SPK1_PAD_RECESS_DEPTH_MM,
+    })
+    fp_m1 = footprints["M1"]
+    for p in fp_m1["pads"]:
+        psol = box_at(p["x1"], p["y1"], PCB_Z_B - SPK1_PAD_RECESS_DEPTH_MM, p["x2"], p["y2"], PCB_Z_B + 0.05)
+        spk_recesses.append((f"M1_pad{p['num']}", psol))
+    comp_log.append({
+        "ref": "M1 (wire pad recesses)", "val": fp_m1["val"], "side": "B.Cu (rear-lid LRA lands)",
+        "xy_mm": [round(v, 3) for v in fp_m1["fab_bbox"]],
         "height_mm": -SPK1_PAD_RECESS_DEPTH_MM,
     })
 
@@ -709,7 +717,7 @@ def build_standalone_dummy_3mf(meshes_by_name: dict, out_path: pathlib.Path):
         "notes": (
             "bcu_flat and bare_shim print 100% support-free flat on PEI; "
             "full 2-sided dummy_pcb uses tiny 1.15mm snug build-plate supports under F.Cu. "
-            "Verify 35.10 x 44.80 x 1.00 mm substrate with calipers before dry-fit."
+            "Verify 35.10 x 52.50 x 1.00 mm substrate (R=1.00 mm corners, 0 NFC) with calipers before dry-fit."
         ),
     }
     write_3mf_package(out_path, model, ms_root, project_cfg)
@@ -805,13 +813,13 @@ def build_combined_dryfit_3mf(meshes_by_name: dict, out_path: pathlib.Path):
     ET.SubElement(build_el, "item", {"objectid": str(front_id)})
     ms_objects.append((front_id, "01_front_shell_terracotta", 1, [(front_id, "01_front_shell_terracotta", 1)]))
 
-    # --- 3. Concept A Small Parts Row (Y = 142 mm) ---
+    # --- 3. Concept A Small Parts Row (Y = 148 mm — clear of 63.7 mm Rev A.1 shells) ---
     small_parts = [
-        ("06_cam_inner_baffle_black",     90.0, 144.0,   0.0),
-        ("07_btn_sw1_talk_cream",        104.0, 144.0, -90.0),
-        ("08_btn_sw2_snap_terracotta",   116.0, 144.0, -90.0),
-        ("09_btn_sw4_pwr_terracotta",    128.0, 144.0, -90.0),
-        ("10_slider_sw3_privacy_sienna", 140.0, 144.0, -90.0),
+        ("06_cam_inner_baffle_black",     90.0, 148.0,   0.0),
+        ("07_btn_sw1_talk_cream",        104.0, 148.0, -90.0),
+        ("08_btn_sw2_snap_terracotta",   116.0, 148.0, -90.0),
+        ("09_btn_sw4_pwr_terracotta",    128.0, 148.0, -90.0),
+        ("10_slider_sw3_privacy_sienna", 140.0, 148.0, -90.0),
     ]
     for pname, tx, ty, ry in small_parts:
         slot = int(parts[pname]["ams_slot"])
@@ -958,20 +966,20 @@ def main():
     edge_h = edge_bbox[3] - edge_bbox[1]
     print(f"   Edge.Cuts bbox: ({edge_bbox[0]:.3f},{edge_bbox[1]:.3f})-({edge_bbox[2]:.3f},{edge_bbox[3]:.3f}) "
           f"= {edge_w:.3f} x {edge_h:.3f} mm | Footprints={len(footprints)} | Holes={len(all_holes)}")
-    assert abs(edge_w - 35.10) < 0.01 and abs(edge_h - 44.80) < 0.01, f"Unexpected Edge.Cuts dims {edge_w}x{edge_h}"
+    assert abs(edge_w - 35.10) < 0.01 and abs(edge_h - 52.50) < 0.01, f"Unexpected Edge.Cuts dims {edge_w}x{edge_h}"
 
-    print("2. Extracting exact 1.000 mm PCB substrate from charm_rev_a.step...")
+    print("2. Extracting exact 1.000 mm PCB substrate from charm-rev-a1.step...")
     pcb_1mm = build_exact_pcb_substrate()
     bb_pcb = pcb_1mm.bounding_box()
     print(f"   Substrate B-Rep: X=[{bb_pcb.min.X:.4f},{bb_pcb.max.X:.4f}] ({bb_pcb.size.X:.4f}) "
           f"Y=[{bb_pcb.min.Y:.4f},{bb_pcb.max.Y:.4f}] ({bb_pcb.size.Y:.4f}) "
           f"Z=[{bb_pcb.min.Z:.4f},{bb_pcb.max.Z:.4f}] ({bb_pcb.size.Z:.4f})")
-    assert abs(bb_pcb.size.X - 35.10) < 0.01 and abs(bb_pcb.size.Y - 44.80) < 0.01 and abs(bb_pcb.size.Z - 1.00) < 0.005
+    assert abs(bb_pcb.size.X - 35.10) < 0.01 and abs(bb_pcb.size.Y - 52.50) < 0.01 and abs(bb_pcb.size.Z - 1.00) < 0.005
 
-    print("3. Building 1:1 Dummy PCB solids from KiCad footprint geometry...")
+    print("3. Building 1:1 Dummy PCB solids from KiCad footprint geometry (0 NFC)...")
     dummy_full, dummy_bcu_flat, bare_shim, comp_log = build_dummy_pcb_solids(pcb_1mm, footprints)
 
-    print("4. Running OpenCASCADE B-Rep collision checks against Concept A shell (charm_bronto_pebble_dfm.step)...")
+    print("4. Running OpenCASCADE B-Rep collision checks against Rev A.1 shell (charm_bronto_pebble_dfm.step)...")
     dfm_shape = bd.import_step(str(DFM_STEP_PATH))
     dfm_solids = dfm_shape.solids()
     shell_collisions = []
@@ -982,26 +990,23 @@ def main():
         if ov > 1e-4:
             shell_collisions.append({"dfm_solid_idx": idx, "overlap_mm3": round(ov, 5)})
 
-    # Also verify 0 collisions against the real off-board modules the owner drops in during dry-fit!
+    # Also verify 0 collisions against the real Rev A.1 off-board modules dropped in during dry-fit!
     sys.path.insert(0, str(SCRIPT_DIR))
     import build_bronto_pebble as bbp
-    internals, _ = bbp.build_internals_and_harnesses()
-    offboard_keys = [
-        "disp1_cover_glass", "disp1_oled_shield", "disp1_f05_poron_spacer",
-        "mod_spk1_speaker", "mod_spk1_foam",
-        "mod_cam1_ov5640", "mod_cam1_poron_block",
-        "mod_bt1_kapton", "mod_bt1_pull_tab", "mod_bt1_ty552325",
-        "harness_l_nfc1_fpc", "harness_b2_lte_gnss_fpc",
-        "harness_bt1_wire_red", "harness_bt1_wire_blk", "harness_b2_rg113_coax",
-    ]
+    datums = bbp.load_kicad_pcb_datums()
+    internals, _, _ = bbp.build_offboard_and_harnesses(datums)
+    # Intentional connector-plug mates excluded; every other off-board solid + wire checked fail-closed!
+    mate_harnesses = {"harness_disp1_fpc", "harness_cam1_fpc", "harness_b2_rg113_coax"}
+    offboard_keys = [k for k in internals if k not in mate_harnesses]
     offboard_collisions = []
     max_offboard_overlap = 0.0
     for k in offboard_keys:
-        if k in internals:
-            ov = boolean_overlap_volume(dummy_full, internals[k][0])
-            max_offboard_overlap = max(max_offboard_overlap, ov)
-            if ov > 1e-4:
-                offboard_collisions.append({"module": k, "overlap_mm3": round(ov, 5)})
+        ov = bbp.boolean_overlap_volume(
+            internals[k][0], dummy_full, extrema_prefilter=k.startswith("harness_")
+        )
+        max_offboard_overlap = max(max_offboard_overlap, ov)
+        if ov > 1e-4:
+            offboard_collisions.append({"module": k, "overlap_mm3": round(ov, 5)})
 
     print(f"   Concept A shell solids checked: {len(dfm_solids)} | collisions={len(shell_collisions)} (max={max_shell_overlap:.6f} mm^3)")
     print(f"   Off-board modules/harnesses checked: {len(offboard_keys)} | collisions={len(offboard_collisions)} (max={max_offboard_overlap:.6f} mm^3)")
@@ -1038,7 +1043,9 @@ def main():
     print(f"   Validated {combined_3mf.name}: {v_combined['mesh_count']} meshes, all_wt={v_combined['all_watertight']}, max_|Z_min|={v_combined['max_abs_z_min_mm']}")
 
     manifest = {
-        "pcb_source": "hardware/kicad/charm.kicad_pcb + hardware/kicad/fab/charm_rev_a.step",
+        "pcb_source": "hardware/kicad/charm.kicad_pcb + hardware/kicad/fab/charm-rev-a1.step",
+        "contract_schema": "charm-rev-a1-wave0-lock/v5",
+        "nfc_envelopes_count": 0,
         "substrate_mm": [round(bb_pcb.size.X, 4), round(bb_pcb.size.Y, 4), round(bb_pcb.size.Z, 4)],
         "edge_cuts_mm": [round(edge_w, 4), round(edge_h, 4)],
         "drill_holes_count": len(all_holes),

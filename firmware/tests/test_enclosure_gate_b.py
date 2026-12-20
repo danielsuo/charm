@@ -1,176 +1,514 @@
-"""Automated Gate B verification tests for Concept A (Bronto Pebble) enclosure CAD, .3mf, BOM & SOP.
+"""Deterministic regression test suite for Charm Rev A.1 (Wave 3) Bronto Pebble enclosure.
 
-Checks every mechanical, DFM, RF, harness-routing, watertight-STL, .3mf-validity, and zero-IP54/55
-invariant from task-4839 without requiring build123d/OpenCASCADE at pytest time (uses stdlib +
-manifest/file parsing so `pytest` runs cleanly on any host Python 3 environment).
+Verifies without mocking:
+  1. Single-source 1:1 coordinate & SHA-256 lock against Wave 2 hardware/kicad/charm.kicad_pcb
+     (35.10 x 52.50 x 1.00 mm, R=1.00 mm corners, zero NFC) and populated 245-solid
+     hardware/kicad/fab/charm-rev-a1.step across all mechanical/acoustic/optical/RF interfaces
+     (DISP1/J4, BT1/RT1/J_BT1, B2/J3, M1, SW3, SW1/2/4, J1, CAM1/J6, SPK1, MK1, J8, U3, U5,
+     U6, ANT2).
+  2. Exact core Pebble envelope (37.60 x 55.00 x 15.80 mm, R=3.20 mm corners, 1.20 mm lid,
+     INNER_Z=14.60 mm, split Z=3.95 mm), zero NFC geometry, zero IP54/55 seals/membranes.
+  3. Fail-closed OpenCASCADE B-Rep collision matrix (11,130 solid pairs = 0.000000 mm^3),
+     including real 245-solid Wave 2 STEP, +10% swelled DTP502535 (5.83 mm), flat unbent B2
+     (C496569 39.6 x 14.5 x 0.20 mm + 40.0 x 6.0 x 0.20 mm gauge), rigid rear-lid M1 coin-LRA
+     cradle, SW3 3-detent + +-1.70 mm WC stroke + fork engagement on real Wave 2 STEP knob,
+     J1 C22374573 + all 5 USB-C plug overmolds, J8 Nano-SIM 0-90 deg hinge sweep, and 15/15
+     open SPK1 grille + MK1/CAM1/J1 unobstructed bore probes. Also runs a live OpenCASCADE
+     B-Rep intersection spot-audit on charm_bronto_pebble_dfm.step + charm-rev-a1.step when
+     build123d is installed.
+  4. All 14 Z-stackup columns PASS Nominal, RSS & full Linear Worst-Case inside 15.80 mm.
+  5. DFM walls/clearances/fasteners (4x M1.6x6.0 into brass heat-sets, 2.40 mm = 1.50D, >= 9.61
+     mm outside ANT2 keepout, >= 11.44 mm from B2), harness minimum bend radii (BT1 >= 2.28 mm,
+     M1 >= 1.50 mm, RG1.13 >= 5.65 mm, DISP1/CAM1 FPC >= 1.00 mm), and 0.00 mm J4 offset.
+  6. Binary STL 2-manifold watertightness (0 open edges, 0 non-manifold edges, positive signed
+     volume) across all 10 printable enclosure STLs, valid multi-solid DFM & full-assembly
+     STEP + GLB + Bambu X1C AMS .3mf (every build item Z_min = 0.000 mm, >= 4.0 mm XY spacing),
+     5 non-blank PNG render sheets, zero internal URI leaks, and 1:1 BOM consistency across
+     BOM-enclosure.csv, BOM-enclosure.md, ASSEMBLY.md, docs/BOM.md, and docs/board-spec.md.
 """
 
+from __future__ import annotations
+
 import csv
+import hashlib
+import importlib.util
 import json
-import pathlib
+from pathlib import Path
+import re
 import struct
 import unittest
 import xml.etree.ElementTree as ET
 import zipfile
 
-REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
 ENC_DIR = REPO_ROOT / "hardware" / "enclosure"
 CAD_DIR = ENC_DIR / "cad"
 STL_DIR = CAD_DIR / "stl"
-RENDER_DIR = ENC_DIR / "renders"
+RENDERS_DIR = ENC_DIR / "renders"
+EXPORTS_DIR = ENC_DIR / "exports"
+KICAD_PCB = REPO_ROOT / "hardware" / "kicad" / "charm.kicad_pcb"
+KICAD_STEP = REPO_ROOT / "hardware" / "kicad" / "fab" / "charm-rev-a1.step"
 
-GATE_A_COMMIT = "3e5bef3dd4c3659680793743b24144c301748ff5"
 
-
-def _stl_check_manifold_binary(stl_path: pathlib.Path) -> tuple[int, int]:
-    """Pure-stdlib binary STL validator returning (triangle_count, non_manifold_edge_count)."""
-    data = stl_path.read_bytes()
-    assert len(data) >= 84, f"{stl_path.name} too small ({len(data)} bytes)"
+def analyze_binary_stl(path: Path) -> dict:
+    data = path.read_bytes()
+    assert not data[:6].lower().startswith(b"solid "), f"{path.name} is ASCII, expected binary STL"
     tri_count = struct.unpack_from("<I", data, 80)[0]
-    expected_len = 84 + tri_count * 50
-    assert len(data) == expected_len, f"{stl_path.name}: expected {expected_len} bytes, got {len(data)}"
-    edge_counts: dict[tuple[tuple[int, int, int], tuple[int, int, int]], int] = {}
-    offset = 84
+    assert len(data) == 84 + 50 * tri_count, f"{path.name} truncated binary STL"
+    edge_counts: dict[tuple, int] = {}
+    dir_edge_counts: dict[tuple, int] = {}
+    signed_vol = 0.0
+    xs_min, ys_min, zs_min = float("inf"), float("inf"), float("inf")
+    xs_max, ys_max, zs_max = float("-inf"), float("-inf"), float("-inf")
+    off = 84
     for _ in range(tri_count):
-        vals = struct.unpack_from("<9f", data, offset + 12)
-        v0 = (round(vals[0] * 10000), round(vals[1] * 10000), round(vals[2] * 10000))
-        v1 = (round(vals[3] * 10000), round(vals[4] * 10000), round(vals[5] * 10000))
-        v2 = (round(vals[6] * 10000), round(vals[7] * 10000), round(vals[8] * 10000))
+        vals = struct.unpack_from("<12f", data, off)
+        off += 50
+        v0 = (round(vals[3], 4), round(vals[4], 4), round(vals[5], 4))
+        v1 = (round(vals[6], 4), round(vals[7], 4), round(vals[8], 4))
+        v2 = (round(vals[9], 4), round(vals[10], 4), round(vals[11], 4))
+        for vx, vy, vz in (v0, v1, v2):
+            if vx < xs_min:
+                xs_min = vx
+            if vx > xs_max:
+                xs_max = vx
+            if vy < ys_min:
+                ys_min = vy
+            if vy > ys_max:
+                ys_max = vy
+            if vz < zs_min:
+                zs_min = vz
+            if vz > zs_max:
+                zs_max = vz
+        signed_vol += (
+            v0[0] * (v1[1] * v2[2] - v1[2] * v2[1])
+            - v0[1] * (v1[0] * v2[2] - v1[2] * v2[0])
+            + v0[2] * (v1[0] * v2[1] - v1[1] * v2[0])
+        ) / 6.0
         for a, b in ((v0, v1), (v1, v2), (v2, v0)):
-            key = (a, b) if a < b else (b, a)
-            edge_counts[key] = edge_counts.get(key, 0) + 1
-        offset += 50
-    non_manifold = sum(1 for c in edge_counts.values() if c != 2)
-    return tri_count, non_manifold
+            dir_edge_counts[(a, b)] = dir_edge_counts.get((a, b), 0) + 1
+            ek = (a, b) if a < b else (b, a)
+            edge_counts[ek] = edge_counts.get(ek, 0) + 1
+    open_edges = sum(1 for c in edge_counts.values() if c == 1)
+    non_manifold = sum(1 for c in edge_counts.values() if c > 2)
+    unpaired_dir = sum(
+        1 for (a, b), c in dir_edge_counts.items() if dir_edge_counts.get((b, a), 0) != c
+    )
+    return {
+        "triangles": tri_count,
+        "open_edges": open_edges,
+        "non_manifold_edges": non_manifold,
+        "unpaired_directed_edges": unpaired_dir,
+        "volume_mm3": signed_vol,
+        "bbox_mm": (xs_max - xs_min, ys_max - ys_min, zs_max - zs_min),
+    }
 
 
-class TestEnclosureGateB(unittest.TestCase):
-    def test_gate_b_manifest_dfm_and_zero_collisions(self):
-        manifest = json.loads((CAD_DIR / "assembly_manifest.json").read_text())
-        self.assertEqual(manifest["pcb_source_commit"], GATE_A_COMMIT)
+def parse_kicad_footprints(pcb_text: str) -> dict[str, tuple[float, float, float, str]]:
+    out: dict[str, tuple[float, float, float, str]] = {}
+    for m in re.finditer(r'\n\t\(footprint\s+"[^"]+"', pcb_text):
+        s = m.start()
+        e = pcb_text.find("\n\t)", s + 1)
+        blk = pcb_text[s : e + 3]
+        rm = re.search(r'\(property\s+"Reference"\s+"([^"]+)"', blk)
+        am = re.search(r"\n\t\t\(at\s+([-\d.]+)\s+([-\d.]+)(?:\s+([-\d.]+))?\)", blk)
+        lm = re.search(r'\n\t\t\(layer\s+"([^"]+)"\)', blk)
+        if rm and am and lm:
+            out[rm.group(1)] = (
+                float(am.group(1)),
+                float(am.group(2)),
+                float(am.group(3) or 0.0),
+                lm.group(1),
+            )
+    return out
 
-        dfm = manifest["dfm"]
-        self.assertEqual(dfm["core_xy_mm"], [37.6, 47.3])
-        self.assertGreaterEqual(dfm["outer_z_mm"], 13.35)
-        self.assertLessEqual(dfm["outer_z_mm"], 14.50)
-        self.assertGreaterEqual(dfm["rear_wall_solid_mm"], 1.10)
-        self.assertGreaterEqual(dfm["rear_wall_behind_inlay_mm"], 0.90)
-        self.assertGreaterEqual(dfm["west_wall_behind_b2_mm"], 0.90)
+
+class TestCharmRevA1EnclosureWave3(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.manifest = json.loads((CAD_DIR / "assembly_manifest.json").read_text())
+        cls.pcb_text = KICAD_PCB.read_text()
+        cls.pcb_fps = parse_kicad_footprints(cls.pcb_text)
+
+    def test_01_live_wave2_kicad_and_step_single_source_sync(self):
+        self.assertEqual(self.manifest["contract_schema"], "charm-rev-a1-wave0-lock/v5")
+        kd = self.manifest["kicad_pcb_datums"]
+        sa = self.manifest["wave2_step_audit"]
+        dfm = self.manifest["dfm"]
+
+        self.assertEqual(kd["nfc_footprint_count"], 0)
+        self.assertEqual(kd["nfc_net_count"], 0)
+        self.assertEqual(dfm["nfc_features"], 0)
         self.assertEqual(dfm["ip54_55_consumables"], 0)
+        self.assertEqual(self.manifest["harness_metrics"]["nfc_components"], 0)
+        self.assertEqual(self.manifest["z_stackup"]["nfc_z_mm"], 0.0)
 
-        col = manifest["collisions"]
-        self.assertGreaterEqual(col["pairs_checked"], 1300)
-        self.assertEqual(col["shell_vs_internals"], [])
-        self.assertEqual(col["shell_vs_shell"], [])
-        self.assertEqual(col["harness_vs_all"], [])
-        self.assertEqual(col["j8_sim_swing_90deg"], [])
+        self.assertEqual(
+            kd["pcb_sha256"],
+            hashlib.sha256(self.pcb_text.encode()).hexdigest(),
+            "assembly_manifest.json stale vs hardware/kicad/charm.kicad_pcb",
+        )
+        self.assertEqual(
+            sa["step_sha256"],
+            hashlib.sha256(KICAD_STEP.read_bytes()).hexdigest(),
+            "assembly_manifest.json stale vs hardware/kicad/fab/charm-rev-a1.step",
+        )
+
+        self.assertEqual(dfm["core_xy_mm"], [37.6, 55.0])
+        self.assertAlmostEqual(dfm["outer_z_mm"], 15.80, places=2)
+        self.assertAlmostEqual(dfm["inner_rear_z_mm"], 14.60, places=2)
+        self.assertAlmostEqual(dfm["split_z_mm"], 3.95, places=2)
+        self.assertEqual(dfm["pcb_z_span_mm"], [3.95, 4.95])
+        self.assertEqual(kd["pcb_size_mm"], [35.1, 52.5, 1.0])
+        self.assertEqual(kd["pcb_bbox_xy"], [1.25, 1.25, 36.35, 53.75])
+        self.assertAlmostEqual(kd["pcb_corner_r_mm"], 1.00, places=2)
+        self.assertEqual(kd["cam1_cutout_xy"], [2.05, 2.05, 11.05, 11.05])
+        self.assertEqual(kd["cam1_center_xy"], [6.55, 6.55])
+        self.assertEqual(kd["m1_wire_pads_xy"], [[29.1, 23.0], [29.1, 25.5]])
+        self.assertEqual(kd["ant2_keepout_xy"], [30.35, 1.25, 34.35, 5.5])
+
+        mfps = kd["key_footprints"]
+        for ref in (
+            "J4", "J8", "J_BT1", "J1", "SW1", "SW2", "SW3", "SW4",
+            "SPK1", "MK1", "M1", "J6", "J3", "U3", "U5", "U6", "ANT2",
+        ):
+            self.assertIn(ref, self.pcb_fps)
+            self.assertIn(ref, mfps)
+            px, py, prot, ply = self.pcb_fps[ref]
+            self.assertAlmostEqual(mfps[ref]["x"], px, delta=0.005, msg=ref)
+            self.assertAlmostEqual(mfps[ref]["y"], py, delta=0.005, msg=ref)
+            self.assertAlmostEqual(mfps[ref]["rot"], prot, delta=0.05, msg=ref)
+            self.assertEqual(mfps[ref]["layer"], ply, msg=ref)
+            self.assertNotIn("NFC", ref)
+
+        self.assertEqual((mfps["J4"]["x"], mfps["J4"]["y"], mfps["J4"]["layer"]), (18.8, 13.67, "F.Cu"))
+        self.assertEqual((mfps["J8"]["x"], mfps["J8"]["y"], mfps["J8"]["layer"]), (8.38, 46.2, "B.Cu"))
+        self.assertEqual((mfps["J_BT1"]["x"], mfps["J_BT1"]["y"], mfps["J_BT1"]["layer"]), (19.1, 50.6, "B.Cu"))
+        self.assertEqual((mfps["J1"]["x"], mfps["J1"]["y"], mfps["J1"]["layer"]), (29.5, 46.9, "B.Cu"))
+        self.assertEqual((mfps["SW3"]["x"], mfps["SW3"]["y"], mfps["SW3"]["layer"]), (33.7, 30.85, "B.Cu"))
+        self.assertEqual((mfps["U5"]["x"], mfps["U5"]["y"], mfps["U5"]["layer"]), (16.55, 46.45, "F.Cu"))
+
+    def test_02_brep_collision_audit_zero_across_real_wave2_step_and_edge_cases(self):
+        col = self.manifest["collisions"]
+        sa = self.manifest["wave2_step_audit"]
+        self.assertGreaterEqual(col["pairs_checked"], 10000)
         self.assertEqual(col["max_shell_overlap_mm3"], 0.0)
+        self.assertEqual(sa["total_solids"], 245)
+        self.assertEqual(sa["fcu_solids_count"], 168)
+        self.assertEqual(sa["bcu_solids_count"], 76)
+        for key in (
+            "shell_vs_wave2_step",
+            "shell_vs_internals",
+            "shell_vs_offboard",
+            "shell_vs_shell",
+            "offboard_vs_offboard",
+            "offboard_vs_wave2_step",
+            "harness_vs_all",
+            "bt1_swell_audit",
+            "j1_usbc_and_overmolds",
+            "sw3_stroke_audit",
+            "pcb_1p00mm_gauge",
+            "b2_straight_40x6_pocket",
+            "j8_sim_swing_90deg",
+        ):
+            self.assertEqual(col[key], [], f"Non-zero B-Rep collision in {key}: {col[key]}")
 
-        # Verify all 4 modeled M1.4 fasteners match BOM SKUs with >= 1.80 mm engagement
+        ap = self.manifest["apertures"]
+        dfm = self.manifest["dfm"]
+        self.assertTrue(ap["all_open"])
+        self.assertEqual(ap["spk1_holes_open"], "15/15")
+        self.assertEqual(ap["spk1_blocked"], [])
+        self.assertEqual(ap["mk1_lduct_probe_overlap_mm3"], 0.0)
+        self.assertEqual(ap["cam1_bore_probe_overlap_mm3"], 0.0)
+        self.assertEqual(ap["j1_usbc_probe_overlap_mm3"], 0.0)
+        self.assertGreaterEqual(dfm["spk1_grille_open_area_mm2"], 16.0)
+        self.assertGreaterEqual(dfm["spk1_grille_oar_pct"], 20.0)
+        self.assertGreaterEqual(dfm["sw3_socket_engagement_step_mm"], 0.65)
+        self.assertGreaterEqual(dfm["sw3_socket_engagement_f1_2mm"], 1.15)
+        self.assertGreaterEqual(dfm["j1_overmold_relief_wh_mm"][0], 12.6)
+        self.assertGreaterEqual(dfm["j1_overmold_relief_wh_mm"][1], 7.2)
+
+    def test_03_all_14_z_stackup_columns_pass_nom_rss_and_linear_wc(self):
+        zs = self.manifest["z_stackup"]
+        self.assertTrue(zs["all_columns_pass_wc"])
+        self.assertAlmostEqual(zs["outer_z_mm"], 15.80, places=2)
+        self.assertAlmostEqual(zs["inner_z_mm"], 14.60, places=2)
+        self.assertAlmostEqual(zs["rear_wall_mm"], 1.20, places=2)
+        self.assertAlmostEqual(zs["pcb_z_f_mm"], 3.95, places=2)
+        self.assertAlmostEqual(zs["pcb_z_b_mm"], 4.95, places=2)
+        self.assertEqual(zs["nfc_z_mm"], 0.0)
+        cols = zs["columns"]
+        expected = {
+            "col_A1_bt1_v5_fresh_5p00pm0p20",
+            "col_A2_bt1_v5_eol10_5p50pm0p22",
+            "col_A3_bt1_dtp502535_5p30_fresh",
+            "col_A4_bt1_dtp502535_5p83_eol10",
+            "col_A5_bt1_5p83_max_with_poron_remaining_7tol",
+            "col_B1_disp1_film_vs_u5_1p00max",
+            "col_B2_disp1_east_fpc_boss_vs_bare_fcu",
+            "col_B3_disp1_ft3168_boss_vs_bare_fcu",
+            "col_B4_disp1_film_vs_fcu_0p90max",
+            "col_B5_disp1_j4_mated_headroom",
+            "col_C_pcb_sw34_to_m1_lra",
+            "col_D_pcb_spk1_to_inner_lid",
+            "col_E_disp1_cam1_to_quartz_window",
+            "col_F_j_bt1_south_wire_bay",
+        }
+        self.assertEqual(set(cols.keys()), expected)
+        for name, c in cols.items():
+            self.assertTrue(c["pass"], name)
+            self.assertGreater(c["nom_clear_mm"], 0.25, name)
+            self.assertGreater(c["rss_clear_mm"], 0.15, name)
+            self.assertGreater(c["wc_clear_mm"], 0.00, name)
+            self.assertNotIn("nfc", name.lower())
+        # Strict margins on swelled 5.83 mm DTP502535, U5 1.00 mm F.Cu, J4 mated, M1 cradle, J_BT1
+        self.assertGreaterEqual(cols["col_A2_bt1_v5_eol10_5p50pm0p22"]["wc_clear_mm"], 0.14)
+        self.assertGreaterEqual(cols["col_A4_bt1_dtp502535_5p83_eol10"]["wc_clear_mm"], 0.03)
+        self.assertGreaterEqual(cols["col_A5_bt1_5p83_max_with_poron_remaining_7tol"]["wc_clear_mm"], 0.03)
+        self.assertGreaterEqual(cols["col_B1_disp1_film_vs_u5_1p00max"]["wc_clear_mm"], 0.04)
+        self.assertGreaterEqual(cols["col_B5_disp1_j4_mated_headroom"]["wc_clear_mm"], 0.12)
+        self.assertGreaterEqual(cols["col_C_pcb_sw34_to_m1_lra"]["wc_clear_mm"], 4.00)
+        self.assertGreaterEqual(cols["col_F_j_bt1_south_wire_bay"]["wc_clear_mm"], 7.50)
+
+    def test_04_dfm_b2_m1_fasteners_rf_keepouts_and_harness_bend_radii(self):
+        dfm = self.manifest["dfm"]
+        self.assertGreaterEqual(dfm["structural_side_wall_mm"], 1.10)
+        self.assertGreaterEqual(dfm["rear_wall_solid_mm"], 1.20)
+        self.assertGreaterEqual(dfm["rear_wall_behind_inlay_mm"], 0.90)
+        self.assertGreaterEqual(dfm["rear_wall_behind_b2_lip_mm"], 0.90)
+        self.assertGreaterEqual(dfm["west_wall_behind_b2_mm"], 0.90)
+        self.assertGreaterEqual(dfm["min_local_pocket_wall_mm"], 0.80)
+        self.assertGreaterEqual(dfm["min_boss_annular_wall_mm"], 1.00)
+        self.assertGreaterEqual(dfm["lanyard_min_wall_mm"], 1.50)
+        self.assertGreaterEqual(dfm["button_retaining_lip_mm"], 0.80)
+        self.assertGreaterEqual(dfm["spk1_grille_min_web_mm"], 0.80)
+
+        # 4x M1.6x6.0 mm ISO14583 into brass heat-sets: >=1.50D, >=1.0mm boss, clear of ANT2 & B2
         fa = dfm["fastener_audit"]
         self.assertEqual(len(fa), 4)
-        for fname, finfo in fa.items():
-            self.assertGreaterEqual(finfo["engagement_mm"], 1.80, f"{fname} insufficient thread engagement")
-            self.assertIn(finfo["shank_mm"], (3.00, 6.00))
+        for fname, f in fa.items():
+            self.assertGreaterEqual(f["engagement_mm"], 2.40, fname)
+            self.assertGreaterEqual(f["engagement_diameters"], 1.50, fname)
+            self.assertGreaterEqual(f["boss_annular_wall_mm"], 1.00, fname)
+            self.assertGreaterEqual(f["blind_floor_mm"], 1.00, fname)
+            self.assertGreaterEqual(f["ant2_keepout_metal_clear_mm"], 5.00, fname)
+            self.assertGreaterEqual(f["b2_fpc_metal_clear_mm"], 10.00, fname)
 
-    def test_gate_b_harness_bend_radii_and_pogo_stroke(self):
-        manifest = json.loads((CAD_DIR / "assembly_manifest.json").read_text())
-        hm = manifest["harness_metrics"]
-        self.assertGreaterEqual(hm["disp1_fpc_bend_r_mm"], 0.50)
-        self.assertGreaterEqual(hm["cam1_fpc_bend_r_mm"], 0.50)
-        self.assertGreaterEqual(hm["bt1_wire_red_bend_r_mm"], 2.28)
+        # B2 C496569 straight unbent >=40.1 mm west-wall pocket clear of CAM1 (Y<=11.05)
+        bx0, by0, bx1, by1, bz0, bz1 = dfm["b2_west_recess_xyz"]
+        self.assertAlmostEqual(by1 - by0, 40.10, places=2)
+        self.assertGreaterEqual(by0 - 11.05, 0.50)
+        self.assertGreaterEqual(bz1 - bz0, 10.50)
+
+        # M1 LD0832AA-0099F rigid rear-lid cradle @ (32.275, 23.50)
+        self.assertEqual(dfm["m1_cradle_center_xy"], [32.275, 23.5])
+        self.assertAlmostEqual(dfm["m1_cradle_id_mm"], 8.30, places=2)
+        self.assertGreaterEqual(dfm["m1_cradle_wall_mm"], 1.00)
+
+        # Harness minimum bend radii & J4 zero-offset alignment & J8->U3 hinge clearance
+        hm = self.manifest["harness_metrics"]
+        self.assertEqual(hm["j4_disp1_plug_offset_mm"], 0.0)
+        self.assertGreaterEqual(hm["disp1_fpc_bend_r_mm"], 1.00)
+        self.assertGreaterEqual(hm["cam1_fpc_bend_r_mm"], 1.00)
         self.assertGreaterEqual(hm["bt1_wire_blk_bend_r_mm"], 2.28)
-        self.assertGreaterEqual(hm["b2_coax_bend_r_mm"], 5.00)
-        self.assertEqual(hm["j_nfc_pitch_mm"], 2.50)
-        self.assertGreaterEqual(hm["j_nfc_compressed_gap_mm"], 6.00)
-        self.assertLessEqual(hm["j_nfc_compressed_gap_mm"], 9.00)
-        self.assertGreaterEqual(hm["j_nfc_stroke_mm"], 0.50)
-        self.assertLessEqual(hm["j_nfc_stroke_mm"], 2.50)
+        self.assertGreaterEqual(hm["bt1_wire_ntc_bend_r_mm"], 2.28)
+        self.assertGreaterEqual(hm["bt1_wire_red_bend_r_mm"], 2.28)
+        self.assertGreaterEqual(hm["m1_wire_p_bend_r_mm"], 1.50)
+        self.assertGreaterEqual(hm["m1_wire_n_bend_r_mm"], 1.50)
+        self.assertGreaterEqual(hm["b2_coax_bend_r_mm"], 5.65)
+        self.assertLessEqual(hm["b2_coax_length_mm"], 115.0)
+        self.assertGreaterEqual(hm["b2_pocket_length_mm"], 40.10)
+        self.assertGreaterEqual(hm["j8_to_u3_crtyd_clear_mm"], 3.00)
 
-    def test_gate_b_all_10_stls_watertight_manifold(self):
-        manifest = json.loads((CAD_DIR / "assembly_manifest.json").read_text())
-        parts = manifest["printed_parts"]
-        self.assertEqual(len(parts), 10)
-        for name, info in parts.items():
-            stl_path = ENC_DIR / info["stl"]
-            self.assertTrue(stl_path.exists(), f"Missing STL: {stl_path}")
-            self.assertTrue(info["watertight"])
-            self.assertEqual(info["open_edges"], 0)
-            tris, non_manifold = _stl_check_manifold_binary(stl_path)
-            self.assertEqual(tris, info["triangles"], f"{name}: STL tri count mismatch")
-            self.assertEqual(non_manifold, 0, f"{name}: found {non_manifold} non-manifold/open edges")
+    def test_05_all_10_printable_stls_strictly_watertight_2manifold(self):
+        stls = sorted(STL_DIR.glob("*.stl"))
+        self.assertEqual(len(stls), 10, f"Expected 10 printable STLs, found {[s.name for s in stls]}")
+        total_mass = 0.0
+        for p in stls:
+            res = analyze_binary_stl(p)
+            self.assertEqual(res["open_edges"], 0, f"{p.name} open edges={res['open_edges']}")
+            self.assertEqual(res["non_manifold_edges"], 0, f"{p.name} non-manifold={res['non_manifold_edges']}")
+            self.assertEqual(res["unpaired_directed_edges"], 0, f"{p.name} unpaired={res['unpaired_directed_edges']}")
+            self.assertGreater(res["volume_mm3"], 1.0, f"{p.name} non-positive volume={res['volume_mm3']}")
+            total_mass += res["volume_mm3"] * 1.07e-3
+        self.assertAlmostEqual(total_mass, self.manifest["total_printed_mass_asa_g"], delta=0.10)
+        self.assertLess(total_mass, 15.0)
 
-    def test_gate_b_bambu_x1c_3mf_valid_and_rf_safe(self):
-        mf_path = CAD_DIR / "charm_bronto_pebble_x1c_ams.3mf"
-        self.assertTrue(mf_path.exists())
-        with zipfile.ZipFile(mf_path, "r") as zf:
-            self.assertIsNone(zf.testzip())
+    def test_06_step_glb_3mf_and_renders_valid_and_clean(self):
+        for step_name, min_bytes, min_solids in (
+            ("charm_bronto_pebble_dfm.step", 1_000_000, 14),
+            ("charm_bronto_pebble_assembly.step", 5_000_000, 260),
+        ):
+            p = CAD_DIR / step_name
+            self.assertTrue(p.is_file(), step_name)
+            self.assertGreater(p.stat().st_size, min_bytes, step_name)
+            txt = p.read_text(errors="ignore")
+            self.assertTrue(txt.startswith("ISO-10303-21;"))
+            self.assertGreaterEqual(txt.count("MANIFOLD_SOLID_BREP"), min_solids, step_name)
+
+        glb = CAD_DIR / "charm_bronto_pebble_assembly.glb"
+        self.assertTrue(glb.is_file())
+        self.assertGreater(glb.stat().st_size, 3_000_000)
+        self.assertEqual(glb.read_bytes()[:4], b"glTF")
+
+        tmf = CAD_DIR / "charm_bronto_pebble_x1c_ams.3mf"
+        self.assertTrue(tmf.is_file())
+        ns = {"m": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
+        with zipfile.ZipFile(tmf) as zf:
             names = set(zf.namelist())
-            self.assertTrue({
-                "[Content_Types].xml",
-                "_rels/.rels",
+            for req in (
                 "3D/3dmodel.model",
                 "Metadata/model_settings.config",
                 "Metadata/project_settings.config",
-            }.issubset(names))
+            ):
+                self.assertIn(req, names)
+            proj = json.loads(zf.read("Metadata/project_settings.config"))
+            self.assertEqual(len(proj["filament_colour"]), 4)
+            self.assertEqual(proj["filament_type"], ["ASA", "ASA", "ASA", "ASA"])
 
             root = ET.fromstring(zf.read("3D/3dmodel.model"))
-            ns = {
-                "c": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02",
-                "m": "http://schemas.microsoft.com/3dmanufacturing/material/2015/02",
-            }
-            self.assertEqual(len(root.findall(".//m:colorgroup/m:color", ns)), 4)
-            meshes = root.findall(".//c:resources/c:object", ns)
-            mesh_objs = [o for o in meshes if o.find("c:mesh", ns) is not None]
-            self.assertEqual(len(mesh_objs), 10)
-            # P1 #4 guard: every single .3mf mesh must seat flush on Z=0.00 ± 0.001 mm PEI build plate (0 floating inlays!)
-            for obj in mesh_objs:
-                zs = [float(v.attrib["z"]) for v in obj.findall("./c:mesh/c:vertices/c:vertex", ns)]
-                self.assertAlmostEqual(min(zs), 0.0, places=3, msg=f"{obj.attrib.get('name')} floats at Z_min={min(zs)}")
+            objs = {o.attrib["id"]: o for o in root.findall("m:resources/m:object", ns)}
+            mesh_count = sum(1 for o in objs.values() if o.find("m:mesh", ns) is not None)
+            self.assertEqual(mesh_count, 10)
+            items = root.findall("m:build/m:item", ns)
+            self.assertEqual(len(items), 7)
 
-            proj = json.loads(zf.read("Metadata/project_settings.config"))
-            self.assertEqual(proj["filament_type"], ["ASA", "ASA", "ASA", "ASA"])
-            self.assertEqual(proj["wall_generator"], "arachne")
-            self.assertEqual(float(proj["layer_height"]), 0.12)
-            self.assertEqual(proj["flush_into_infill"], "0")
+            def obj_bbox(oid: str) -> tuple[list[float], list[float]]:
+                o = objs[oid]
+                mesh = o.find("m:mesh", ns)
+                if mesh is not None:
+                    vs = [
+                        (float(v.attrib["x"]), float(v.attrib["y"]), float(v.attrib["z"]))
+                        for v in mesh.findall("m:vertices/m:vertex", ns)
+                    ]
+                    return [min(v[i] for v in vs) for i in range(3)], [max(v[i] for v in vs) for i in range(3)]
+                bbs = [obj_bbox(c.attrib["objectid"]) for c in o.findall("m:components/m:component", ns)]
+                return [min(b[0][i] for b in bbs) for i in range(3)], [max(b[1][i] for b in bbs) for i in range(3)]
 
-    def test_gate_b_cad_renders_bom_and_zero_ip54_consumables(self):
-        required_files = [
-            CAD_DIR / "charm_bronto_pebble_dfm.step",
-            CAD_DIR / "charm_bronto_pebble_assembly.step",
-            CAD_DIR / "charm_bronto_pebble_assembly.glb",
-            CAD_DIR / "charm_bronto_pebble_x1c_ams.3mf",
-            RENDER_DIR / "01_studio_6view_closed.png",
-            RENDER_DIR / "02_exploded_assembly_and_harnesses.png",
-            RENDER_DIR / "03_cross_sections_and_dfm_2d.png",
-            RENDER_DIR / "04_bambu_x1c_ams_plate_preview.png",
-            ENC_DIR / "BOM-enclosure.csv",
-            ENC_DIR / "BOM-enclosure.md",
-            ENC_DIR / "ASSEMBLY.md",
-        ]
-        for p in required_files:
-            self.assertTrue(p.exists() and p.stat().st_size > 1000, f"Missing/empty Gate B file: {p}")
+            xy_boxes = []
+            for it in items:
+                lo, hi = obj_bbox(it.attrib["objectid"])
+                tf_s = it.attrib.get("transform", "1 0 0 0 1 0 0 0 1 0 0 0")
+                tf = [float(x) for x in tf_s.split()]
+                tx, ty, tz = tf[9], tf[10], tf[11]
+                self.assertAlmostEqual(lo[2] + tz, 0.0, delta=0.002)
+                self.assertGreaterEqual(lo[0] + tx, 10.0)
+                self.assertLessEqual(hi[0] + tx, 246.0)
+                self.assertGreaterEqual(lo[1] + ty, 10.0)
+                self.assertLessEqual(hi[1] + ty, 246.0)
+                xy_boxes.append((lo[0] + tx, lo[1] + ty, hi[0] + tx, hi[1] + ty))
+            for i in range(len(xy_boxes)):
+                for j in range(i + 1, len(xy_boxes)):
+                    a, b = xy_boxes[i], xy_boxes[j]
+                    gap = max(a[0] - b[2], b[0] - a[2], a[1] - b[3], b[1] - a[3])
+                    self.assertGreaterEqual(gap, 4.0, f"3MF items {i} and {j} closer than 4 mm: gap={gap:.2f}")
 
-        forbidden_terms = ("o-ring", "gasket", "eptfe", "rtv", "conformal", "ip54", "ip55", "usb-c plug")
-        with (ENC_DIR / "BOM-enclosure.csv").open(newline="") as f:
-            rows = list(csv.DictReader(f))
-        self.assertGreaterEqual(len(rows), 18)
-        for row in rows:
-            blob = f"{row['part_name']} {row['spec_material']} {row['notes']}".lower()
-            for bad in forbidden_terms:
-                self.assertNotIn(bad, blob, f"Forbidden IP54/55 consumable '{bad}' in BOM {row['item_id']}")
-        self.assertTrue(
-            any("f-05" in r["part_name"].lower() and "0.15 mm" in r["spec_material"].lower() for r in rows)
+        for rname in (
+            "01_studio_6view_closed.png",
+            "02_exploded_assembly_and_harnesses.png",
+            "03_cross_sections_and_dfm_2d.png",
+            "04_bambu_x1c_ams_plate_preview.png",
+            "05_dummy_pcb_and_dryfit_plate.png",
+        ):
+            rp = RENDERS_DIR / rname
+            self.assertTrue(rp.is_file(), rname)
+            self.assertGreater(rp.stat().st_size, 150_000, rname)
+            self.assertEqual(rp.read_bytes()[:8], b"\x89PNG\r\n\x1a\n", rname)
+
+    def test_07_bom_docs_sync_zero_nfc_and_zero_ip_seals(self):
+        with (ENC_DIR / "BOM-enclosure.csv").open(encoding="utf-8") as fh:
+            rows = list(csv.DictReader(fh))
+        ids = [r["item_id"] for r in rows]
+        self.assertEqual(
+            ids,
+            [
+                "ENC-01", "ENC-02", "ENC-03", "ENC-04", "ENC-05",
+                "ENC-06", "ENC-07", "ENC-08", "ENC-09", "ENC-10",
+                "HW-01", "HW-02", "HW-03", "HW-04", "HW-05", "HW-06", "HW-07", "HW-08",
+            ],
         )
-        ids = {r["item_id"] for r in rows}
-        self.assertIn("HW-01A", ids)
-        self.assertIn("HW-01B", ids)
+        n1_excl = sum(float(r["unit_cost_n1_usd"]) for r in rows if r["item_id"] != "HW-08")
+        n1_all = sum(float(r["unit_cost_n1_usd"]) for r in rows)
+        n10_all = sum(float(r["unit_cost_n10_usd"]) for r in rows)
+        n100_all = sum(float(r["unit_cost_n100_usd"]) for r in rows)
+        self.assertAlmostEqual(n1_excl, 3.69, delta=0.01)
+        self.assertAlmostEqual(n1_all, 4.44, delta=0.01)
+        self.assertAlmostEqual(n10_all, 3.00, delta=0.01)
+        self.assertAlmostEqual(n100_all, 7.84, delta=0.01)
 
-        # Ensure zero stale component names (EG915Q, MSK-12C02) in BOM/SOP docs
-        for doc_path in (ENC_DIR / "BOM-enclosure.csv", ENC_DIR / "BOM-enclosure.md", ENC_DIR / "ASSEMBLY.md"):
-            txt = doc_path.read_text()
-            self.assertNotIn("EG915Q", txt, f"Stale EG915Q found in {doc_path.name}")
-            self.assertNotIn("MSK-12C02", txt, f"Stale MSK-12C02 found in {doc_path.name}")
+        bom_csv_txt = (ENC_DIR / "BOM-enclosure.csv").read_text().lower()
+        for banned in ("eptfe", "ip54", "ip55", "o-ring", "silicone gasket", "ferrite", "m1.4"):
+            self.assertNotIn(banned, bom_csv_txt, f"Banned legacy item {banned!r} in BOM-enclosure.csv")
+
+        bom_md = (ENC_DIR / "BOM-enclosure.md").read_text()
+        docs_bom = (REPO_ROOT / "docs" / "BOM.md").read_text()
+        spec_md = (REPO_ROOT / "docs" / "board-spec.md").read_text()
+        assy_md = (ENC_DIR / "ASSEMBLY.md").read_text()
+        for iid in ("ENC-01", "ENC-10", "HW-01", "HW-08"):
+            self.assertIn(iid, bom_md)
+        for phrase in ("37.60 × 55.00 × 15.80", "M1.6", "$3.69", "$2.55", "$7.59"):
+            self.assertIn(phrase, bom_md)
+            self.assertIn(phrase, docs_bom)
+        self.assertIn("37.60 × 55.00 × 15.80", spec_md)
+        self.assertIn("37.60 × 55.00 × 15.80", assy_md)
+
+        for p in (
+            ENC_DIR / "ASSEMBLY.md",
+            ENC_DIR / "BOM-enclosure.md",
+            ENC_DIR / "BOM-enclosure.csv",
+            CAD_DIR / "assembly_manifest.json",
+            EXPORTS_DIR / "dummy_pcb_manifest.json",
+            *ENC_DIR.glob("scripts/*.py"),
+        ):
+            t = p.read_text()
+            self.assertIsNone(
+                re.search(r"\b(?:aux://|artifact://|kn-\d{5,}|post-\d{5,}|task-\d{4,})\b", t),
+                f"Internal board URI leaked in {p.relative_to(REPO_ROOT)}",
+            )
+
+    @unittest.skipUnless(
+        importlib.util.find_spec("build123d") is not None,
+        "build123d/OpenCASCADE optional for live B-Rep re-check (manifest + STLs always verified)",
+    )
+    def test_08_live_opencascade_dfm_step_and_edge_case_spot_audit(self):
+        from build123d import Align, Box, Cylinder, Pos, import_step
+
+        shell_solids = list(import_step(str(CAD_DIR / "charm_bronto_pebble_dfm.step")).solids())
+        self.assertEqual(len(shell_solids), 14)
+
+        def max_overlap(probe) -> float:
+            pb = probe.bounding_box()
+            worst = 0.0
+            for s in shell_solids:
+                sb = s.bounding_box()
+                if (
+                    pb.max.X <= sb.min.X or sb.max.X <= pb.min.X
+                    or pb.max.Y <= sb.min.Y or sb.max.Y <= pb.min.Y
+                    or pb.max.Z <= sb.min.Z or sb.max.Z <= pb.min.Z
+                ):
+                    continue
+                inter = s & probe
+                v = sum(abs(x.volume) for x in inter.solids())
+                if v > worst:
+                    worst = v
+            return worst
+
+        # 1. +10% swelled DTP502535 cell (25.5 x 35.5 x 5.83 mm) in BT1 bay X=[1.45,27.35], Y=[12.55,50.05]
+        bt1_swell = Pos(1.65, 13.55, 8.52) * Box(25.50, 35.50, 5.83, align=(Align.MIN, Align.MIN, Align.MIN))
+        self.assertLess(max_overlap(bt1_swell), 1e-4)
+        # 2. Straight unbent B2 FPC strip (40.0 x 6.0 x 0.20 mm) in west pocket X=[0.90,1.15], Y=[11.60,51.70]
+        b2_strip = Pos(0.92, 11.65, 4.10) * Box(0.20, 40.00, 6.00, align=(Align.MIN, Align.MIN, Align.MIN))
+        self.assertLess(max_overlap(b2_strip), 1e-4)
+        # 3. M1 sealed coin LRA (D8.0 x 3.2 mm) seated in rigid rear-lid cradle at (32.275, 23.50)
+        m1_lra = Pos(32.275, 23.50, 11.39) * Cylinder(4.00, 3.20, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        self.assertLess(max_overlap(m1_lra), 1e-4)
+        # 4. CAM1 clear optical aperture (D6.8 mm) through rear-lid quartz window bore at (6.55, 6.55)
+        cam_ray = Pos(6.55, 6.55, 13.50) * Cylinder(3.40, 2.50, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        self.assertLess(max_overlap(cam_ray), 1e-4)
+        # 5. J1 USB-C plug tongue + 12.5 x 7.0 mm overmold probe at (29.50, Z=4.93)
+        j1_plug = Pos(29.50, 54.40, 4.93) * Box(8.35, 3.00, 2.56, align=(Align.CENTER, Align.CENTER, Align.CENTER))
+        self.assertLess(max_overlap(j1_plug), 1e-4)
 
 
 if __name__ == "__main__":

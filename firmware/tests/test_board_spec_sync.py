@@ -1830,6 +1830,58 @@ if _kicad_cli:
                     f"Committed Gerber {_gn} does not byte-match fresh kicad-cli export from charm.kicad_pcb"
                 )
 
+# 8f. Rev A.1 Wave 3 Enclosure <-> Live Wave 2 KiCad/STEP 1:1 Contract Lock (zero NFC, 0.000 mm^3 B-Rep, 15.80 mm Z-stackup)
+import hashlib as _hashlib
+_ENC_DIR = ROOT / "hardware/enclosure"
+_ENC_MAN = json.loads((_ENC_DIR / "cad/assembly_manifest.json").read_text())
+_DUMMY_MAN = json.loads((_ENC_DIR / "exports/dummy_pcb_manifest.json").read_text())
+assert _ENC_MAN["contract_schema"] == "charm-rev-a1-wave0-lock/v5"
+assert _ENC_MAN["kicad_pcb_datums"]["nfc_footprint_count"] == 0 and _ENC_MAN["kicad_pcb_datums"]["nfc_net_count"] == 0
+assert _ENC_MAN["dfm"]["nfc_features"] == 0 and _ENC_MAN["z_stackup"]["nfc_z_mm"] == 0.0 and _DUMMY_MAN["nfc_envelopes_count"] == 0
+assert _ENC_MAN["kicad_pcb_datums"]["pcb_sha256"] == _hashlib.sha256(PCB_TEXT.encode()).hexdigest(), "Enclosure manifest stale vs charm.kicad_pcb"
+assert _ENC_MAN["wave2_step_audit"]["step_sha256"] == _hashlib.sha256((FAB_DIR / "charm-rev-a1.step").read_bytes()).hexdigest(), "Enclosure manifest stale vs charm-rev-a1.step"
+assert _ENC_MAN["dfm"]["core_xy_mm"] == [37.6, 55.0] and _ENC_MAN["dfm"]["outer_z_mm"] == 15.8
+assert _ENC_MAN["dfm"]["inner_rear_z_mm"] == 14.6 and _ENC_MAN["dfm"]["pcb_z_span_mm"] == [3.95, 4.95]
+assert _ENC_MAN["kicad_pcb_datums"]["pcb_size_mm"] == [35.1, 52.5, 1.0]
+assert _ENC_MAN["kicad_pcb_datums"]["pcb_corner_r_mm"] == 1.0
+assert _ENC_MAN["collisions"]["max_shell_overlap_mm3"] == 0.0
+assert _ENC_MAN["collisions"]["pairs_checked"] >= 10000
+for _ck in (
+    "shell_vs_wave2_step", "shell_vs_internals", "shell_vs_offboard", "shell_vs_shell",
+    "offboard_vs_offboard", "offboard_vs_wave2_step", "harness_vs_all", "bt1_swell_audit",
+    "j1_usbc_and_overmolds", "sw3_stroke_audit", "pcb_1p00mm_gauge",
+    "b2_straight_40x6_pocket", "j8_sim_swing_90deg",
+):
+    assert _ENC_MAN["collisions"][_ck] == [], f"Enclosure B-Rep collision in {_ck}: {_ENC_MAN['collisions'][_ck]}"
+assert _ENC_MAN["apertures"]["all_open"] is True and _ENC_MAN["apertures"]["spk1_holes_open"] == "15/15"
+assert _ENC_MAN["z_stackup"]["all_columns_pass_wc"] is True and len(_ENC_MAN["z_stackup"]["columns"]) == 14
+for _zk, _zv in _ENC_MAN["z_stackup"]["columns"].items():
+    assert _zv["pass"] is True and _zv["nom_clear_mm"] > 0 and _zv["rss_clear_mm"] > 0 and _zv["wc_clear_mm"] > 0, (
+        f"Enclosure Z-stackup fail: {_zk}={_zv}"
+    )
+assert _ENC_MAN["dfm"]["m1_cradle_center_xy"] == [32.275, 23.5] and _ENC_MAN["dfm"]["m1_cradle_id_mm"] == 8.3
+assert _ENC_MAN["harness_metrics"]["b2_pocket_length_mm"] >= 40.1
+assert min(f["ant2_keepout_metal_clear_mm"] for f in _ENC_MAN["dfm"]["fastener_audit"].values()) >= 5.0
+_enc_fp_xy_ly: dict[str, tuple[float, float, str]] = {}
+for _fm in re.finditer(r'\n\t\(footprint\s+"[^"]+"', PCB_TEXT):
+    _fs = _fm.start()
+    _fe = PCB_TEXT.find("\n\t)", _fs + 1)
+    _fb = PCB_TEXT[_fs : _fe + 3]
+    _frm = re.search(r'\(property\s+"Reference"\s+"([^"]+)"', _fb)
+    _fam = re.search(r"\n\t\t\(at\s+([-\d.]+)\s+([-\d.]+)(?:\s+[-\d.]+)?\)", _fb)
+    _flm = re.search(r'\n\t\t\(layer\s+"([^"]+)"\)', _fb)
+    if _frm and _fam and _flm:
+        _enc_fp_xy_ly[_frm.group(1)] = (float(_fam.group(1)), float(_fam.group(2)), _flm.group(1))
+for _cref in (
+    "J4", "J8", "J_BT1", "J1", "SW1", "SW2", "SW3", "SW4",
+    "SPK1", "MK1", "M1", "J6", "J3", "U3", "U5", "U6", "ANT2",
+):
+    _efp = _ENC_MAN["kicad_pcb_datums"]["key_footprints"][_cref]
+    _px, _py, _ply = _enc_fp_xy_ly[_cref]
+    assert abs(_efp["x"] - _px) < 0.005 and abs(_efp["y"] - _py) < 0.005 and _efp["layer"] == _ply, (
+        f"Enclosure datum drift on {_cref}: enc={_efp} vs pcb={_enc_fp_xy_ly[_cref]}"
+    )
+
 print(
     f"test_board_spec_sync: ALL PASS (Rev A.1 35.10x52.50x{stack_t:.2f}mm R=1.00 8L JLC08101H-3313, 0/0 ERC, 0/0/0 live no-refill DRC + 15/15 Gerber+zip parity, "
     f"239 SMT/83 SKUs, 57/57 EasyEDA<=0.{int(round(_ee_max_err*1000)):03d}mm, 240 STEP [SW3 knob X={_sw3_knob[1][0]:.2f}mm], "

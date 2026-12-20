@@ -134,13 +134,13 @@ def main():
         ssaa=2, pad=0.08,
     )
 
-    # Panel 3: Dry-Fit Verification — Dummy PCB seated inside Concept A Rear Shell (translucent terracotta)
-    # Transform dummy_mesh back into enclosure coordinates (substrate Z=[3.60..4.60], X_min=1.25, Y_min=1.25)
+    # Panel 3: Dry-Fit Verification — Dummy PCB seated inside Rev A.1 Rear Shell (translucent terracotta)
+    # Transform dummy_mesh back into enclosure coordinates (substrate Z=[3.95..4.95], X_min=1.25, Y_min=1.25)
     dummy_encl = dummy_mesh.copy()
-    # F.Cu max height is 1.15 mm -> Z_min_encl = 3.60 - 1.15 = 2.45 mm
+    # F.Cu max height is 1.15 mm -> Z_min_encl = 3.95 - 1.15 = 2.80 mm
     dummy_encl.apply_translation([1.25 - float(dummy_encl.bounds[0][0]),
                                   1.25 - float(dummy_encl.bounds[0][1]),
-                                  2.45 - float(dummy_encl.bounds[0][2])])
+                                  2.80 - float(dummy_encl.bounds[0][2])])
     rear_shell = trimesh.load_mesh(str(CAD_DIR / "stl" / "02_rear_shell_terracotta.stl"), force="mesh")
     btn_parts = [
         (trimesh.load_mesh(str(CAD_DIR / "stl" / "07_btn_sw1_talk_cream.stl"), force="mesh"), (245, 203, 160, 255)),
@@ -152,8 +152,8 @@ def main():
     p3 = render_meshes(
         dryfit_list,
         width=820, height=620,
-        eye=(80.0, 76.0, -48.0),
-        target=(18.8, 23.65, 7.2),
+        eye=(84.0, 82.0, -52.0),
+        target=(18.8, 27.50, 7.9),
         up=(0.0, -1.0, 0.0),
         ssaa=2, pad=0.08,
     )
@@ -190,24 +190,24 @@ def main():
 
     draw.text(
         (PAD, 18),
-        "Charm Rev A (W1-ZS-290 8L) — 1:1 Printable Dummy PCB & Concept A Dry-Fit Plate",
+        "Charm Rev A.1 (Wave 3) — 1:1 Printable Dummy PCB (35.10x52.50x1.00 mm, 0 NFC) & Dry-Fit Plate",
         fill=(24, 28, 36), font=f_title,
     )
     st_full = manifest["stls"]["charm_rev_a_dummy_pcb"]
     col = manifest["brep_collisions"]
     draw.text(
         (PAD, 54),
-        f"Exact KiCad Outline: 35.10 x 44.80 x 1.00 mm  |  45 Component Envelopes  |  "
+        f"Exact Wave 2 Outline: 35.10 x 52.50 x 1.00 mm (R=1.00)  |  {manifest['component_envelopes_count']} Envelopes (0 NFC)  |  "
         f"0 / {col['concept_a_shell_solids_checked']} Shell & 0 / {col['offboard_modules_checked']} Off-Board Collisions (0.000 mm^3)  |  "
         f"Watertight ({st_full['triangles']:,} tris, 0 non-manifold)",
         fill=(72, 82, 96), font=f_sub,
     )
 
     panels = [
-        (p1, "A. Dummy PCB B.Cu — J1 USB-C, U3 LTE, J6/J8, J_BT1, J_NFC1/2, M1, SW1-4"),
-        (p2, "B. Dummy PCB F.Cu — J4 AMOLED B2B, U1 ESP32, U_EMMC1, ANT2, MK1 Port"),
-        (p3, "C. Concept A Dry-Fit — Dummy PCB in Rear Shell (0.000 mm^3 Overlap)"),
-        (p4, "D. Bambu X1C 4-Slot AMS Dry-Fit Plate (.3mf, 13 Meshes @ Z = 0.000 mm)"),
+        (p1, "A. Dummy PCB B.Cu — J1 USB-C, U3 EG800Q, J6/J8, J_BT1 (ACH 3P), SPK1/M1 Lands, SW1-4 (0 NFC)"),
+        (p2, "B. Dummy PCB F.Cu — J4 AMOLED B2B (18.80,13.67), U1, U_EMMC1, U5, ANT2 W3008, MK1 Port"),
+        (p3, "C. Rev A.1 Bronto Pebble Dry-Fit — Dummy PCB in 37.6x55.0x15.8 Shell (0.000 mm^3 Overlap)"),
+        (p4, "D. Bambu X1C 4-Slot AMS Dry-Fit Plate (.3mf, 13 Meshes @ Z = 0.000 mm, 0 XY Overlap)"),
     ]
     for idx, (im, label) in enumerate(panels):
         col_i = idx % 2

@@ -3,7 +3,7 @@
 
 Plate layout (256 x 256 mm Bambu X1C Textured/Smooth PEI bed, centered around X=128, Y=128):
   - Assembly 1 (Rear Shell Multi-Color Face-Down): 02_rear_shell (Slot 1), 03_rear_belly (Slot 2),
-    04_rear_dorsal_spots (Slot 3), 05_cam_trim_ring (Slot 2) flipped 180 deg around X so Z=13.85
+    04_rear_dorsal_spots (Slot 3), 05_cam_trim_ring (Slot 2) flipped 180 deg around X so Z=15.80
     outer rear face sits flat on Z=0.00 build plate (all color swaps complete in first 3-4 layers!).
   - Object 2 (Front Shell Face-Down): 01_front_shell (Slot 1) with Z=0.00 front bezel flat on bed.
   - Objects 3-7 (Baffle + Captive Buttons + Privacy Slider): laid flat in neat row beside shells,
@@ -78,11 +78,15 @@ def build_3mf():
         "unit": "millimeter",
         "xml:lang": "en-US",
     })
-    ET.SubElement(model, "metadata", {"name": "Title"}).text = "Charm Rev A Concept A - Bronto Pebble (W1-ZS-290 8L 1.00mm)"
-    ET.SubElement(model, "metadata", {"name": "Designer"}).text = "Charm Hardware Team (Gate B / Wave 3)"
+    ET.SubElement(model, "metadata", {"name": "Title"}).text = (
+        "Charm Rev A.1 Concept A - Bronto Pebble (37.60x55.00x15.80mm, 8L 1.00mm, 0 NFC)"
+    )
+    ET.SubElement(model, "metadata", {"name": "Designer"}).text = "Charm Hardware Team (Rev A.1 Wave 3)"
     ET.SubElement(model, "metadata", {"name": "Application"}).text = "BambuStudio-01.10"
     ET.SubElement(model, "metadata", {"name": "Description"}).text = (
-        "No IP54/55; 8L 1.00mm PCB; >=0.90mm solid rear wall; 4-slot AMS neat ASA (RF-safe, 0% CF)"
+        "charm-rev-a1-wave0-lock/v5; 37.60x55.00x15.80mm; 35.10x52.50x1.00mm 8L PCB; "
+        "0 NFC; 1.20mm rear wall; straight 40.1mm west B2 pocket; M1 LD0832 lid cradle; "
+        "4-slot AMS neat ASA (RF-safe, 0% CF)"
     )
 
     resources = ET.SubElement(model, "resources")
@@ -95,7 +99,7 @@ def build_3mf():
     model_settings_objects = []
 
     # --- Plate Placement 1: Rear Multi-Color Face-Down Assembly ---
-    # Flip 180 deg around X so outer rear face (Z=13.85) rests flat on Z=0.00 build plate!
+    # Flip 180 deg around X so outer rear face (Z=15.80) rests flat on Z=0.00 build plate!
     rear_group = [
         "02_rear_shell_terracotta",
         "03_rear_belly_inlay_cream",

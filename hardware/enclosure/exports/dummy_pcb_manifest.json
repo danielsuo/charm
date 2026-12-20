@@ -1,26 +1,28 @@
 {
-  "pcb_source": "hardware/kicad/charm.kicad_pcb + hardware/kicad/fab/charm_rev_a.step",
+  "pcb_source": "hardware/kicad/charm.kicad_pcb + hardware/kicad/fab/charm-rev-a1.step",
+  "contract_schema": "charm-rev-a1-wave0-lock/v5",
+  "nfc_envelopes_count": 0,
   "substrate_mm": [
     35.1,
-    44.8,
+    52.5,
     1.0
   ],
   "edge_cuts_mm": [
     35.1,
-    44.8
+    52.5
   ],
   "drill_holes_count": 13,
-  "component_envelopes_count": 45,
+  "component_envelopes_count": 46,
   "components": [
     {
       "ref": "J4",
       "val": "GY071S034",
       "side": "F.Cu",
       "xy_mm": [
-        10.25,
-        18.55,
-        19.55,
-        21.05
+        14.15,
+        12.42,
+        23.45,
+        16.13
       ],
       "height_mm": 0.8
     },
@@ -29,10 +31,10 @@
       "val": "ESP32-S3FN8",
       "side": "F.Cu",
       "xy_mm": [
-        25.5,
-        11.4,
-        32.5,
-        18.4
+        25.45,
+        9.4,
+        32.45,
+        16.4
       ],
       "height_mm": 0.85
     },
@@ -41,10 +43,10 @@
       "val": "KLMBG2JETD-B041",
       "side": "F.Cu",
       "xy_mm": [
-        11.7,
-        5.7,
-        24.7,
-        17.2
+        5.45,
+        18.0,
+        16.95,
+        31.0
       ],
       "height_mm": 0.8
     },
@@ -53,10 +55,10 @@
       "val": "APS6404L-3SQR-ZR",
       "side": "F.Cu",
       "xy_mm": [
-        23.05,
-        19.55,
-        26.05,
-        21.55
+        31.75,
+        18.3,
+        35.35,
+        20.3
       ],
       "height_mm": 0.55
     },
@@ -65,10 +67,10 @@
       "val": "AT6558R-5N32",
       "side": "F.Cu",
       "xy_mm": [
-        27.65,
-        21.5,
-        32.65,
-        26.5
+        18.6,
+        33.1,
+        23.9,
+        38.1
       ],
       "height_mm": 0.9
     },
@@ -77,22 +79,34 @@
       "val": "BQ24074RGTR",
       "side": "F.Cu",
       "xy_mm": [
-        14.7,
-        33.9,
-        17.7,
-        36.9
+        15.05,
+        44.95,
+        18.05,
+        47.95
       ],
-      "height_mm": 0.9
+      "height_mm": 1.0
+    },
+    {
+      "ref": "U6",
+      "val": "MAX17048G+T10",
+      "side": "F.Cu",
+      "xy_mm": [
+        15.4,
+        49.8,
+        17.4,
+        51.8
+      ],
+      "height_mm": 0.8
     },
     {
       "ref": "U15",
       "val": "PCA9535AHF,128",
       "side": "F.Cu",
       "xy_mm": [
-        19.6,
-        25.6,
-        23.6,
-        29.6
+        3.65,
+        37.8,
+        7.65,
+        41.8
       ],
       "height_mm": 0.75
     },
@@ -101,10 +115,10 @@
       "val": "TCA9548ARGER",
       "side": "F.Cu",
       "xy_mm": [
-        12.3,
-        25.6,
-        16.3,
-        29.6
+        8.2,
+        32.4,
+        12.2,
+        36.4
       ],
       "height_mm": 0.8
     },
@@ -113,10 +127,10 @@
       "val": "PCA9535AHF,128",
       "side": "F.Cu",
       "xy_mm": [
+        7.6,
+        43.4,
         11.6,
-        39.8,
-        15.6,
-        43.8
+        47.4
       ],
       "height_mm": 0.75
     },
@@ -125,10 +139,10 @@
       "val": "MAX98357AETE+T",
       "side": "F.Cu",
       "xy_mm": [
-        30.3,
-        30.5,
-        33.3,
-        33.5
+        17.4,
+        6.65,
+        20.4,
+        9.65
       ],
       "height_mm": 0.8
     },
@@ -137,10 +151,10 @@
       "val": "BMI270",
       "side": "F.Cu",
       "xy_mm": [
-        5.35,
-        38.9,
-        7.85,
-        41.9
+        3.95,
+        48.9,
+        6.45,
+        51.9
       ],
       "height_mm": 0.8
     },
@@ -149,10 +163,10 @@
       "val": "TXU0102DCUR",
       "side": "F.Cu",
       "xy_mm": [
-        5.05,
-        12.7,
-        7.05,
-        15.0
+        12.45,
+        7.2,
+        14.75,
+        9.2
       ],
       "height_mm": 0.9
     },
@@ -161,34 +175,58 @@
       "val": "TXU0102DCUR",
       "side": "F.Cu",
       "xy_mm": [
-        8.35,
-        30.8,
-        10.65,
-        32.8
+        3.15,
+        32.4,
+        5.45,
+        34.4
       ],
       "height_mm": 0.9
+    },
+    {
+      "ref": "U33",
+      "val": "TXU0202DCUR",
+      "side": "F.Cu",
+      "xy_mm": [
+        15.1,
+        41.3,
+        17.4,
+        43.3
+      ],
+      "height_mm": 0.9
+    },
+    {
+      "ref": "U17",
+      "val": "SN74AVC4T774RSVR",
+      "side": "F.Cu",
+      "xy_mm": [
+        22.2,
+        7.9,
+        24.0,
+        10.5
+      ],
+      "height_mm": 0.55
     },
     {
       "ref": "U12",
       "val": "DRV2605LDGST",
       "side": "F.Cu",
       "xy_mm": [
-        15.84,
+        15.9,
         1.7,
-        18.84,
+        18.9,
         4.7
       ],
       "height_mm": 1.1
     },
     {
       "ref": "U21",
-      "val": "RT9013-30GB(Z00)",
+      "val": "TLV75728PDBVR",
       "side": "F.Cu",
       "xy_mm": [
-        20.65,
-        2.65,
-        23.55,
-        4.25
+        21.8,
+        2.0,
+        23.4,
+        4.9
       ],
       "height_mm": 1.15
     },
@@ -197,9 +235,9 @@
       "val": "AO3401A",
       "side": "F.Cu",
       "xy_mm": [
-        23.82,
+        24.7,
         2.8,
-        26.72,
+        27.6,
         4.1
       ],
       "height_mm": 1.15
@@ -212,19 +250,19 @@
         11.295,
         1.55,
         13.97,
-        5.32
+        5.42
       ],
       "height_mm": 0.98
     },
     {
       "ref": "ANT2",
-      "val": "2450AT42A100E",
+      "val": "W3008",
       "side": "F.Cu",
       "xy_mm": [
-        29.85,
-        2.0,
-        34.85,
-        4.0
+        30.75,
+        1.65,
+        34.05,
+        3.75
       ],
       "height_mm": 1.1
     },
@@ -233,10 +271,10 @@
       "val": "EG800QNALC-N03-SNNSA",
       "side": "B.Cu",
       "xy_mm": [
-        10.3,
-        12.15,
-        26.1,
-        29.85
+        8.6,
+        17.45,
+        24.4,
+        35.15
       ],
       "height_mm": 2.4
     },
@@ -245,10 +283,10 @@
       "val": "100uF_10V",
       "side": "B.Cu",
       "xy_mm": [
-        19.75,
-        34.5,
-        22.55,
-        38.6
+        16.0,
+        44.9,
+        20.1,
+        47.7
       ],
       "height_mm": 2.1
     },
@@ -257,10 +295,10 @@
       "val": "100uF_10V",
       "side": "B.Cu",
       "xy_mm": [
-        6.98,
-        26.95,
-        9.78,
-        31.05
+        2.95,
+        18.4,
+        7.05,
+        21.2
       ],
       "height_mm": 2.1
     },
@@ -269,10 +307,10 @@
       "val": "100uF_10V",
       "side": "B.Cu",
       "xy_mm": [
-        6.98,
-        16.95,
-        9.78,
-        21.05
+        2.95,
+        22.2,
+        7.05,
+        25.0
       ],
       "height_mm": 2.1
     },
@@ -281,10 +319,10 @@
       "val": "100uF_10V",
       "side": "B.Cu",
       "xy_mm": [
-        6.98,
-        11.95,
-        9.78,
-        16.05
+        2.95,
+        26.0,
+        7.05,
+        28.8
       ],
       "height_mm": 2.1
     },
@@ -293,10 +331,10 @@
       "val": "100uF_10V",
       "side": "B.Cu",
       "xy_mm": [
-        6.98,
-        21.95,
-        9.78,
-        26.05
+        2.95,
+        29.8,
+        7.05,
+        32.6
       ],
       "height_mm": 2.1
     },
@@ -305,10 +343,10 @@
       "val": "1.5uH",
       "side": "B.Cu",
       "xy_mm": [
-        15.85,
-        35.3,
-        18.85,
-        38.3
+        16.0,
+        41.15,
+        19.0,
+        44.15
       ],
       "height_mm": 2.0
     },
@@ -317,10 +355,10 @@
       "val": "1.5uH",
       "side": "B.Cu",
       "xy_mm": [
-        23.4,
-        35.0,
-        26.4,
-        38.0
+        22.15,
+        41.6,
+        25.15,
+        44.6
       ],
       "height_mm": 2.0
     },
@@ -329,10 +367,10 @@
       "val": "TPS63020DSJR",
       "side": "B.Cu",
       "xy_mm": [
-        15.85,
-        30.75,
-        18.85,
-        34.75
+        16.0,
+        36.6,
+        19.0,
+        40.6
       ],
       "height_mm": 1.0
     },
@@ -341,10 +379,10 @@
       "val": "TPS63020DSJR",
       "side": "B.Cu",
       "xy_mm": [
-        23.4,
-        30.35,
-        26.4,
-        34.35
+        23.25,
+        36.6,
+        26.25,
+        40.6
       ],
       "height_mm": 1.0
     },
@@ -354,57 +392,57 @@
       "side": "B.Cu",
       "xy_mm": [
         4.575,
-        29.0,
+        36.2,
         5.825,
-        31.0
+        38.2
       ],
       "height_mm": 1.1
     },
     {
       "ref": "ESD_USB1",
-      "val": "USBLC6-2SC6",
+      "val": "TPD2E2U06DRLR",
       "side": "B.Cu",
       "xy_mm": [
-        20.1,
-        40.02,
-        23.0,
-        41.62
+        27.92,
+        43.95,
+        30.1,
+        45.55
       ],
-      "height_mm": 1.1
+      "height_mm": 0.6
     },
     {
       "ref": "U27",
-      "val": "RT9013-15GB",
+      "val": "TLV75515PDBVR",
       "side": "B.Cu",
       "xy_mm": [
-        28.6,
-        35.21,
-        31.5,
-        36.81
+        20.75,
+        13.7,
+        23.65,
+        15.3
       ],
       "height_mm": 1.15
     },
     {
-      "ref": "C57",
-      "val": "100nF",
+      "ref": "U31",
+      "val": "BGS12P2L6E6327",
       "side": "B.Cu",
       "xy_mm": [
-        13.9,
-        2.25,
-        14.9,
-        2.75
+        27.45,
+        14.5,
+        28.55,
+        15.67
       ],
-      "height_mm": 0.5
+      "height_mm": 0.31
     },
     {
       "ref": "J6",
       "val": "FPC-05F-24PH15",
       "side": "B.Cu",
       "xy_mm": [
-        2.18,
-        11.9,
-        6.35,
-        28.0
+        2.45,
+        12.3,
+        18.55,
+        16.47
       ],
       "height_mm": 1.5
     },
@@ -413,10 +451,10 @@
       "val": "SMN-305-ARP7",
       "side": "B.Cu",
       "xy_mm": [
-        2.73,
-        31.8,
-        13.93,
-        45.45
+        2.78,
+        39.3,
+        13.98,
+        52.95
       ],
       "height_mm": 1.4
     },
@@ -433,28 +471,16 @@
       "height_mm": 1.25
     },
     {
-      "ref": "M1",
-      "val": "Z3OC1T8219731",
-      "side": "B.Cu",
-      "xy_mm": [
-        26.8,
-        21.23,
-        31.4,
-        32.1
-      ],
-      "height_mm": 3.6
-    },
-    {
       "ref": "J_BT1",
-      "val": "HC-1.0-2PLT",
+      "val": "BM03B-ACHSS-GAN-ETF(LF)(SN)",
       "side": "B.Cu",
       "xy_mm": [
-        15.3,
-        41.62,
-        19.6,
-        45.41
+        15.65,
+        48.3,
+        22.55,
+        53.05
       ],
-      "height_mm": 4.4
+      "height_mm": 1.4
     },
     {
       "ref": "J1",
@@ -462,9 +488,9 @@
       "side": "B.Cu (mid-mount)",
       "xy_mm": [
         25.03,
-        38.63,
+        46.33,
         33.97,
-        46.45
+        54.15
       ],
       "height_mm": 3.16
     },
@@ -475,7 +501,7 @@
       "xy_mm": [
         33.12,
         7.7,
-        36.67,
+        36.62,
         11.3
       ],
       "height_mm": 1.35
@@ -487,7 +513,7 @@
       "xy_mm": [
         33.12,
         13.8,
-        36.67,
+        36.62,
         17.4
       ],
       "height_mm": 1.35
@@ -499,7 +525,7 @@
       "xy_mm": [
         33.12,
         19.9,
-        36.67,
+        36.62,
         23.5
       ],
       "height_mm": 1.35
@@ -509,36 +535,12 @@
       "val": "K3-1311S-F1",
       "side": "B.Cu (east-edge)",
       "xy_mm": [
-        32.8,
+        32.35,
         25.6,
-        36.5,
+        36.55,
         36.1
       ],
       "height_mm": 1.4
-    },
-    {
-      "ref": "J_NFC1",
-      "val": "YTC1P-6030-01",
-      "side": "B.Cu (pogo)",
-      "xy_mm": [
-        15.2,
-        38.88,
-        17.2,
-        40.88
-      ],
-      "height_mm": 8.18
-    },
-    {
-      "ref": "J_NFC2",
-      "val": "YTC1P-6030-01",
-      "side": "B.Cu (pogo)",
-      "xy_mm": [
-        17.7,
-        38.88,
-        19.7,
-        40.88
-      ],
-      "height_mm": 8.18
     },
     {
       "ref": "SPK1 (pad recesses)",
@@ -551,84 +553,96 @@
         11.55
       ],
       "height_mm": -0.2
+    },
+    {
+      "ref": "M1 (wire pad recesses)",
+      "val": "LD0832AA-0099F",
+      "side": "B.Cu (rear-lid LRA lands)",
+      "xy_mm": [
+        28.3,
+        22.4,
+        30.6,
+        26.1
+      ],
+      "height_mm": -0.2
     }
   ],
   "brep_collisions": {
     "concept_a_shell_solids_checked": 14,
     "concept_a_shell_collisions": [],
     "max_shell_overlap_mm3": 0.0,
-    "offboard_modules_checked": 15,
+    "offboard_modules_checked": 21,
     "offboard_collisions": [],
     "max_offboard_overlap_mm3": 0.0
   },
   "stls": {
     "charm_rev_a_dummy_pcb": {
       "file": "hardware/enclosure/exports/charm_rev_a_dummy_pcb.stl",
-      "size_bytes": 370684,
+      "size_bytes": 295484,
       "solids": 1,
-      "triangles": 7412,
+      "triangles": 5908,
       "is_watertight": true,
       "open_edges": 0,
       "non_manifold_edges": 0,
       "bounds_mm": {
         "x": [
           0.0,
-          35.42
+          35.37
         ],
         "y": [
           0.0,
-          45.2
+          52.9
         ],
         "z": [
           0.0,
-          10.33
+          4.55
         ]
       },
       "size_mm": [
-        35.42,
-        45.2,
-        10.33
+        35.37,
+        52.9,
+        4.55
       ],
-      "volume_mm3": 3494.4,
-      "mass_pla_g": 4.33,
-      "mass_asa_g": 3.74
+      "volume_mm3": 3533.6,
+      "mass_pla_g": 4.38,
+      "mass_asa_g": 3.78
     },
     "charm_rev_a_dummy_pcb_bcu_flat": {
       "file": "hardware/enclosure/exports/charm_rev_a_dummy_pcb_bcu_flat.stl",
-      "size_bytes": 343684,
+      "size_bytes": 266084,
       "solids": 1,
-      "triangles": 6872,
+      "triangles": 5320,
       "is_watertight": true,
       "open_edges": 0,
       "non_manifold_edges": 0,
       "bounds_mm": {
         "x": [
           0.0,
-          35.42
+          35.37
         ],
         "y": [
           0.0,
-          45.2
+          52.9
         ],
         "z": [
           0.0,
-          9.18
+          4.0
         ]
       },
       "size_mm": [
-        35.42,
-        45.2,
-        9.18
+        35.37,
+        52.9,
+        4.0
       ],
-      "volume_mm3": 3182.45,
-      "mass_pla_g": 3.95,
-      "mass_asa_g": 3.41
+      "volume_mm3": 3202.95,
+      "mass_pla_g": 3.97,
+      "mass_asa_g": 3.43
     },
     "charm_rev_a_dummy_pcb_bare_shim": {
       "file": "hardware/enclosure/exports/charm_rev_a_dummy_pcb_bare_shim.stl",
-      "size_bytes": 223284,
+      "size_bytes": 222884,
       "solids": 1,
-      "triangles": 4464,
+      "triangles": 4456,
       "is_watertight": true,
       "open_edges": 0,
       "non_manifold_edges": 0,
@@ -639,7 +653,7 @@
         ],
         "y": [
           0.0,
-          44.8
+          52.5
         ],
         "z": [
           0.0,
@@ -648,41 +662,41 @@
       },
       "size_mm": [
         35.1,
-        44.8,
+        52.5,
         1.0
       ],
-      "volume_mm3": 1426.23,
-      "mass_pla_g": 1.77,
-      "mass_asa_g": 1.53
+      "volume_mm3": 1696.73,
+      "mass_pla_g": 2.1,
+      "mass_asa_g": 1.82
     }
   },
   "projects_3mf": {
     "standalone_x1c": {
       "file": "hardware/enclosure/exports/charm_rev_a_dummy_pcb_x1c.3mf",
-      "size_bytes": 175586,
+      "size_bytes": 145943,
       "mesh_count": 3,
       "all_watertight": true,
       "max_abs_z_min_mm": 0.0,
       "meshes": [
         {
           "name": "charm_rev_a_dummy_pcb",
-          "triangles": 7412,
+          "triangles": 5908,
           "z_min_mm": 0.0,
-          "z_max_mm": 10.33,
+          "z_max_mm": 4.55,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
         {
           "name": "charm_rev_a_dummy_pcb_bcu_flat",
-          "triangles": 6872,
+          "triangles": 5320,
           "z_min_mm": 0.0,
-          "z_max_mm": 9.18,
+          "z_max_mm": 4.0,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
         {
           "name": "charm_rev_a_dummy_pcb_bare_shim",
-          "triangles": 4464,
+          "triangles": 4456,
           "z_min_mm": 0.0,
           "z_max_mm": 1.0,
           "is_watertight": true,
@@ -692,22 +706,22 @@
     },
     "combined_dryfit_x1c_ams": {
       "file": "hardware/enclosure/exports/charm_rev_a_dryfit_x1c_ams.3mf",
-      "size_bytes": 406590,
+      "size_bytes": 1101280,
       "mesh_count": 13,
       "all_watertight": true,
       "max_abs_z_min_mm": 0.0,
       "meshes": [
         {
           "name": "02_rear_shell_terracotta",
-          "triangles": 15044,
+          "triangles": 55374,
           "z_min_mm": 0.0,
-          "z_max_mm": 10.6,
+          "z_max_mm": 11.85,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
         {
           "name": "03_rear_belly_inlay_cream",
-          "triangles": 104,
+          "triangles": 212,
           "z_min_mm": 0.0,
           "z_max_mm": 0.25,
           "is_watertight": true,
@@ -715,7 +729,7 @@
         },
         {
           "name": "04_rear_dorsal_spots_sienna",
-          "triangles": 1304,
+          "triangles": 2832,
           "z_min_mm": 0.0,
           "z_max_mm": 0.25,
           "is_watertight": true,
@@ -723,79 +737,79 @@
         },
         {
           "name": "05_cam_trim_ring_cream",
-          "triangles": 612,
+          "triangles": 1260,
           "z_min_mm": 0.0,
-          "z_max_mm": 1.15,
+          "z_max_mm": 0.81,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
         {
           "name": "01_front_shell_terracotta",
-          "triangles": 5096,
+          "triangles": 30544,
           "z_min_mm": 0.0,
-          "z_max_mm": 11.85,
+          "z_max_mm": 5.15,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
         {
           "name": "06_cam_inner_baffle_black",
-          "triangles": 408,
+          "triangles": 840,
           "z_min_mm": 0.0,
-          "z_max_mm": 0.42,
+          "z_max_mm": 2.45,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
         {
           "name": "07_btn_sw1_talk_cream",
-          "triangles": 236,
+          "triangles": 460,
           "z_min_mm": 0.0,
-          "z_max_mm": 1.35,
+          "z_max_mm": 1.68,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
         {
           "name": "08_btn_sw2_snap_terracotta",
-          "triangles": 236,
+          "triangles": 460,
           "z_min_mm": 0.0,
-          "z_max_mm": 1.35,
+          "z_max_mm": 1.68,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
         {
           "name": "09_btn_sw4_pwr_terracotta",
-          "triangles": 236,
+          "triangles": 460,
           "z_min_mm": 0.0,
-          "z_max_mm": 1.35,
+          "z_max_mm": 1.68,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
         {
           "name": "10_slider_sw3_privacy_sienna",
-          "triangles": 236,
+          "triangles": 472,
           "z_min_mm": 0.0,
-          "z_max_mm": 1.4,
+          "z_max_mm": 2.45,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
         {
           "name": "charm_rev_a_dummy_pcb",
-          "triangles": 7412,
+          "triangles": 5908,
           "z_min_mm": 0.0,
-          "z_max_mm": 10.33,
+          "z_max_mm": 4.55,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
         {
           "name": "charm_rev_a_dummy_pcb_bcu_flat",
-          "triangles": 6872,
+          "triangles": 5320,
           "z_min_mm": 0.0,
-          "z_max_mm": 9.18,
+          "z_max_mm": 4.0,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
         {
           "name": "charm_rev_a_dummy_pcb_bare_shim",
-          "triangles": 4464,
+          "triangles": 4456,
           "z_min_mm": 0.0,
           "z_max_mm": 1.0,
           "is_watertight": true,

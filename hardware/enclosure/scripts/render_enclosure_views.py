@@ -240,35 +240,34 @@ def panel_frame(canvas, x, y, tile_img, label, note=""):
 # ---------------------------------------------------------------------------
 def render_closed_6view(glb_parts):
     print("Rendering 01_studio_6view_closed.png...")
-    # Include all external & visible parts (exclude J8 swing sweep volume & internal-only wires so shell shines)
     visible = [(m, rgba) for k, (m, rgba) in glb_parts.items() if k != "sim_j8_swing_90deg"]
-    c = (18.8, 23.65, 7.10)
+    c = (18.8, 27.50, 7.90)
     views = [
         ("1. Front 3/4 Hero (AMOLED + Controls + MK1)",
-         (105, -75, -88), (0, -1, 0),
-         "37.6 x 47.3 x 14.20 mm | MK1 Ø1.2 north port | Cream SW1 + SW2/4 + Sienna SW3"),
-        ("2. Rear 3/4 Hero (Bronto Inlays + CAM1)",
-         (-65, -75, 102), (0, -1, 0),
-         "Cream belly inlay + 5 Sienna spots + Cream CAM1 ring + 2x M1.4x6 axial"),
+         (112, -80, -96), (0, -1, 0),
+         "37.60 x 55.00 x 15.80 mm | MK1 D1.0 north L-duct | Cream SW1 + SW2/4 + Sienna SW3"),
+        ("2. Rear 3/4 Hero (Bronto Inlays + CAM1 + SPK1)",
+         (-72, -80, 112), (0, -1, 0),
+         "Cream belly + 5 Sienna spots + CAM1 ring + 15-hole SPK1 grille + 4x M1.6 T5 | 0 NFC"),
         ("3. Front Ortho (Z-)",
-         (18.8, 23.65, -140), (0, -1, 0),
-         "1.78\" AMOLED (33.6x41.2 mm) | Twin lugs (41.2x50.5 mm env)"),
+         (18.8, 27.50, -155), (0, -1, 0),
+         "1.78\" AMOLED (33.6x41.2 mm, J4 @ 18.80,13.67) | W lanyard + 4x M1.6 lugs"),
         ("4. Rear Ortho (Z+)",
-         (18.8, 23.65, 155), (0, -1, 0),
-         "CAM1 Ø7.2 baffle | >=0.90 mm solid ASA behind inlays | 0% CF RF-safe"),
-        ("5. East Side Ortho (X+ Controls + Locks)",
-         (155, 23.65, 7.10), (0, 0, -1),
-         "SW1 Talk, SW2 Snap, SW4 Pwr, SW3 Privacy + 2x M1.4x3 radial locks"),
-        ("6. South-West 3/4 (USB-C + Tail Lug + B2)",
-         (-75, 115, -60), (0, 0, -1),
-         "Recessed J1 USB-C (South) | Clean B2 West Wall | Tail Lanyard Lug"),
+         (18.8, 27.50, 165), (0, -1, 0),
+         "CAM1 D7.0 window | 15xD1.2 SPK1 (21.6% OAR) | 1.20mm ASA wall | 0 NFC | 0% CF"),
+        ("5. East Side Ortho (X+ Controls + SW3 + S4 Lug)",
+         (165, 27.50, 7.90), (0, 0, -1),
+         "SW1 Talk (9.5), SW2 Snap (15.6), SW4 Pwr (21.7), SW3 Privacy (30.85), S4 M1.6 (41.2)"),
+        ("6. South-West 3/4 (J1 USB-C + B2 West Wall + Lanyard)",
+         (-82, 128, -66), (0, 0, -1),
+         "J1 USB-C @ X=29.5 (12.8x7.4 overmold relief) | 40.1mm B2 West Wall | S2 Tail Lug"),
     ]
     W, H = 2160, 1400
     canvas = Image.new("RGB", (W, H), (240, 237, 232))
     add_title_banner(
         canvas,
-        "CHARM REV A — CONCEPT A: BRONTO PEBBLE (W1-ZS-290 8L 1.00 mm PCB, NO IP54/55)",
-        "Exact B-Rep Studio 6-View | 10 Watertight STLs | 0 / 1,318 Collisions | Neat ASA (Bambu X1C + 4-Slot AMS)",
+        "CHARM REV A.1 (WAVE 3) — CONCEPT A: BRONTO PEBBLE (37.60 x 55.00 x 15.80 mm, 0 NFC)",
+        "Real Wave 2 STEP (245 Solids) | 10 Watertight STLs (8.66 g ASA) | 0 / 11,130 B-Rep Collisions (0.000 mm^3) | 14/14 WC Z-Stacks PASS",
     )
     tw, th = 700, 640
     for idx, (label, eye, up, note) in enumerate(views):
@@ -285,36 +284,36 @@ def render_closed_6view(glb_parts):
 # ---------------------------------------------------------------------------
 def render_exploded_and_harnesses(glb_parts):
     print("Rendering 02_exploded_assembly_and_harnesses.png...")
-    # Left panel: Z-exploded stack
     exploded = []
     for k, (m, rgba) in glb_parts.items():
-        if k == "sim_j8_swing_90deg":
+        name = k.removeprefix("enc_")
+        if name in ("sim_j8_swing_90deg", "j8_sim_open_90deg"):
             continue
         mc = m.copy()
-        if k.startswith("01_front_shell"):
-            mc.apply_translation([0, 0, -20.0])
-        elif k in ("disp1_cover_glass", "disp1_oled_shield", "disp1_f05_poron_spacer", "harness_disp1_fpc"):
-            mc.apply_translation([0, 0, -10.0])
-        elif k.startswith(("07_btn", "08_btn", "09_btn", "10_slider")):
-            mc.apply_translation([10.0, 0, 0.0])
-        elif k in ("pcb_8l_step",) or k.startswith(("smt_", "ic_", "conn_")):
-            pass  # anchor at Z=0
-        elif k.startswith(("mod_", "harness_")) and k != "harness_l_nfc1_fpc":
-            mc.apply_translation([0, 0, 9.0])
-        elif k == "harness_l_nfc1_fpc":
-            mc.apply_translation([0, 0, 17.5])
-        elif k.startswith(("02_rear_shell", "03_rear_belly", "04_rear_dorsal", "05_cam_trim", "06_cam_inner", "hw_cam_quartz")):
-            mc.apply_translation([0, 0, 22.0])
-        elif k.startswith("hw_m14"):
-            mc.apply_translation([0, 0, 29.0])
+        if name.startswith("01_front_shell"):
+            mc.apply_translation([0, 0, -24.0])
+        elif name.startswith("disp1_") or name in ("hw07_disp1_psa_frame", "hw07_j4_poron_pad", "harness_disp1_fpc"):
+            mc.apply_translation([0, 0, -12.0])
+        elif name.startswith(("07_btn", "08_btn", "09_btn", "10_slider")):
+            mc.apply_translation([12.0, 0, 0.0])
+        elif name.startswith("w2_") or name == "hw06_mk1_gasket":
+            pass  # Real 245-solid Wave 2 PCB STEP anchored at datum Z=3.95..4.95
+        elif name in ("mod_m1_ld0832_lra", "mod_b2_lte_gnss_fpc", "hw04_bt1_3m9473pc_vhb"):
+            mc.apply_translation([0, 0, 18.0])
+        elif name.startswith(("mod_", "harness_", "hw05_", "hw07_cam1")):
+            mc.apply_translation([0, 0, 11.0])
+        elif name.startswith(("02_rear_shell", "03_rear_belly", "04_rear_dorsal", "05_cam_trim", "06_cam_inner", "hw03_", "hw02_", "13_hw03", "12_hw02")):
+            mc.apply_translation([0, 0, 27.0])
+        elif name.startswith(("hw01_", "11_hw01")):
+            mc.apply_translation([0, 0, 35.0])
         exploded.append((mc, rgba))
 
     tile_exp = render_meshes(
         exploded,
         width=1060,
         height=1060,
-        eye=(135, -105, -35),
-        target=(20.5, 23.65, 7.0),
+        eye=(145, -112, -38),
+        target=(20.5, 27.50, 8.0),
         up=(0, -1, 0),
         ssaa=2,
         pad=0.08,
@@ -323,12 +322,13 @@ def render_exploded_and_harnesses(glb_parts):
     # Right panel: Internal Rear-Bay Routing View (Rear shell hidden, Front shell ghosted)
     internal = []
     for k, (m, rgba) in glb_parts.items():
-        if k.startswith(("02_rear", "03_rear", "04_rear", "05_cam", "06_cam", "mod_ant1")):
+        name = k.removeprefix("enc_")
+        if name.startswith(("02_rear", "03_rear", "04_rear", "05_cam", "06_cam", "hw03_", "13_hw03", "hw01_", "11_hw01", "hw02_", "12_hw02")):
             continue
-        if k == "01_front_shell_terracotta":
+        if name == "01_front_shell_terracotta":
             internal.append((m.copy(), (rgba[0], rgba[1], rgba[2], 70)))
-        elif k == "sim_j8_swing_90deg":
-            internal.append((m.copy(), (80, 170, 255, 55)))
+        elif name in ("sim_j8_swing_90deg", "j8_sim_open_90deg"):
+            internal.append((m.copy(), (80, 170, 255, 65)))
         else:
             internal.append((m.copy(), rgba))
 
@@ -336,8 +336,8 @@ def render_exploded_and_harnesses(glb_parts):
         internal,
         width=1060,
         height=1060,
-        eye=(68, 72, 130),
-        target=(18.8, 23.65, 6.5),
+        eye=(74, 84, 145),
+        target=(18.8, 27.50, 7.5),
         up=(0, -1, 0),
         ssaa=2,
         pad=0.09,
@@ -347,18 +347,18 @@ def render_exploded_and_harnesses(glb_parts):
     canvas = Image.new("RGB", (W, H), (240, 237, 232))
     add_title_banner(
         canvas,
-        "CONCEPT A (BRONTO PEBBLE) — EXPLODED ASSEMBLY & INTERNAL HARNESS ROUTING",
-        "All 11 Harnesses + 5.50 mm TY552325 + HW-08 | RG1.13 R_min=5.04 mm | J_NFC Gap=8.18 mm | J8 Swept 0-90 deg Arc Clear",
+        "CHARM REV A.1 — EXPLODED ASSEMBLY (REAL 245-SOLID WAVE 2 PCB STEP) & INTERNAL ROUTING",
+        "BT1 DTP502535 400mAh (+10% 5.83mm Swell PASS) | M1 LD0832 LRA @ (32.275,23.50) | B2 40.1mm West Pocket | J8 SIM 90 deg Clear | 0 NFC",
     )
     panel_frame(
         canvas, 15, 88, tile_exp,
-        "A. Full Z-Exploded Mechanical Stack (10 Printed Parts + 8L PCB + Modules + 4x M1.4)",
-        "Front Bezel -> DISP1 AMOLED -> 8L 1.00mm PCB -> BT1/CAM1/B2/M1/SPK1 + Harnesses -> Rear Shell + AMS Inlays",
+        "A. Full Z-Exploded Stack (10 Printed + Real Wave 2 8L PCB + BT1/M1/B2/CAM1/SPK1 + 4x M1.6)",
+        "Front Bezel -> DISP1 (J4 0mm offset) -> Wave 2 PCB -> BT1+RT1/CAM1/SPK1 -> M1 LRA+B2 FPC -> Rear Lid + 4x M1.6",
     )
     panel_frame(
         canvas, 1085, 88, tile_int,
-        "B. Rear-Cavity Routing X-Ray (Rear Shell Hidden; Blue = J8 SIM 90 deg Flip Clearance)",
-        "B2 RG1.13 Coax (58.2mm) -> East Bay above M1 -> J3 | BT1 JST-SH -> J_BT1 | CAM1 24P FPC -> J6 | J_NFC1/2 Pogos",
+        "B. Rear-Cavity Routing X-Ray (Rear Lid Hidden; Blue = J8 Nano-SIM 90 deg Service Arc)",
+        "B2 C496569 West Wall + RG1.13 Coax (R=6.15mm)->J3 | BT1+RT1 JST ACH 3P->J_BT1 | M1 LRA->(29.1,23/25.5) | CAM1->J6",
     )
     out_path = RENDER_DIR / "02_exploded_assembly_and_harnesses.png"
     canvas.save(out_path, quality=95)
@@ -431,91 +431,94 @@ def draw_section_panel(img, box, glb_parts, plane_origin, plane_normal, axis_u, 
         d.line([p_tgt, p_lbl], fill=color, width=2)
         d.ellipse([(p_tgt[0] - 3, p_tgt[1] - 3), (p_tgt[0] + 3, p_tgt[1] + 3)], fill=color)
         tx = p_lbl[0] + (4 if lu >= tu else -len(text) * 6.5 - 4)
-        ty = p_lbl[1] - 8
+        tx = max(x0 + 8, min(x0 + pw - len(text) * 6.6 - 10, tx))
+        ty = max(y0 + 40, min(y0 + ph - 20, p_lbl[1] - 8))
         d.rectangle([(tx - 3, ty - 2), (tx + len(text) * 6.6 + 4, ty + 14)], fill=(255, 253, 248), outline=color)
         d.text((tx, ty), text, fill=color, font=get_font(11, bold=True))
 
 
 def render_cross_sections_2d(glb_parts):
     print("Rendering 03_cross_sections_and_dfm_2d.png...")
+    section_parts = {k: v for k, v in glb_parts.items() if k != "sim_j8_swing_90deg"}
     W, H = 2200, 1420
     canvas = Image.new("RGB", (W, H), (240, 237, 232))
     add_title_banner(
         canvas,
-        "CONCEPT A (BRONTO PEBBLE) — EXACT B-REP 2D CROSS-SECTIONS & DFM CLEARANCE DRAWINGS",
-        "Direct Mesh-Plane Slices | 8L 1.00 mm PCB (Z=3.60..4.60) | 14.20 mm Outer Z | True 5.50 mm TY552325 | >=0.90 mm Solid ASA Walls",
+        "CHARM REV A.1 — EXACT B-REP 2D CROSS-SECTIONS (REAL WAVE 2 PCB STEP + 0.000 mm^3 DFM)",
+        "37.60 x 55.00 x 15.80 mm | PCB Z=3.95..4.95 | U3<=2.45 + Poron + BT1 5.30/5.83(+10%) + 9473PC | M1 Lid Cradle | B2 40.1mm | 0 NFC",
     )
 
-    # Panel A: Y-Z Vertical Cutaway at X = 18.80 mm (Centerline)
+    # Panel A: Y-Z Vertical Cutaway at X = 18.80 mm (Centerline: DISP1/J4 + SPK1 + U3/BT1 + J_BT1 + S3/S2 M1.6)
     draw_section_panel(
-        canvas, (18, 90, 1074, 640), glb_parts,
+        canvas, (18, 90, 1074, 640), section_parts,
         plane_origin=(18.80, 0.0, 0.0), plane_normal=(1.0, 0.0, 0.0),
         axis_u=(0.0, 1.0, 0.0), axis_v=(0.0, 0.0, 1.0),
-        u_range=(-4.0, 52.0), v_range=(-2.8, 17.2),
-        title="A. Section A-A: Vertical Y-Z Cutaway at X = 18.80 mm (Centerline Full Z-Stackup)",
-        u_label="Y (mm: 0=North SPK1/ANT2 -> 47.3=South J_BT1)", v_label="Z (mm)",
+        u_range=(-5.5, 60.5), v_range=(-3.2, 19.0),
+        title="A. Section A-A: Vertical Y-Z Cutaway at X = 18.80 mm (DISP1/J4 -> PCB -> U3 -> BT1 -> 1.20mm Lid, 0 NFC)",
+        u_label="Y (mm: 0=North SPK1/J4 -> 55.0=South J_BT1/S2)", v_label="Z (mm)",
         callouts=[
-            ("DISP1 Cover+OLED Z=0.00..2.52", (14.0, 1.20), (6.5, -1.8), (30, 60, 140)),
-            ("F-05 Poron Spacer Z=2.53..2.68", (26.0, 2.60), (29.5, -1.8), (110, 50, 150)),
-            ("8L 1.00mm PCB Z=3.60..4.60", (31.0, 4.10), (28.0, 1.4), (18, 120, 48)),
-            ("SPK1 North Bay Z=4.60..7.70", (7.5, 6.20), (3.0, 10.6), (70, 75, 85)),
-            ("BT1 5.50mm (Z=7.25..12.75)", (24.0, 10.00), (31.0, 9.2), (80, 85, 95)),
-            ("L_NFC1 FPC Z=12.78..13.05", (24.0, 12.92), (27.5, 16.0), (170, 110, 15)),
-            ("Solid ASA 1.15mm (0.90mm @ inlay)", (14.0, 13.65), (9.5, 16.0), (150, 45, 20)),
+            ("J4 B2B (18.80,13.67) 0mm", (13.67, 3.4), (-1.5, -2.0), (140, 45, 145)),
+            ("DISP1 Glass+OLED Z=0..2.67", (26.0, 1.3), (20.0, -2.0), (30, 60, 140)),
+            ("8L 1.0mm PCB Z=3.95..4.95", (41.0, 4.45), (41.0, -2.0), (18, 120, 48)),
+            ("SPK1 + 15xD1.2", (7.55, 6.4), (-1.5, 17.5), (70, 75, 85)),
+            ("U3 EG800Q + Poron Z=5.0..7.9", (26.3, 6.5), (39.5, 7.2), (45, 95, 130)),
+            ("BT1 DTP502535 (+1.16/+0.63 EOL)", (30.0, 11.7), (35.5, 17.5), (75, 80, 95)),
+            ("1.20mm Solid ASA Lid (0 NFC!)", (19.0, 15.2), (12.5, 17.5), (155, 45, 20)),
         ],
     )
 
-    # Panel B: X-Z Horizontal Cutaway at Y = 9.00 mm (through CAM1 + SPK1 + J3 U.FL + SW1)
+    # Panel B: X-Z Horizontal Cutaway at Y = 23.50 mm (B2 West Pocket + U3/BT1 + DISP1 FPC Boss + M1 LRA Cradle)
     draw_section_panel(
-        canvas, (1108, 90, 1074, 640), glb_parts,
-        plane_origin=(0.0, 9.00, 0.0), plane_normal=(0.0, 1.0, 0.0),
+        canvas, (1108, 90, 1074, 640), section_parts,
+        plane_origin=(0.0, 23.50, 0.0), plane_normal=(0.0, 1.0, 0.0),
         axis_u=(1.0, 0.0, 0.0), axis_v=(0.0, 0.0, 1.0),
-        u_range=(-5.0, 44.0), v_range=(-2.8, 17.2),
-        title="B. Section B-B: Horizontal X-Z Cutaway at Y = 9.00 mm (CAM1 + SPK1 + J3 U.FL + SW1)",
-        u_label="X (mm: 0=West CAM1 -> 37.6=East SW1)", v_label="Z (mm)",
+        u_range=(-4.0, 42.5), v_range=(-3.2, 19.0),
+        title="B. Section B-B: Horizontal X-Z Cutaway at Y = 23.50 mm (B2 West Pocket + U3/BT1 + M1 LD0832 Lid Cradle)",
+        u_label="X (mm: 0=West B2 Pocket -> 37.6=East M1/SW4)", v_label="Z (mm)",
         callouts=[
-            ("CAM1 OV5640 + Baffle (6.55,6.55)", (6.55, 13.1), (6.0, 16.0), (30, 30, 36)),
-            ("SPK1 North Cavity Z=4.60..7.70", (19.30, 6.2), (18.5, 16.0), (70, 75, 85)),
-            ("J3 U.FL + Coax Plug (30.0,9.12)", (30.00, 6.40), (31.5, 16.0), (150, 55, 25)),
-            ("8L 1.00mm PCB Z=3.60..4.60", (18.0, 4.10), (14.0, -1.8), (18, 120, 48)),
-            ("SW1 Talk Cap + Slot (0.15mm)", (37.5, 5.28), (30.0, -1.8), (175, 72, 24)),
+            ("B2 40.1mm West Pocket", (1.05, 10.5), (-1.5, 17.5), (165, 95, 15)),
+            ("BT1 + 9473PC Z=9.05..14.6", (14.5, 12.0), (11.5, 17.5), (75, 80, 95)),
+            ("M1 LD0832 Cradle (32.28,23.5)", (32.275, 13.0), (26.5, 17.5), (155, 45, 20)),
+            ("U3 EG800Q Z=4.99..7.39", (16.5, 6.2), (0.0, -2.0), (45, 95, 130)),
+            ("DISP1 East FPC Boss (+0.28 clear)", (26.0, 3.2), (16.5, -2.0), (120, 50, 150)),
+            ("B2 RG1.13 Coax", (31.8, 8.45), (33.5, -2.0), (70, 75, 85)),
         ],
     )
 
-    # Panel C: X-Z Horizontal Cutaway at Y = 39.88 mm (J_NFC1/2 Pogos + B2 Coax + BT1 Leads)
+    # Panel C: X-Z Horizontal Cutaway at Y = 30.85 mm (SW3 K3-1311S-F1 Outward Knob X=35.05..36.55 + B2 Lip + U3/BT1)
     draw_section_panel(
-        canvas, (18, 748, 1074, 652), glb_parts,
-        plane_origin=(0.0, 39.88, 0.0), plane_normal=(0.0, 1.0, 0.0),
+        canvas, (18, 748, 1074, 652), section_parts,
+        plane_origin=(0.0, 30.85, 0.0), plane_normal=(0.0, 1.0, 0.0),
         axis_u=(1.0, 0.0, 0.0), axis_v=(0.0, 0.0, 1.0),
-        u_range=(-5.0, 44.0), v_range=(-2.8, 17.2),
-        title="C. Section C-C: Horizontal X-Z Cutaway at Y = 39.88 mm (J_NFC1/2 2.50 mm Pogos + J1 USB-C)",
-        u_label="X (mm: 0=West Tail Lug -> 37.6=East)", v_label="Z (mm)",
+        u_range=(-4.0, 42.5), v_range=(-3.2, 19.0),
+        title="C. Section C-C: Horizontal X-Z Cutaway at Y = 30.85 mm (SW3 Slider Knob X=[35.05,36.55] + U3/BT1 + B2 Lip)",
+        u_label="X (mm: 0=West B2 -> 37.6=East SW3 Privacy Slider)", v_label="Z (mm)",
         callouts=[
-            ("B2 Coax + BT1 Leads", (8.5, 8.8), (3.5, 15.8), (30, 90, 150)),
-            ("J_NFC1/2 Pogos (2.50mm pitch)", (16.20, 10.50), (14.5, 16.0), (175, 130, 18)),
-            ("Gap 8.18mm (0.82mm stroke)", (18.70, 10.50), (26.5, 16.0), (145, 70, 18)),
-            ("DISP1 OLED + F-05 Poron Spacer", (18.8, 2.55), (15.5, -1.8), (30, 60, 140)),
-            ("J1 Mid-Mount USB-C (29.5, Z=3.67..6.83)", (29.5, 5.25), (29.5, -1.8), (60, 65, 75)),
+            ("B2 L-Lip (0.90mm ASA)", (2.5, 14.7), (-1.5, 17.5), (165, 95, 15)),
+            ("Cream Belly (0.95mm ASA)", (9.3, 15.65), (11.5, 17.5), (150, 80, 25)),
+            ("Gap +1.16 Nom (+0.63 EOL)", (18.0, 8.45), (26.5, 17.5), (18, 120, 48)),
+            ("SW3 Body (32.35..35.05)", (33.7, 5.7), (12.0, -2.0), (60, 65, 75)),
+            ("SW3 Knob->Cap (0.75mm fork)", (36.55, 5.7), (26.0, -2.0), (166, 72, 29)),
         ],
     )
 
-    # Panel D: X-Y Plan Slice at Z = 9.00 mm (Mid-Rear Cavity: BT1, B2, CAM1, Coax, Bosses, Keepouts)
+    # Panel D: X-Y Plan Slice at Z = 12.20 mm (Rear Lid Cavity: CAM1, B2 40.1mm, BT1, M1 Cradle, Lanyard, Keepouts)
     draw_section_panel(
-        canvas, (1108, 748, 1074, 652), glb_parts,
-        plane_origin=(0.0, 0.0, 9.00), plane_normal=(0.0, 0.0, 1.0),
+        canvas, (1108, 748, 1074, 652), section_parts,
+        plane_origin=(0.0, 0.0, 12.20), plane_normal=(0.0, 0.0, 1.0),
         axis_u=(1.0, 0.0, 0.0), axis_v=(0.0, 1.0, 0.0),
-        u_range=(-9.0, 50.0), v_range=(-5.0, 52.0),
-        title="D. Section D-D: Top-Down X-Y Plan Slice at Z = 9.00 mm (Rear Cavity & RF Keepouts)",
-        u_label="X (mm: 37.6 core / 41.2 w/ lugs)", v_label="Y (mm)",
+        u_range=(-11.0, 52.0), v_range=(-6.0, 61.0),
+        title="D. Section D-D: Top-Down X-Y Plan Slice at Z = 12.20 mm (CAM1, B2 40.1mm, BT1, M1 Cradle, RF Keepout)",
+        u_label="X (mm: 37.60 core / 46.15 w/ lugs)", v_label="Y (mm)",
         callouts=[
-            ("ANT2 RF Keepout (0 Metal / 0 CF)", (32.0, 3.0), (29.0, -3.2), (200, 40, 40)),
-            ("Crest M1.4x6 Boss", (6.5, -1.5), (1.0, -3.2), (170, 70, 24)),
-            ("CAM1 OV5640 (6.55,6.55)", (6.55, 6.55), (-2.0, 9.5), (30, 30, 36)),
-            ("B2 LTE Ant (West Wall)", (1.1, 24.0), (-2.0, 24.0), (30, 90, 150)),
-            ("Tail Lanyard + M1.4x6 Boss", (-1.8, 41.5), (-2.0, 46.5), (170, 70, 24)),
-            ("BT1 290mAh 5.50mm", (18.0, 24.5), (39.0, 21.0), (80, 85, 95)),
-            ("B2 Coax East Bay (R>=5.2mm)", (32.2, 30.0), (39.0, 33.0), (70, 75, 85)),
-            ("J_NFC1/2 + J_BT1 South Bay", (17.5, 42.5), (27.0, 49.5), (175, 130, 18)),
+            ("ANT2 RF Keepout (>=9.6mm metal-free)", (32.3, 3.0), (27.5, -4.5), (195, 38, 38)),
+            ("CAM1 OV5640 + Baffle (6.55,6.55)", (6.55, 6.55), (-10.0, -4.5), (30, 30, 36)),
+            ("B2 40.1mm Y=[11.6..51.7]", (1.05, 22.0), (-10.5, 16.0), (165, 95, 15)),
+            ("West Lanyard Loop", (-2.5, 33.5), (-10.5, 35.0), (170, 70, 24)),
+            ("SPK1 Rear Chamber", (19.3, 7.55), (38.8, 8.0), (70, 75, 85)),
+            ("M1 LRA Cradle (32.28,23.5)", (32.275, 23.5), (38.8, 22.5), (155, 45, 20)),
+            ("BT1 DTP502535 25.5x37.0", (14.4, 34.0), (38.8, 35.5), (75, 80, 95)),
+            ("J8/J_BT1/J1 South Bay (0 NFC)", (19.1, 51.5), (27.0, 58.0), (30, 90, 150)),
         ],
     )
 
@@ -541,8 +544,8 @@ def render_3mf_plate_preview():
 
     plate_meshes = []
     # Build plate surface (80..180 X, 95..195 Y)
-    plate_box = trimesh.creation.box(extents=[120.0, 110.0, 1.0])
-    plate_box.apply_translation([128.0, 145.0, -0.52])
+    plate_box = trimesh.creation.box(extents=[128.0, 118.0, 1.0])
+    plate_box.apply_translation([138.0, 140.0, -0.52])
     plate_meshes.append((plate_box, (58, 62, 70, 255)))
 
     for obj in root.findall(".//c:resources/c:object", ns):
@@ -573,8 +576,8 @@ def render_3mf_plate_preview():
     canvas = Image.new("RGB", (W, H), (240, 237, 232))
     add_title_banner(
         canvas,
-        "BAMBU LAB X1C + 4-SLOT AMS BUILD PLATE (.3mf) — CONCEPT A (BRONTO PEBBLE)",
-        "0.12 mm Layer | Arachne | Neat ASA (0% CF, RF-Safe) | 99.5% XY Shrink | ALL 10 Parts Flush Z=0.00 (5 Spots + Flange-Flat Keys) | 5.71 g",
+        "BAMBU LAB X1C + 4-SLOT AMS BUILD PLATE (.3mf) — CHARM REV A.1 BRONTO PEBBLE (0 NFC)",
+        "0.12 mm Layer | Arachne | Neat ASA (0% CF, RF-Safe) & SLA-Ready (>=0.80/1.00 mm Walls) | ALL 10 Parts Flush Z=0.00 | 8.66 g ASA",
     )
     panel_frame(
         canvas, 15, 88, tile_iso,

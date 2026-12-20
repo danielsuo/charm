@@ -63,11 +63,17 @@ def _count_pdf_pages(pdf_path: pathlib.Path) -> int:
 class TestDummyPcbAndReviewPack(unittest.TestCase):
     def test_dummy_pcb_manifest_dimensions_and_zero_collisions(self):
         manifest = json.loads((EXPORTS_DIR / "dummy_pcb_manifest.json").read_text())
+        self.assertEqual(manifest["contract_schema"], "charm-rev-a1-wave0-lock/v5")
+        self.assertEqual(manifest["nfc_envelopes_count"], 0)
         self.assertAlmostEqual(manifest["substrate_mm"][0], 35.10, delta=0.05)
-        self.assertAlmostEqual(manifest["substrate_mm"][1], 44.80, delta=0.05)
+        self.assertAlmostEqual(manifest["substrate_mm"][1], 52.50, delta=0.05)
         self.assertAlmostEqual(manifest["substrate_mm"][2], 1.00, delta=0.01)
         self.assertEqual(manifest["drill_holes_count"], 13)
         self.assertGreaterEqual(manifest["component_envelopes_count"], 40)
+        self.assertFalse(
+            any("NFC" in c["ref"].upper() for c in manifest["components"]),
+            "Rev A.1 dummy PCB must contain zero NFC envelopes",
+        )
 
         col = manifest["brep_collisions"]
         self.assertGreaterEqual(col["concept_a_shell_solids_checked"], 10)
@@ -92,7 +98,7 @@ class TestDummyPcbAndReviewPack(unittest.TestCase):
             self.assertAlmostEqual(zmin, 0.0, places=3, msg=f"{fname} Z_min={zmin}")
             if fname == "charm_rev_a_dummy_pcb_bare_shim.stl":
                 self.assertAlmostEqual(dims[0], 35.10, delta=0.05)
-                self.assertAlmostEqual(dims[1], 44.80, delta=0.05)
+                self.assertAlmostEqual(dims[1], 52.50, delta=0.05)
                 self.assertAlmostEqual(dims[2], 1.00, delta=0.02)
 
     def test_bambu_x1c_3mf_projects_valid_and_flush_z0(self):
