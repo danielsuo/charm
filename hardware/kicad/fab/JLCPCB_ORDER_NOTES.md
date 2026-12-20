@@ -101,3 +101,32 @@
 | `R_ISO1.2 -> U1.2/3/20/46/55/56` (`+3V3`) | 24.40 | 20.0 (0603 0R) | **48.8 mV** | 26.6 mV total (14.6 mV Cu) @ 0.6 A | PASS (< 50 mV even @ 2.0 A; `U1.2/3/46` = 26.35 mOhm / 15.8 mV Cu @ 0.6 A; U7->R_ISO1->U1 total = **29.4–30.6 mV** @ 0.6 A, 0 chokes) |
 | `R_ISO1.2 -> U_EMMC1.E6/F5/J10/K9` (`+3V3`) | 15.76 | 20.0 (0603 0R) | **31.5 mV** | 17.9 mV total (7.9 mV Cu) @ 0.5 A | PASS (< 50 mV even @ 2.0 A; U7->R_ISO1->U_EMMC1 Cu = 20.43 mOhm / 40.9 mV @ 2.0 A, total = **24.3 mV** @ 0.6 A) |
 | `R_ISO1.2 -> U9.7/8` (`+3V3` MAX98357A) | 25.26 | 20.0 (0603 0R) | **50.5 mV** | 27.2 mV total (15.2 mV Cu) @ 0.6 A | PASS (U7->R_ISO1->U9 total = **30.0 mV** [18.0 mV Cu] @ 0.6 A peak class-D, 0 chokes) |
+
+---
+
+## 5. Pre-Order Checkout Controls, Live Stock Watch & Bring-Up Addendum
+
+### 5.1 Mandatory Standard Double-Sided PCBA Checkout Controls (`F-01`)
+- **PCBA Service Tier:** **Standard PCBA — Both Sides (Top + Bottom)** (`83` unique LCSC SKUs: `25` Basic + `2` Preferred + `56` Extended per live JLCPCB tier classification, `239` SMT placements [`168` Top + `71` Bottom], `0` consignment; order `PCB Qty = 5`, `Assembly Qty = 2` or `5`; realistic Q5 turnkey checkout total **`~$877–$907`** incl. double-sided setup, extended feeders, BGA/DSBGA X-ray, nano-coated stencil, and rails).
+- **Stencil Specification:** Request **`0.10 mm` nano-coated stainless stencil** (preferred) or **`0.12 mm → 0.08 mm` Top step-down** over `0.40 mm` pitch `J4` (`C49451423`) and `0.40 mm` `DSBGA-4` `U18`/`U24`/`U28` (`C2655476`).
+- **Solder Paste:** **SAC305 Type-4** lead-free (`Sn96.5/Ag3.0/Cu0.5`, no-clean).
+- **X-Ray Inspection:** **Mandatory X-ray** on `U_EMMC1` (`FBGA-153`, `0.50 mm` NSMD) and `U18`/`U24`/`U28` (`DSBGA-4`, `0.40 mm`).
+- **Reflow Sequence:** **Top (`F.Cu`) 1st, Bottom (`B.Cu`) 2nd** (keeps heavier `B.Cu` components — `U3` LGA-109, `J1`, `J8`, `CBULK1..5` — supported during the second reflow pass).
+- **Solder Mask:** **Green LPI** (tightest JLCPCB solder-mask dam capability around `0.40 mm` B2B/DSBGA and `0.50 mm` BGA pads; do not select Matte Black or White).
+- **Flux Wash & `MK1` Acoustic Port Protection:** **No-wash flux**; require **Kapton port-seal tape over `MK1` (`ICS-43434`) bottom `Ø0.80 mm` acoustic NPTH** during reflow/handling (never aqueous or ultrasonic wash `MK1`).
+- **Order Number & Panelization:** **Remove Order Number = Yes** (no `JLCJLCJLCJLC` silkscreen placeholder on board). Select **Panel by JLCPCB (`≥ 70 × 70 mm` breakaway stamp-hole rails)** with **3 Top + 3 Bottom optical fiducials** on rails and **routed overhang clearance** along the south `J1` USB-C notch (`Y = 53.75 mm`, tongue `+0.16 mm`) and east `SW1`/`SW2`/`SW4`/`SW3` edge (`X = 36.35 mm`, actuators `+0.20..+0.27 mm`).
+- **Confirm Parts Placement = Yes:** Review all 57 polarized/keyed Pin-1 markers and the 4 EasyEDA centroid-offset parts (`J1`, `J3`, `J6`, `SW3`) in JLCPCB's 3D DFM viewer before authorizing reflow.
+
+### 5.2 Live Low-Stock Watchlist (`F-03`, Audited Dec 20, 2026)
+- **`U15`/`U26` `PCA9535AHF,128` (`C2669654`, 2/bd SMT):** **`87` in stock** — order promptly or substitute pin-for-pin drop-in `TCA9535RTWR` (`C129354`, `>5,000` in stock).
+- **`SPK1` `HDK-150808ZA-8P` (`C52164134`, 1/bd loose LCSC):** **`126` in stock** — co-order Q5 + spares immediately.
+- **`U3` `EG800QNALC-N03-SNNSA` (`C20068931`, 1/bd SMT):** **`159` in stock** — pre-reserve Q5 at checkout.
+
+### 5.3 Mandatory 30-Second Pre-Order `J4` Donor DMM Chirality Gate (`NEW-HW-02`)
+- Before clicking Pay on JLCPCB, unlatch the `34P` `0.40 mm` B2B flex on a physical Waveshare `ESP32-S3-Touch-AMOLED-1.8` (`DO0180FMST08`, Amazon FBA `B0DSVK5576`) donor panel and run a 30-second DMM continuity/diode check: confirm CCW pin numbering (`J4` `Pin 1`/`2` vs `Pin 33`/`34` GND/rail matches `charm.kicad_sch`) and verify `J4.23`/`25`/`29`/`31` are Hi-Z/NC on the panel flex. If a donor batch uses CW numbering, rebuild with `CHARM_J4_CHIRALITY=CW` before ordering.
+
+### 5.4 First-Board Bench Bring-Up Checklist
+- **Stage-by-Stage Rail Isolation:** Use `R_ISO1` (`+3V3_REG → +3V3`) and `R_ISO2‖R_ISO3` (`+VSYS → VSYS_U8`) for isolated rail verification (`+3V3 = 3.174 V` nom / `≤ 3.338 V` PFM peak `< 3.40 V` `U31` abs max; `MODEM_3V8_PRE = 3.833 V`).
+- **`U7`/`U8` (`TPS63020DSJR`) + `L1`/`L2` (`YSMC0320H-1R5MB` `1.5 µH` `6.5 A I_sat`) Ripple & Saturation Check:** Scope `SW1`/`SW2` inductor current ripple and `+3V3` / `MODEM_VBAT` droop under LTE B12/B13 `+23 dBm` burst TX on `400 mAh` `DTP502535` (verify `V_SYS ≥ 2.80 V` with the `3550 mV` warm OCV gate and `≤ 25%` 60 s PPP uplink duty limiter active, and confirm `L1`/`L2` thermal rise and saturation headroom).
+- **Charger Thermal Cutoff, `I2C0`, `VDD_SPI` & RF VNA Checks:** Verify `U5` + `RT1` `47.2 °C` HW / `43.0 °C` FW `CHG_CE` inhibit (including 45 s RTC thermal wake while charging in deep sleep); scope `I2C0` 400 kHz rise time (`R28`/`R29 = 3.6 kΩ`, `2.7 kΩ` fallback if bus capacitance nears corner); verify `U1_VDD_SPI ≥ 2.75 V` during flash + PSRAM DMA (`R_ISO4` DNP ready); check `EG_STATUS` logic level (`R83` DNP); and VNA-tune `ANT2` (`W3008`) return loss via DNP pi-match pads `C53`/`C54`/`C100`/`C101` inside the closed neat-ASA shell.
+

@@ -56,7 +56,7 @@ esp_err_t charm_power_update_chg_thermal_inhibit(charm_exp_t *exp2, int16_t temp
                                                  bool *inout_inhibited);
 
 /* Rev A.1 Radio & Cold-Pack Arbiter: permits <= 25% 60 s uplink duty and blocks LTE TX if battery absent,
- * Wi-Fi TX / loud speaker active, duty_60s_pct > 25%, or unloaded V_OCV < 3450 mV (>=15.0 C) / < 3700 mV (<15.0 C). */
+ * Wi-Fi TX / loud speaker active, duty_60s_pct > 25%, or unloaded V_OCV < 3550 mV (>=15.0 C) / < 3700 mV (<15.0 C). */
 bool charm_power_lte_tx_allowed(uint16_t v_ocv_mv, int16_t temp_c_x10,
                                 bool battery_present, bool wifi_or_loud_audio_active,
                                 uint8_t duty_60s_pct);
@@ -64,6 +64,11 @@ uint8_t charm_power_lte_duty_update(charm_lte_duty_t *duty, int64_t now_ms, bool
 bool charm_power_lte_tx_gate_check(const charm_i2c_ops_t *i2c,
                                    bool wifi_or_loud_audio_active,
                                    uint8_t duty_60s_pct);
+
+/* Periodic RTC wake interval (s) while VBUS is present in deep sleep so the 43.0/40.0 C
+ * U26 P1.1 CHG_CE thermal inhibit stays active and clears cleanly once the pack cools. */
+#define CHARM_POWER_VBUS_SLEEP_WAKE_SEC 45u
+uint32_t charm_power_sleep_wake_sec(uint32_t requested_sec, bool usb_vbus_present);
 
 /* Read VBUS (U26 P0.7 USB_PGOOD_N), U15 CHG_STAT_N, U6 MAX17048G, and U10 BMI270 temp -> U26 P1.1 CHG_CE hysteresis. */
 esp_err_t charm_power_sample_status2(charm_exp_t *exp, charm_exp_t *exp2,

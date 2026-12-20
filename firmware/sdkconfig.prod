@@ -26,3 +26,12 @@ CONFIG_NVS_SEC_KEY_PROTECT_USING_HMAC=y
 # Expanded bootloader offset for Secure Boot v2 + Flash Encryption
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_charm_prod.csv"
 CONFIG_PARTITION_TABLE_OFFSET=0x14000
+
+# Production Watchdogs (NEW-FW-02): SW4_PWR_N is software-only (GPIO1) and TP_EN1 is internal;
+# SPIRAM_XIP_FROM_PSRAM=n eliminates XIP flash-cache stalls, so re-enable both watchdogs in prod.
+CONFIG_ESP_INT_WDT=y
+CONFIG_ESP_INT_WDT_TIMEOUT_MS=800
+CONFIG_ESP_TASK_WDT_EN=y
+CONFIG_ESP_TASK_WDT_INIT=y
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=15
+CONFIG_ESP_TASK_WDT_PANIC=y

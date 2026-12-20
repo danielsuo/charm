@@ -190,13 +190,13 @@ def main():
          "Top View | 0.00 mm non-GND | Continuous RF & Modem Return Plane above B.Cu"),
         ("08_B_Cu_bottom_copper_silk.png", "B.Cu,B.Silkscreen,Edge.Cuts", True, False, 400,
          "Layer 8 / 8 — B.Cu (Bottom Copper + Silkscreen, Mirrored)",
-         "Bottom View (Mirrored so RefDes Read Forward) | U3 LTE, J1 USB-C, J6/J8/J3/J_BT1, J_NFC1/2, M1, SW1-4"),
+         "Bottom View (Mirrored so RefDes Read Forward) | U3 LTE, J1 USB-C, J6/J8/J3/J_BT1, M1 LRA, SW1-4"),
         ("09_top_assembly_fab.png",       "F.Fab,F.Silkscreen,Edge.Cuts", False, True, 450,
          "Top Assembly & Fab Drawing (F.Fab + F.Silkscreen + Sketched Pads)",
-         "Top View | 177 SMT Placements | RefDes, Pin-1 Markers & DNP Crossouts | 35.10 x 44.80 mm"),
+         "Top View | 183 SMT Placements | RefDes, Pin-1 Markers & DNP Crossouts | 35.10 x 52.50 mm"),
         ("10_bottom_assembly_fab.png",    "B.Fab,B.Silkscreen,Edge.Cuts", True, True,  450,
          "Bottom Assembly & Fab Drawing (B.Fab + B.Silkscreen + Sketched Pads, Mirrored)",
-         "Bottom View (Mirrored Forward-Reading) | 57 SMT Placements | Zero-Solder M1, J_BT1, J_NFC1/2, SPK1 Pads"),
+         "Bottom View (Mirrored Forward-Reading) | 56 SMT Placements | Rev A.1 M1 LRA, 3P J_BT1, SPK1 Pads (0 NFC)"),
     ]
 
     with tempfile.TemporaryDirectory(prefix="charm_review_pdf_") as tmpdir:

@@ -1146,7 +1146,7 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
 
     # SW3 right-edge 3-pos privacy slider opening + full-shutter captive slide track (closes ME-02 + R1 P1-2):
     #   - Outer slot: 6.76 x 2.00 mm (Y=sw3_y+/-3.38=[27.47..34.23], Z=[5.50..7.50]), 0.80 mm outer lip [36.80..37.60]
-    #   - Internal track: X=[35.60..36.80], Y=sw3_y+/-6.95=[23.90..37.80] (+0.80 mm web to SW4 Y<=23.10,
+    #   - Internal track: X=[35.60..36.80], Y=sw3_y+/-6.95=[23.90..37.80] (+0.55 mm web to SW4 pocket Y<=23.35,
     #     +1.07 mm web to S4 dowel socket Y>=38.87!), Z=[5.04..8.40]
     #   - Monolithic 0.96 mm X x 10.30 mm Y keeper (Z=[5.10..8.30]) gives +0.40 mm -Z & +0.80 mm +Z retention and
     #     shutters 100% (0.00 mm^2 hole!) of outer slot across BOTH +/-1.50 mm detents AND +/-1.70 mm WC travel!

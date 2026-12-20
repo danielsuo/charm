@@ -658,6 +658,11 @@ static esp_err_t haptics_init_op(const charm_i2c_ops_t *i2c, void *arg)
         err = write_reg8(i2c, CHARM_I2C_ADDR_DRV2605L, DRV2605_REG_LIB,
                          lra_mode ? CHARM_DRV2605L_LRA_LIB : 0x01u);
     }
+    /* NEW-FW-01: Park U12 DRV2605L in software standby (~5 uA vs 0.50-0.65 mA active idle
+     * while U12.5 EN is tied to +3V3); haptics_play_op() clears MODE=0x00 before GO. */
+    if (err == ESP_OK) {
+        err = write_reg8(i2c, CHARM_I2C_ADDR_DRV2605L, DRV2605_REG_MODE, 0x40u);
+    }
     return err;
 }
 
@@ -672,7 +677,17 @@ esp_err_t charm_haptics_init(const charm_i2c_ops_t *i2c, bool lra_mode)
 static esp_err_t haptics_play_op(const charm_i2c_ops_t *i2c, void *arg)
 {
     uint8_t waveform_id = *(const uint8_t *)arg;
-    esp_err_t err = write_reg8(i2c, CHARM_I2C_ADDR_DRV2605L, DRV2605_REG_WAVESEQ1, waveform_id);
+    /* NEW-FW-01: Clear software standby (MODE[6]=0, internal trigger) before GO=1 so
+     * haptics never remain silently muted after buzz(0, 100) / boot standby (SLOS854D §8.4.1.4). */
+    esp_err_t err = write_reg8(i2c, CHARM_I2C_ADDR_DRV2605L, DRV2605_REG_MODE, 0x00u);
+#if defined(ESP_PLATFORM)
+    if (err == ESP_OK) {
+        vTaskDelay(pdMS_TO_TICKS(1));
+    }
+#endif
+    if (err == ESP_OK) {
+        err = write_reg8(i2c, CHARM_I2C_ADDR_DRV2605L, DRV2605_REG_WAVESEQ1, waveform_id);
+    }
     if (err == ESP_OK) {
         err = write_reg8(i2c, CHARM_I2C_ADDR_DRV2605L, DRV2605_REG_WAVESEQ2, 0x00u);
     }

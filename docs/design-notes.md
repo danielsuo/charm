@@ -1,5 +1,7 @@
 # Flat Muse device — design notes
 
+> **Historical Design Log:** Early architectural exploration log (`v1` flat layout through `Rev A`). For the current signed-off **Charm Rev A.1** (`35.10 × 52.50 × 1.00 mm` 8L PCB, `37.60 × 55.00 × 15.80 mm` Bronto Pebble shell, `400 mAh` `DTP502535`, **zero NFC**) specification, see [`docs/board-spec.md`](board-spec.md) and [`README.md`](../README.md).
+
 _Started Sat Dec 5, 2026 (CIM expo day). Daniel's project: the smallest flat Muse client device — one layer thick, parts laid side by side, not stacked._
 
 ## Concept

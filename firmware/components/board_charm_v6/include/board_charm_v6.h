@@ -101,8 +101,8 @@ extern "C" {
 /* Shared I2C0 & Wired-OR Expander / IMU Wake Interrupts */
 #define CHARM_GPIO_EXP_INT_N         GPIO_NUM_11  /* Wired-OR U15 (0x20) + U26 (0x21) INT#, RTC wake */
 #define CHARM_GPIO_IMU_INT1          GPIO_NUM_13  /* U10 BMI270 INT1 WoM, RTC wake */
-#define CHARM_GPIO_I2C_SCL           GPIO_NUM_14  /* Shared I2C0 400kHz, ext 4.7k PU */
-#define CHARM_GPIO_I2C_SDA           GPIO_NUM_15  /* Shared I2C0 400kHz, ext 4.7k PU */
+#define CHARM_GPIO_I2C_SCL           GPIO_NUM_14  /* Shared I2C0 400kHz, ext 3.6k PU (R28) */
+#define CHARM_GPIO_I2C_SDA           GPIO_NUM_15  /* Shared I2C0 400kHz, ext 3.6k PU (R29) */
 
 /* Cellular Cat-1 bis 2-wire UART1 (via U17 SN74AVC4T774RSVR) & G1 Standalone GNSS UART2 */
 #define CHARM_GPIO_MODEM_TX          GPIO_NUM_16  /* 2-wire UART1 TX -> U17 -> EG800Q-NA */
@@ -272,11 +272,11 @@ extern "C" {
 
 /* Rev A.1 Radio & Cold-Pack Arbiter (kn-039084 v5 §1.3):
  *  - Mutual exclusion: LTE TX inhibited during concurrent Wi-Fi TX or high-volume U9 speaker audio (P_in <= 4.22 W, I_BAT < 1.57 A < 2.0 A J_BT1).
- *  - U6 MAX17048 unloaded V_OCV >= 3450 mV at >= 15.0 C, >= 3700 mV below 15.0 C (U10 BMI270 + U1 temp + U3 AT+QTEMP), battery-present required.
+ *  - U6 MAX17048 unloaded V_OCV >= 3550 mV at >= 15.0 C (Wave 4 PI-P2-03 4-corner V_SYS >= 2.80 V margin), >= 3700 mV below 15.0 C (U10 BMI270 + U1 temp + U3 AT+QTEMP), battery-present required.
  *  - <= 25% 60 s rolling LTE uplink duty cycle on 1C-rated PRT-13851; prefer >= 824 MHz bands (B2/B4/B66/B25/B5/B26) with B12/B13 fallback on B2 BW4GFNX39-15B1.
  *  - F1 B39162B4327P810 (C2650956) widens GNSS passband to full GPS+BDS+GLO+GAL ($PCAS04,7). */
 #define CHARM_BATTERY_PRESENT_MIN_MV     2500u      /* Below 2.50 V (PCM UVLO) treated as battery absent/disconnected */
-#define CHARM_LTE_TX_MIN_OCV_WARM_MV     3450u
+#define CHARM_LTE_TX_MIN_OCV_WARM_MV     3550u
 #define CHARM_LTE_TX_MIN_OCV_COLD_MV     3700u
 #define CHARM_LTE_TX_COLD_THRESH_C_X10   150        /* 15.0 C cold-pack threshold */
 #define CHARM_LTE_TX_MAX_DUTY_PCT        25u        /* <= 25% 60 s rolling LTE uplink duty cycle */

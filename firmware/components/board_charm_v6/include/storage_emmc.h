@@ -30,7 +30,10 @@ charm_emmc_cfg_t charm_emmc_default_cfg(void);
 esp_err_t charm_emmc_validate_cfg(const charm_emmc_cfg_t *cfg);
 esp_err_t charm_emmc_mount(const charm_emmc_cfg_t *cfg);
 void charm_emmc_unmount(void);
+/* Issue JEDEC eMMC CMD7 deselect + CMD5 Sleep before unmounting (saves ~80-150 uA on always-on +3V3). */
+esp_err_t charm_emmc_sleep_and_unmount(void);
 bool charm_emmc_is_mounted(void);
+bool charm_emmc_is_sleeping(void);
 
 #ifdef __cplusplus
 }

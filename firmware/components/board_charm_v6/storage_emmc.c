@@ -20,6 +20,7 @@ static char s_mount_point[32] = CHARM_EMMC_MOUNT_POINT;
 #endif
 
 static bool s_mounted = false;
+static bool s_sleeping = false;
 
 charm_emmc_cfg_t charm_emmc_default_cfg(void)
 {
@@ -87,6 +88,40 @@ esp_err_t charm_emmc_mount(const charm_emmc_cfg_t *cfg)
 #endif
 
     s_mounted = true;
+    s_sleeping = false;
+    return ESP_OK;
+}
+
+esp_err_t charm_emmc_sleep_and_unmount(void)
+{
+    if (!s_mounted) {
+        return ESP_OK;
+    }
+#if defined(ESP_PLATFORM)
+    if (s_card && s_card->host.do_transaction) {
+        /* JEDEC JESD84-B51 §6.6.25: CMD7 (arg=0, deselect -> Stand-by) then CMD5 (Sleep=1 -> Sleep). */
+        sdmmc_command_t desel = {
+            .opcode = 7u,
+            .arg = 0u,
+            .flags = SCF_CMD_AC | SCF_RSP_NONE,
+            .timeout_ms = 200,
+        };
+        (void)s_card->host.do_transaction(s_card->host.slot, &desel);
+
+        sdmmc_command_t sleep_cmd = {
+            .opcode = 5u,
+            .arg = ((uint32_t)s_card->rca << 16) | (1u << 15),
+            .flags = SCF_CMD_AC | SCF_RSP_R1B | SCF_WAIT_BUSY,
+            .timeout_ms = 500,
+        };
+        esp_err_t sleep_err = s_card->host.do_transaction(s_card->host.slot, &sleep_cmd);
+        if (sleep_err != ESP_OK) {
+            ESP_LOGW(TAG, "eMMC CMD5 sleep returned %s; continuing unmount", esp_err_to_name(sleep_err));
+        }
+    }
+#endif
+    charm_emmc_unmount();
+    s_sleeping = true;
     return ESP_OK;
 }
 
@@ -107,4 +142,9 @@ void charm_emmc_unmount(void)
 bool charm_emmc_is_mounted(void)
 {
     return s_mounted;
+}
+
+bool charm_emmc_is_sleeping(void)
+{
+    return s_sleeping;
 }

@@ -1,5 +1,7 @@
 # Charm Rev A (`W1-ZS-290` + `G1` + `S2`) — Gate A Exhaustive Pin, Pad, Edge, Net & Live 8L Quote/Stock Audit
 
+> **Historical Archive Notice (Superseded by Rev A.1):** This Gate A audit covers the earlier **Rev A** (`35.10 × 44.80 mm`, `290 mAh`, with NFC) baseline. For the signed-off **Rev A.1** (`35.10 × 52.50 × 1.00 mm` 8L PCB, `37.60 × 55.00 × 15.80 mm` shell, `400 mAh` `DTP502535`, `83` SKUs / `239` placements, **zero NFC**) manufacturing & checkout spec, see [`hardware/kicad/fab/JLCPCB_ORDER_NOTES.md`](../hardware/kicad/fab/JLCPCB_ORDER_NOTES.md), [`docs/board-spec.md`](board-spec.md), [`docs/BOM.md`](BOM.md), and [`docs/SHOPPING_LIST.md`](SHOPPING_LIST.md).
+
 > **Post-Audit Resolution Status — GATE A GREEN (`3e5bef3` + `5c0fb90`):**
 > This audit was originally executed against commit `8522c4e` and returned a conditional hold for `F-01` (P1) and `F-02` (P2). All blocking findings have since been **resolved and verified**:
 > - **`F-01` (P1 — RESOLVED in `3e5bef3`):** All 10 keepout zones in `hardware/kicad/charm.kicad_pcb` now span all 8 copper layers (`F.Cu, In1.Cu..In6.Cu, B.Cu`), clearing `In6.Cu` solid GND under `ANT2` and `NPTH` holes. Verified by `python3 firmware/tests/test_board_spec_sync.py` (`10x 8L-KO`), `kicad-cli pcb drc` (`0` violations), and [`render_2d_inner_layers.png`](../hardware/kicad/renders/render_2d_inner_layers.png).

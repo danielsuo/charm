@@ -12,6 +12,8 @@
 #include "driver/rtc_io.h"
 #include "esp_log.h"
 #include "esp_sleep.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 
 static const char *TAG = "charm.power";
 #endif
@@ -180,6 +182,15 @@ esp_err_t charm_power_sample_status2(charm_exp_t *exp, charm_exp_t *exp2,
     return ESP_OK;
 }
 
+uint32_t charm_power_sleep_wake_sec(uint32_t requested_sec, bool usb_vbus_present)
+{
+    if (usb_vbus_present &&
+        (requested_sec == 0u || requested_sec > CHARM_POWER_VBUS_SLEEP_WAKE_SEC)) {
+        return CHARM_POWER_VBUS_SLEEP_WAKE_SEC;
+    }
+    return requested_sec;
+}
+
 esp_err_t charm_power_prepare_deep_sleep2(charm_exp_t *exp, charm_exp_t *exp2,
                                           const charm_i2c_ops_t *i2c,
                                           bool enable_imu_wake, bool keep_touch_wake)
@@ -196,7 +207,25 @@ esp_err_t charm_power_prepare_deep_sleep2(charm_exp_t *exp, charm_exp_t *exp2,
             return err2;
         }
     }
-    return charm_exp_prepare_sleep(exp, keep_touch_wake);
+    esp_err_t err = charm_exp_prepare_sleep(exp, keep_touch_wake);
+    if (err != ESP_OK) {
+        return err;
+    }
+    /* NEW-FW-03b: Dropping DISP_PWR_EN discharges +3V3_DISP via U24 200 Ohm QOD (~4 ms),
+     * collapsing R61 on U15 P1.3 (TP_INT_N) 1->0 and latching U15 EXP_INT_N LOW on GPIO11.
+     * Wait for QOD discharge and read both expanders' INPUT ports so EXT1 ANY_LOW never
+     * immediate-re-wakes on a stale rail-collapse interrupt. */
+#if defined(ESP_PLATFORM)
+    if (!keep_touch_wake) {
+        vTaskDelay(pdMS_TO_TICKS(5));
+    }
+#endif
+    uint16_t dummy_in = 0u;
+    (void)charm_exp_read_inputs(exp, &dummy_in);
+    if (exp2 && exp2->initialized) {
+        (void)charm_exp_read_inputs(exp2, &dummy_in);
+    }
+    return ESP_OK;
 }
 
 esp_err_t charm_power_prepare_deep_sleep(charm_exp_t *exp, const charm_i2c_ops_t *i2c,

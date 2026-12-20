@@ -42,6 +42,10 @@ static void configure_direct_gpios(void)
         .intr_type = GPIO_INTR_DISABLE,
     };
     gpio_config(&in_cfg);
+
+    /* NEW-FW-03c: Reclaimed U0RXD (GPIO44 = CAM_HREF) boots with ROM internal ~45k WPU enabled;
+     * disable it so OV5640/DVP power-down does not leak ~58 uA active-idle through HREF. */
+    (void)gpio_pullup_dis(CHARM_GPIO_CAM_HREF);
 }
 #endif
 

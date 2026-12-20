@@ -41,6 +41,7 @@ const charm_product_runtime_t *charm_product_runtime_get(void)
 #include "muse_ui.h"
 #include "power_policy.h"
 #include "psa/crypto.h"
+#include "storage_emmc.h"
 #if CONFIG_BT_NIMBLE_ENABLED
 #include "host/ble_gap.h"
 #include "host/ble_hs.h"
@@ -63,17 +64,19 @@ static charm_gnss_t s_gnss;
 static SemaphoreHandle_t s_gnss_mu = NULL;
 static int64_t s_last_gnss_poll_ms = 0;
 static int64_t s_last_thermal_poll_ms = 0;
+static charm_lte_duty_t s_lte_duty = {0};
 
-/* Pre-wake/pre-power-on Rev A.1 LTE gate (battery-present, V_OCV/cold-pack, Wi-Fi/speaker mutex).
- * Live PPP uplink-TX duty accounting (charm_power_lte_duty_update) and async mid-session audio/radio
- * arbitration are wired on the dedicated radio task during firmware bring-up (never count idle/attach). */
+/* Rev A.1 LTE RF TX gate (battery-present, V_OCV/cold-pack, Wi-Fi/speaker mutex, live <=25% 60 s duty).
+ * Wired continuously via charm_power_lte_duty_update() (NEW-FW-04 / PI-P2-03). */
 static bool charm_runtime_lte_tx_allowed(void *ctx)
 {
     (void)ctx;
     const charm_i2c_ops_t *i2c = (const charm_i2c_ops_t *)board_charm_i2c_ops();
     const charm_audio_t *audio = (const charm_audio_t *)board_charm_audio();
     bool wifi_or_audio = s_radio.wifi_connected || (audio && audio->initialized && audio->amp_enabled);
-    return charm_power_lte_tx_gate_check(i2c, wifi_or_audio, 0u);
+    uint8_t duty_pct = charm_power_lte_duty_update(
+        &s_lte_duty, charm_esp_now_ms(), charm_cellular_is_rf_tx_active(&s_cellular));
+    return charm_power_lte_tx_gate_check(i2c, wifi_or_audio, duty_pct);
 }
 
 static void charm_runtime_gnss_lock(void)
@@ -467,6 +470,7 @@ static unsigned charm_muse_poll_buttons(void)
     if ((now_ms - s_last_gnss_poll_ms) >= 200) {
         s_last_gnss_poll_ms = now_ms;
         bool lte_active = charm_cellular_is_rf_tx_active(&s_cellular);
+        (void)charm_power_lte_duty_update(&s_lte_duty, now_ms, lte_active);
         charm_runtime_gnss_lock();
         if (s_gnss.initialized) {
             (void)charm_gnss_sync_rf_switch(&s_gnss, lte_active);
@@ -587,13 +591,22 @@ static esp_err_t charm_muse_power_off(void)
     charm_exp_t *exp = (charm_exp_t *)board_charm_expander();
     charm_exp_t *exp2 = (charm_exp_t *)board_charm_expander2();
     const charm_i2c_ops_t *i2c = (const charm_i2c_ops_t *)board_charm_i2c_ops();
+    /* NEW-FW-03c: Gracefully power off LTE modem, GNSS, AMOLED display, and sleep eMMC (CMD5) before sleep. */
+    if (s_cellular.initialized && s_cellular.state != CHARM_MODEM_STATE_OFF) {
+        (void)charm_cellular_power_off(&s_cellular);
+    }
     charm_runtime_gnss_lock();
     if (s_gnss.initialized && s_gnss.powered) {
         (void)charm_gnss_power_off(&s_gnss);
     }
     charm_runtime_gnss_unlock();
+    charm_display_safe_off();
+    (void)charm_emmc_sleep_and_unmount();
+    /* NEW-FW-03a: Keep a 45 s periodic RTC wake whenever USB VBUS is present so the
+     * 43.0 / 40.0 C U26 P1.1 CHG_CE thermal inhibit stays active during deep-sleep charging. */
+    bool vbus = board_charm_usb_vbus_present();
     (void)charm_power_prepare_deep_sleep2(exp, exp2, i2c, false, false);
-    return charm_power_enter_deep_sleep(0, false);
+    return charm_power_enter_deep_sleep(charm_power_sleep_wake_sec(0u, vbus), false);
 }
 
 static const muse_board_t s_charm_board = {

@@ -36,6 +36,8 @@ typedef struct {
     bool touch_ft3168;
     int write_count;
     int retired_nfc_accesses;
+    int pca_input_reads;
+    int pca2_input_reads;
 } fake_i2c0_bus_t;
 
 static esp_err_t fake_i2c_write(void *ctx, uint8_t addr7, const uint8_t *tx, size_t tx_len)
@@ -166,6 +168,9 @@ static esp_err_t fake_i2c_write_read(void *ctx, uint8_t addr7,
     fake_i2c0_bus_t *bus = (fake_i2c0_bus_t *)ctx;
     if (addr7 == CHARM_I2C_ADDR_PCA9535 && tx_len == 1) {
         uint8_t reg = tx[0];
+        if (reg == PCA9535_REG_INPUT0) {
+            bus->pca_input_reads++;
+        }
         for (size_t i = 0; i < rx_len && (reg + i) < 8; i++) {
             rx[i] = bus->pca_regs[reg + i];
         }
@@ -177,6 +182,9 @@ static esp_err_t fake_i2c_write_read(void *ctx, uint8_t addr7,
     }
     if (addr7 == CHARM_I2C_ADDR_PCA9535_2 && tx_len == 1) {
         uint8_t reg = tx[0];
+        if (reg == PCA9535_REG_INPUT0) {
+            bus->pca2_input_reads++;
+        }
         for (size_t i = 0; i < rx_len && (reg + i) < 8; i++) {
             rx[i] = bus->pca2_regs[reg + i];
         }
@@ -391,14 +399,21 @@ static void test_pca9535_boot_and_masks(void)
     assert(charm_power_update_chg_thermal_inhibit(&exp2, 410, &chg_inh) == ESP_OK && chg_inh);
     assert(charm_power_update_chg_thermal_inhibit(&exp2, 400, &chg_inh) == ESP_OK && !chg_inh);
     assert((charm_exp_get_output_shadow(&exp2) & CHARM_EXP2_CHG_CE) == 0u);
-    /* Rev A.1 Radio & Cold-Pack Arbiter (kn-039084 v5 §1.3; <= 25% 60 s uplink duty permitted, > 25% blocked). */
-    assert(charm_power_lte_tx_allowed(3450u, 150, true, false, 25u));
-    assert(!charm_power_lte_tx_allowed(3449u, 150, true, false, 0u));
+    /* Rev A.1 Radio & Cold-Pack Arbiter (kn-039084 v5 §1.3 + Wave 4 PI-P2-03 3550 mV warm OCV floor;
+     * <= 25% 60 s uplink duty permitted, > 25% blocked). */
+    assert(charm_power_lte_tx_allowed(3550u, 150, true, false, 25u));
+    assert(!charm_power_lte_tx_allowed(3549u, 150, true, false, 0u));
     assert(!charm_power_lte_tx_allowed(3699u, 149, true, false, 0u));
     assert(charm_power_lte_tx_allowed(3700u, 149, true, false, 0u));
     assert(!charm_power_lte_tx_allowed(4000u, 250, false, false, 0u)); /* USB-only no battery */
     assert(!charm_power_lte_tx_allowed(4000u, 250, true, true, 0u));   /* Wi-Fi / loud speaker mutex */
     assert(!charm_power_lte_tx_allowed(4000u, 250, true, false, 26u)); /* >25% 60s duty cap */
+    /* NEW-FW-03a: VBUS-charging deep-sleep caps RTC wake to <= 45 s for CHG_CE thermal guard. */
+    assert(charm_power_sleep_wake_sec(0u, false) == 0u);
+    assert(charm_power_sleep_wake_sec(0u, true) == CHARM_POWER_VBUS_SLEEP_WAKE_SEC);
+    assert(charm_power_sleep_wake_sec(120u, true) == CHARM_POWER_VBUS_SLEEP_WAKE_SEC);
+    assert(charm_power_sleep_wake_sec(20u, true) == 20u);
+    assert(charm_power_sleep_wake_sec(120u, false) == 120u);
     charm_lte_duty_t duty = {0};
     for (int s = 0; s < 15; s++) {
         (void)charm_power_lte_duty_update(&duty, s * 1000, true);
@@ -457,6 +472,12 @@ static void test_emmc_cfg(void)
            ecfg.d0_gpio == CHARM_GPIO_EMMC_D0);
     ecfg.width_bits = 4u;
     assert(charm_emmc_validate_cfg(&ecfg) == ESP_ERR_INVALID_ARG);
+    /* NEW-FW-03c: eMMC CMD5 sleep-and-unmount transitions cleanly and is idempotent when unmounted. */
+    assert(charm_emmc_mount(NULL) == ESP_OK);
+    assert(charm_emmc_is_mounted() && !charm_emmc_is_sleeping());
+    assert(charm_emmc_sleep_and_unmount() == ESP_OK);
+    assert(!charm_emmc_is_mounted() && charm_emmc_is_sleeping());
+    assert(charm_emmc_sleep_and_unmount() == ESP_OK);
 }
 
 static void test_i2c0_sensors_and_power(void)
@@ -505,9 +526,14 @@ static void test_i2c0_sensors_and_power(void)
     assert(bus.drv_regs[0x1Au] == 0xB6u); /* Rev A.1 M1 LD0832AA-0099F: closed-loop LRA feedback */
     assert(bus.drv_regs[0x1Bu] == 0x90u); /* Rev A.1 M1 LD0832AA-0099F: DRIVE_TIME=16 (235 Hz) */
     assert(bus.drv_regs[0x03u] == 0x06u); /* Rev A.1 M1 LD0832AA-0099F: LRA ROM library 6 */
+    assert(bus.drv_regs[0x01u] == 0x40u); /* NEW-FW-01: boot-parked in software standby (~5 uA) */
     assert(bus.mux_mask == CHARM_I2C_MUX_CH_TOUCH); /* Restored back to active touch channel */
     assert(charm_haptics_play_effect(&ops, 14u) == ESP_OK);
+    assert(bus.drv_regs[0x01u] == 0x00u); /* NEW-FW-01: standby cleared before GO=1 */
     assert(bus.drv_regs[0x04u] == 14u && bus.drv_regs[0x0Cu] == 1u);
+    assert(charm_haptics_standby(&ops) == ESP_OK && bus.drv_regs[0x01u] == 0x40u);
+    assert(charm_haptics_play_effect(&ops, 1u) == ESP_OK);
+    assert(bus.drv_regs[0x01u] == 0x00u && bus.drv_regs[0x04u] == 1u && bus.drv_regs[0x0Cu] == 1u);
     assert(bus.mux_mask == CHARM_I2C_MUX_CH_TOUCH);
 
     /* Negative 0x15 / 0x3C / 0x30 mux isolation check: unrouted (0x00) or dual-open must fail cleanly. */
@@ -692,10 +718,15 @@ static void test_i2c0_sensors_and_power(void)
                                     CHARM_EXP2_CAM_PWDN | CHARM_EXP2_CAM_RST_N |
                                     CHARM_EXP2_RF_SW_GNSS,
                                     0u) == ESP_OK);
+    int u15_reads_before = bus.pca_input_reads;
+    int u26_reads_before = bus.pca2_input_reads;
     assert(charm_power_prepare_deep_sleep2(&exp, &exp2, &ops, true, false) == ESP_OK);
     assert((charm_exp_get_output_shadow(&exp) & CHARM_EXP_GNSS_PWR_EN) == 0u);
     assert((charm_exp_get_output_mask(&exp2) & CHARM_EXP2_GNSS_RST_N) == 0u); /* Hi-Z open-drain in sleep */
     assert(charm_exp_get_output_shadow(&exp2) == CHARM_EXP2_I2C_MUX_RST_N);
+    /* NEW-FW-03b: Post-DISP_PWR_EN INPUT read on both U15 & U26 clears latched EXP_INT_N before EXT1 sleep. */
+    assert(bus.pca_input_reads > u15_reads_before);
+    assert(bus.pca2_input_reads > u26_reads_before);
     charm_i2c0_set_default_mux_mask(CHARM_I2C_MUX_CH_NONE);
     charm_exp_deinit(&exp2);
     charm_exp_deinit(&exp);

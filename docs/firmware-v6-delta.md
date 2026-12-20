@@ -1,5 +1,7 @@
 # Charm Option B Tier 3 (`v6` / **`1.78"` Stacked `W1` Final Rev A + `G1`**) Firmware Delta (`docs/firmware-v6-delta.md`)
 
+> **Historical Archive Notice (Superseded by Rev A.1):** This delta note records the initial `v5 → v6` Rev A firmware transition (including legacy NFC notes since dropped in Rev A.1). For the authoritative **Rev A.1** (`400 mAh` `DTP502535`, `CHG_CE` thermal guard, `3550 mV` warm OCV + live `25%` LTE duty gate, closed-loop LRA haptics, **zero NFC**) firmware contract, see [`docs/firmware-architecture.md`](firmware-architecture.md) and [`firmware/components/board_charm_v6/include/board_charm_v6.h`](../firmware/components/board_charm_v6/include/board_charm_v6.h).
+
 _Defines the hardware-to-firmware seam deltas between Option A (`v5` `docs/firmware-architecture.md` / `board_charm.h`) and Final Rev A (`v6 / 1.78" Stacked W1 + S2 - FP1 + G1`, `docs/board-spec-v6-square.md` `v23`). Target toolchain remains ESP-IDF `v6.0.x` + non-forking `facebookincubator/muse-gadget-sdk` `project.cmake`, synced 1:1 with `charm/firmware/components/board_charm_v6/include/board_charm_v6.h` & `charm_gnss`._
 
 ---

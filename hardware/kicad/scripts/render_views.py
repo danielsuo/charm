@@ -193,8 +193,8 @@ def render_stacked_3d_views():
 
     im = render_faces(
         W, H, bg, faces,
-        "Charm Rev A + G1 — Isometric Exploded Stack (37.6 x 47.3 x 13.35 mm Flush Shell)",
-        "W1-ZS-290 + S2 Hinged 4FF Nano-SIM + 0 FP1 + AT6558R Standalone GPS | 8L 1.00mm ENIG PCB (35.10x44.80mm)",
+        "Charm Rev A.1 — Isometric Exploded Stack (37.60 x 55.00 x 15.80 mm Bronto Pebble Shell)",
+        "400 mAh DTP502535 + Hinged 4FF Nano-SIM + AT6558R GNSS + 0 NFC | 8L 1.00mm ENIG PCB (35.10x52.50mm)",
     )
     draw = ImageDraw.Draw(im)
     f_h = load_font(21, bold=True)
@@ -202,21 +202,21 @@ def render_stacked_3d_views():
     rx = W - 510
     draw.rounded_rectangle([rx, 130, W - 40, 650], radius=14, fill=(255, 255, 255), outline=(203, 213, 225), width=2)
     notes = [
-        ("Z-Stackup (13.35 mm Flush)", True),
+        ("Z-Stackup (15.80 mm Rev A.1)", True),
         ("• Front Shell + 2.5D CG: 1.00 mm", False),
         ("• DO0180FMST08 1.78\" AMOLED: 1.12 mm", False),
         ("• F.Cu Thin Components: <= 0.90 mm", False),
         ("• 8L ENIG PCB (JLC08101H-3313): 1.00mm", False),
         ("• B.Cu Modem + J8 SIM: 2.40 mm", False),
-        ("• BT1 TY552325 290mAh LiPo: 5.50 mm", False),
-        ("• B2 BW4GFNX39 + Rear Wall: 1.43 mm", False),
-        ("  Total Thickness: 13.35 typ / 13.85 max", True),
+        ("• BT1 DTP502535 400mAh LiPo: 5.50 mm", False),
+        ("• B2 BW4GFNX39 + Rear Wall: 2.00 mm", False),
+        ("  Total Thickness: 15.80 mm Bronto Pebble", True),
         ("", False),
-        ("W1-ZS-290 Zero-Solder Deltas", True),
-        ("• +J_BT1 C2845370 JST-SH 1.0mm SMD", False),
-        ("• +M1 C2894731 SMT ERM (east B.Cu bay)", False),
-        ("• +J_NFC1/2 C5221285 pogos -> L_NFC1", False),
-        ("• 234 SMT placements / 81 LCSC codes", False),
+        ("Rev A.1 Hardware Highlights", True),
+        ("• +J_BT1 BM03B-ACHSS-GAN-ETF 3P + RT1", False),
+        ("• +M1 LD0832AA-0099F SMT LRA", False),
+        ("• 0 NFC (U11/L_NFC/J_NFC dropped)", False),
+        ("• 239 SMT placements / 83 LCSC codes", False),
     ]
     y_t = 152
     for txt, is_b in notes:

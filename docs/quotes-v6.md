@@ -1,5 +1,7 @@
 # Charm Option B Tier 3 (`v6` / **`1.78"` Stacked `W1-ZS-290` + `G1` Standalone GPS — 8-Layer `JLC08101H-3313`**) — JLCPCB-Only Pricing Options & Comparison Matrix (`docs/quotes-v6.md`)
 
+> **Historical Archive Notice (Superseded by Rev A.1):** The prose comparison tables below preserve the historical **Rev A** (`35.10 × 44.80 mm`, `81` feeders / `234` placements, `290 mAh`, with NFC) architecture pricing study. For live **Rev A.1** (`35.10 × 52.50 mm`, `83` feeders [`25B+2Pref+56E`] / `239` placements, `400 mAh` `DTP502535`, **zero NFC**, realistic Q5 JLCPCB turnkey `~$877–$907`) pricing and checkout carts, see [`docs/SHOPPING_LIST.md`](SHOPPING_LIST.md) and [`hardware/quotes-v6.csv`](../hardware/quotes-v6.csv).
+
 _Live-verified against JLCPCB 8-layer `JLC08101H-3313` (`1.00 mm` ENIG + POFV + `0.20/0.35 mm` via + `±10%` Impedance) and all `85/85` LCSC SKUs on **2026-12-15 (`2026-12-15T22:55Z..23:25Z`)** for **`Locked Rev A W1-ZS-290 Option 2E`** (`docs/board-spec.md` `v25` + `hardware/bom.csv` + `gen_sch.py` **`81` SMT feeders [`23` Basic + `58` Extended] / `234` SMT placements/bd / `1,155` joints/bd / `0` consignment**, alongside archived 6L `Rev A + G1`, `W1`, `L1a-S1`, & `Opt 1A/2A/2D` rows). Machine-readable ledger: [`hardware/quotes-v6.csv`](../hardware/quotes-v6.csv)._
 
 > **Locked Rev A `W1-ZS-290` 8-Layer Rollup (`JLC08101H-3313` `1.00 mm` ENIG + `$0` Epoxy POFV + `0.20/0.35 mm` Via + `±10%` Impedance, `35.1 × 44.8 mm` PCB in `37.6 × 47.3 × 13.35 mm` 3DP shell):**

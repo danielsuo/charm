@@ -1,9 +1,9 @@
-# Charm Rev A (`W1-ZS-290`) — Human-Reviewable Electrical Pack
+# Charm Rev A.1 — Human-Reviewable Electrical Pack
 
 Generated directly from canonical KiCad 10 sources ([`hardware/kicad/charm.kicad_sch`](../../hardware/kicad/charm.kicad_sch) & [`hardware/kicad/charm.kicad_pcb`](../../hardware/kicad/charm.kicad_pcb)) via [`hardware/kicad/scripts/export_review_pack.py`](../../hardware/kicad/scripts/export_review_pack.py).
 
-- **Board Outline & Stackup:** `35.10 × 44.80 × 1.00 mm` 8-layer **`JLC08101H-3313`**, `ENIG-RoHS`, `$0` Epoxy POFV, `±10%` controlled impedance, `0` ERC errors / `0` warnings ([`erc_report.json`](../../hardware/kicad/fab/erc_report.json)), `0` DRC violations / `0` unconnected ([`drc_report.json`](../../hardware/kicad/fab/drc_report.json)).
-- **Key Mechanical Features:** `9.00 × 9.00 mm` `CAM1` through-cutout `(2.05..11.05, 2.05..11.05)`, `J1` mid-mount USB-C notch `(24.87..34.13, 39.45..46.05)`, `MK1` `Ø0.80 mm` acoustic port `(12.62, 2.59)`, `SW1/SW2/SW4` `Ø0.70 mm` & `SW3` `Ø0.90 mm` alignment peg NPTHs, and `ANT2` `2.4 GHz` all-layer keepout `(28.35..36.35, 1.25..6.40)`.
+- **Board Outline & Stackup:** `35.10 × 52.50 × 1.00 mm` (`R = 1.00 mm` corners) 8-layer **`JLC08101H-3313`**, `ENIG-RoHS` (`2U"`), `$0` Epoxy POFV (IPC-4761 Type VII), `±10%` controlled impedance (`w_RF = 0.150 mm` `50 Ω` CPWG, `w = 0.100 / s = 0.150 mm` `90 Ω` In2.Cu USB diff), `0` ERC errors / `0` warnings ([`erc_report.json`](../../hardware/kicad/fab/erc_report.json)), `0` DRC violations / `0` unconnected ([`drc_report.json`](../../hardware/kicad/fab/drc_report.json)), `0` NFC parts.
+- **Key Mechanical Features:** `9.00 × 9.00 mm` `CAM1` through-cutout `(2.05..11.05, 2.05..11.05)`, `J1` mid-mount USB-C notch `(24.87..34.13, 47.55..53.75)`, `MK1` `Ø0.80 mm` acoustic port `(12.62, 2.59)`, `SW1/SW2/SW4` `Ø0.70 mm` & `SW3` `Ø0.90 mm` alignment peg NPTHs, and `ANT2` (`W3008`) `2.4 GHz` all-layer keepout `(30.35..34.35, 1.25..5.50)`.
 
 ---
 
@@ -11,10 +11,10 @@ Generated directly from canonical KiCad 10 sources ([`hardware/kicad/charm.kicad
 
 | Document | Contents | File |
 |---|---|---|
-| **7-Sheet Hierarchical Schematic PDF** | Sheet 1 Root Architecture + `power_battery`, `mcu_storage`, `cellular_sim`, `display_audio_haptics`, `vision_sensors_nfc`, `gnss` | [**`charm_rev_a_schematic.pdf`**](charm_rev_a_schematic.pdf) |
+| **7-Sheet Hierarchical Schematic PDF** | Sheet 1 Root Architecture + `power_battery`, `mcu_storage`, `cellular_sim`, `display_audio_haptics`, `vision_sensors`, `gnss` (`0` NFC) | [**`charm_rev_a_schematic.pdf`**](charm_rev_a_schematic.pdf) |
 | **8-Layer PCB Vector Plots (10-Page PDF)** | `F.Cu`, `In1.Cu`..`In6.Cu`, `B.Cu`, `F.Silkscreen`, `B.Silkscreen` (each with `Edge.Cuts` + actual drill shapes + title block) | [**`charm_rev_a_pcb_8layer_plots.pdf`**](charm_rev_a_pcb_8layer_plots.pdf) |
-| **Top Assembly / Fab Drawing (PDF)** | `F.Fab` + `F.Silkscreen` + `F.Courtyard` + `Edge.Cuts` w/ sketched pads, pin-1 markers, refdes & DNP crossouts (`177` SMT placements) | [**`charm_rev_a_assembly_top.pdf`**](charm_rev_a_assembly_top.pdf) |
-| **Bottom Assembly / Fab Drawing (PDF)** | Mirrored forward-reading `B.Fab` + `B.Silkscreen` + `B.Courtyard` + `Edge.Cuts` (`57` SMT placements, `M1`, `J_BT1`, `J_NFC1/2`, `SPK1` pads) | [**`charm_rev_a_assembly_bottom.pdf`**](charm_rev_a_assembly_bottom.pdf) |
+| **Top Assembly / Fab Drawing (PDF)** | `F.Fab` + `F.Silkscreen` + `F.Courtyard` + `Edge.Cuts` w/ sketched pads, pin-1 markers, refdes & DNP crossouts (`168` SMT placements) | [**`charm_rev_a_assembly_top.pdf`**](charm_rev_a_assembly_top.pdf) |
+| **Bottom Assembly / Fab Drawing (PDF)** | Mirrored forward-reading `B.Fab` + `B.Silkscreen` + `B.Courtyard` + `Edge.Cuts` (`71` SMT placements, `M1` wire pads, 3P `J_BT1`, `SPK1` spring pads, `13` `TP_*` test pads) | [**`charm_rev_a_assembly_bottom.pdf`**](charm_rev_a_assembly_bottom.pdf) |
 
 ---
 
