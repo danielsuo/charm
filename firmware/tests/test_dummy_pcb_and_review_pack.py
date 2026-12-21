@@ -63,7 +63,7 @@ def _count_pdf_pages(pdf_path: pathlib.Path) -> int:
 class TestDummyPcbAndReviewPack(unittest.TestCase):
     def test_dummy_pcb_manifest_dimensions_and_zero_collisions(self):
         manifest = json.loads((EXPORTS_DIR / "dummy_pcb_manifest.json").read_text())
-        self.assertEqual(manifest["contract_schema"], "charm-rev-a1-wave0-lock/v5")
+        self.assertEqual(manifest["contract_schema"], "charm-rev-a1b-slim-b/v6")
         self.assertEqual(manifest["nfc_envelopes_count"], 0)
         self.assertAlmostEqual(manifest["substrate_mm"][0], 35.10, delta=0.05)
         self.assertAlmostEqual(manifest["substrate_mm"][1], 52.50, delta=0.05)

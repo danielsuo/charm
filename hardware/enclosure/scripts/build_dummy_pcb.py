@@ -11,7 +11,7 @@ Zero hand-typed XY coordinates:
     positions, rotations, Fab graphics, and pads parsed from hardware/kicad/charm.kicad_pcb (0 NFC!).
   - OpenCASCADE B-Rep boolean interference is checked against all solids in
     hardware/enclosure/cad/charm_bronto_pebble_dfm.step (Rev A.1 Bronto Pebble shell) and all
-    off-board modules (DISP1, CAM1, BT1 DTP502535, RT1, SPK1, M1 LD0832, B2 C496569) — 0.000 mm^3.
+    off-board modules (DISP1, CAM1, BT1 EEMB LP402535-PCM, RT1, SPK1, M1 LD0832, B2 C496569) — 0.000 mm^3.
 
 Outputs under hardware/enclosure/exports/:
   - charm_rev_a_dummy_pcb.stl           (full 2-sided 1:1 populated Dummy PCB, Z_min=0.000 mm)
@@ -45,9 +45,9 @@ DFM_STEP_PATH = CAD_DIR / "charm_bronto_pebble_dfm.step"
 EXPORTS_DIR = ENC_DIR / "exports"
 EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
-# Enclosure-frame PCB Z datum (matches Rev A.1 build_bronto_pebble.py: 37.60 x 55.00 x 15.80 mm)
-PCB_Z_F = 3.95  # F.Cu face (display side)
-PCB_Z_B = 4.95  # B.Cu face (battery/rear side; 1.000 mm 8L JLC08101H-3313)
+# Enclosure-frame PCB Z datum (matches Rev A.1b Slim Option B build_bronto_pebble.py: 37.60 x 55.00 x 13.50 mm)
+PCB_Z_F = 4.00  # F.Cu face (display side; 4.00 - 2.82 = 1.180 mm >= 1.13 mm clears U34 SOT-363!)
+PCB_Z_B = 5.00  # B.Cu face (battery/rear side; 1.000 mm 8L JLC08101H-3313)
 PCB_THICKNESS = 1.00
 
 # Mechanically critical component Z heights (mm above mounting surface), keyed by RefDes.
@@ -68,6 +68,9 @@ FCU_HEIGHTS_MM = {
     "U32":      0.90,  # TXU0102DCUR Mic Clock Isolator
     "U23":      0.90,  # TXU0102DCUR Modem Isolator
     "U33":      0.90,  # TXU0202DCUR GNSS UART Isolator
+    "U34":      1.10,  # Rev A.1b TXU0101DCKR SOT-363 I2S WS Isolator @ (30.40, 33.40)
+    "U35":      0.90,  # Rev A.1b TXU0102DCUR CAM_XCLK/CAM_RST_N Isolator @ (3.70, 17.40)
+    "FB2":      0.55,  # Rev A.1b +3V3_GNSS 0402 Ferrite Bead @ (30.25, 45.50)
     "U17":      0.55,  # SN74AVC4T774RSVR SIM Level Shifter
     "U12":      1.10,  # DRV2605LDGST Closed-Loop LRA Haptic Driver (top clear band)
     "U21":      1.15,  # TLV75728PDBVR CAM 2.80V LDO (top clear band)
@@ -87,6 +90,9 @@ BCU_HEIGHTS_MM = {
     "L2":       2.00,  # 1.5uH 3x3mm Buck-Boost Inductor (3V8)
     "U7":       1.00,  # TPS63020 Buck-Boost (3V3)
     "U8":       1.00,  # TPS63020 Buck-Boost (3V8)
+    "C9":       1.25,  # Rev A.1b 22uF 0805 B.Cu U7 Output Cap @ (20.98, 42.50)
+    "R_ISO1":   0.55,  # Rev A.1b 0R 0603 B.Cu +3V3_REG Link @ (21.20, 45.50)
+    "C13":      0.80,  # Rev A.1b 10uF 0603 B.Cu U8 Local VIN Cap @ (21.32, 39.22)
     "ESD_SIM1": 1.10,  # ESDALC6V1W5 beside J8
     "ESD_USB1": 0.60,  # TPD2E2U06DRLR VBUS-free USB ESD
     "U27":      1.15,  # TLV75515PDBVR CAM 1.50V LDO
@@ -98,12 +104,12 @@ BCU_HEIGHTS_MM = {
 }
 
 # Special-geometry B.Cu mechanical parts (XY strictly from charm.kicad_pcb; zero NFC!):
-# - J1: Mid-mount USB-C (MC-109-C16-EP16 C22374573, 3.16 mm shell, true Z_center=4.93 -> Z=3.35..6.51)
+# - J1: Mid-mount USB-C (MC-109-C16-EP16 C22374573, 3.16 mm shell, true Z_center=4.98 -> Z=3.40..6.56)
 # - SW1/SW2/SW4: EVQP7C01P right-edge tactile switches (1.35 mm tall + actuator stem X=36.62)
 # - SW3: K3-1311S-F1 3-pos right-edge privacy slider (1.40 mm tall + actuator knob X=35.05..36.55)
 # - SPK1 & M1: Off-board loose parts (0.20 mm engraved pad recesses for SPK1 spring contacts & M1 wire lands)
 J1_HEIGHT_MM = 3.16
-J1_Z_CENTER = 4.93
+J1_Z_CENTER = 4.98
 SW_TACT_HEIGHT_MM = 1.35
 SW3_HEIGHT_MM = 1.40
 SPK1_PAD_RECESS_DEPTH_MM = 0.20  # Engraved SPK1 & M1 pad markers (0.000 mm^3 overlap w/ real parts)
@@ -515,25 +521,32 @@ def build_dummy_pcb_solids(pcb_1mm, footprints):
         "height_mm": -SPK1_PAD_RECESS_DEPTH_MM,
     })
 
-    # Fuse B.Cu-only dry-fit solid (flat F.Cu face at Z=PCB_Z_F -> 100% support-free!)
+    # Fuse B.Cu-only solid (raw includes full sunken J1 for dummy_full; flat variant trims J1 at Z>=PCB_Z_F
+    # so the entire ~1,650 mm^2 flat F.Cu broad face sits dead-flat on Z=0.000 mm — closes P2-M4 / C3!)
     print(f"  Fusing {len(bcu_solids)} B.Cu component/connector envelopes onto 1.00 mm PCB substrate...")
-    dummy_bcu_flat = pcb_1mm
+    dummy_bcu_raw = pcb_1mm
     for rname, s in bcu_solids:
-        fused = dummy_bcu_flat.fuse(s)
+        fused = dummy_bcu_raw.fuse(s)
         sols = fused.solids()
-        assert len(sols) == 1 and sols[0].is_valid and sols[0].volume > dummy_bcu_flat.volume - 0.1, (
+        assert len(sols) == 1 and sols[0].is_valid and sols[0].volume > dummy_bcu_raw.volume - 0.1, (
             f"B.Cu fuse failed on {rname}: n={len(sols)}, valid={sols[0].is_valid if sols else None}"
         )
-        dummy_bcu_flat = sols[0]
+        dummy_bcu_raw = sols[0]
     for rname, rsol in spk_recesses:
-        cut = dummy_bcu_flat - rsol
+        cut = dummy_bcu_raw - rsol
         sols = cut.solids()
         assert len(sols) == 1 and sols[0].is_valid, f"SPK1 pad recess cut failed on {rname}"
-        dummy_bcu_flat = sols[0]
+        dummy_bcu_raw = sols[0]
 
-    # Fuse F.Cu envelopes onto dummy_bcu_flat -> Full 2-sided 1:1 populated Dummy PCB
+    # Trim J1's -Z protrusion below F.Cu on dummy_bcu_flat so F.Cu rests 100% flat on the print bed (0 support!)
+    flat_cut = dummy_bcu_raw - box_at(-10.0, -10.0, -10.0, 60.0, 70.0, PCB_Z_F)
+    flat_sols = flat_cut.solids()
+    assert len(flat_sols) == 1 and flat_sols[0].is_valid, "dummy_bcu_flat F.Cu bed-plane trim failed"
+    dummy_bcu_flat = flat_sols[0]
+
+    # Fuse F.Cu envelopes onto dummy_bcu_raw -> Full 2-sided 1:1 populated Dummy PCB (keeps true sunken J1!)
     print(f"  Fusing {len(fcu_solids)} F.Cu IC/connector envelopes for full 2-sided 1:1 Dummy PCB...")
-    dummy_full = dummy_bcu_flat
+    dummy_full = dummy_bcu_raw
     for rname, s in fcu_solids:
         fused = dummy_full.fuse(s)
         sols = fused.solids()
@@ -550,10 +563,11 @@ def build_dummy_pcb_solids(pcb_1mm, footprints):
 # ---------------------------------------------------------------------------
 # 3. Export Watertight STLs & Bambu X1C .3mf Projects
 # ---------------------------------------------------------------------------
-def export_and_validate_stl(shape, out_path: pathlib.Path, zero_z=True):
-    """Export solid to binary STL seated flush at Z_min = 0.000 mm and verify watertightness."""
-    bb = shape.bounding_box()
-    shifted = shape.move(bd.Location((-bb.min.X, -bb.min.Y, -bb.min.Z if zero_z else 0.0)))
+def export_and_validate_stl(shape, out_path: pathlib.Path, zero_z=True, flip_x_180=False):
+    """Export solid to binary STL seated flush at Z_min = 0.000 mm and verify watertightness + broad-face bed contact."""
+    work = shape.rotate(bd.Axis.X, 180.0) if flip_x_180 else shape
+    bb = work.bounding_box()
+    shifted = work.move(bd.Location((-bb.min.X, -bb.min.Y, -bb.min.Z if zero_z else 0.0)))
     bd.export_stl(shifted, str(out_path), tolerance=0.04, angular_tolerance=0.20)
     mesh = trimesh.load_mesh(str(out_path), force="mesh")
     # Re-zero Z exactly at float32 vertex precision if needed
@@ -562,6 +576,11 @@ def export_and_validate_stl(shape, out_path: pathlib.Path, zero_z=True):
         mesh.apply_translation([0.0, 0.0, -z_min])
         mesh.export(str(out_path))
         mesh = trimesh.load_mesh(str(out_path), force="mesh")
+
+    # Compute broad-face bed contact area (triangles resting flat on Z <= 0.02 mm with -Z normal)
+    tri_z_max = mesh.vertices[mesh.faces][:, :, 2].max(axis=1)
+    bed_mask = (tri_z_max <= 0.02) & (mesh.face_normals[:, 2] < -0.95)
+    bed_contact_mm2 = round(float(mesh.area_faces[bed_mask].sum()), 2)
 
     _, edge_cnts = np.unique(mesh.edges_sorted, axis=0, return_counts=True)
     open_edges = int((edge_cnts == 1).sum())
@@ -575,6 +594,8 @@ def export_and_validate_stl(shape, out_path: pathlib.Path, zero_z=True):
         "is_watertight": wt,
         "open_edges": open_edges,
         "non_manifold_edges": non_manifold_edges,
+        "bed_contact_area_mm2": bed_contact_mm2,
+        "flipped_bcu_down": bool(flip_x_180),
         "bounds_mm": {
             "x": [round(float(mesh.bounds[0][0]), 4), round(float(mesh.bounds[1][0]), 4)],
             "y": [round(float(mesh.bounds[0][1]), 4), round(float(mesh.bounds[1][1]), 4)],
@@ -587,12 +608,12 @@ def export_and_validate_stl(shape, out_path: pathlib.Path, zero_z=True):
     }
     assert stats["is_watertight"], f"{out_path.name} is NOT watertight!"
     assert stats["open_edges"] == 0 and stats["non_manifold_edges"] == 0, f"{out_path.name} has non-manifold edges!"
+    assert bed_contact_mm2 >= 200.0, f"{out_path.name} bed contact too small: {bed_contact_mm2} mm^2 < 200 mm^2!"
     if zero_z:
         assert abs(stats["bounds_mm"]["z"][0]) < 1e-3, f"{out_path.name} Z_min={stats['bounds_mm']['z'][0]} != 0!"
     print(
         f"  STL {out_path.name:38s}: tris={stats['triangles']:6d} wt={stats['is_watertight']} "
-        f"non_man={stats['non_manifold_edges']} size={stats['size_mm']} Z_min={stats['bounds_mm']['z'][0]:.4f} "
-        f"vol={stats['volume_mm3']:.1f}mm3"
+        f"non_man={stats['non_manifold_edges']} bed={bed_contact_mm2:6.1f}mm2 size={stats['size_mm']} Z_min={stats['bounds_mm']['z'][0]:.4f}"
     )
     return mesh, stats
 
@@ -948,11 +969,15 @@ def validate_3mf(path: pathlib.Path, expected_mesh_count: int):
             assert wt and non_man == 0, f"{path.name}:{name} not watertight (wt={wt}, non_man={non_man})"
             assert verts[:, 0].min() >= 5.0 and verts[:, 0].max() <= 251.0, f"{path.name}:{name} out of X1C X bounds"
             assert verts[:, 1].min() >= 5.0 and verts[:, 1].max() <= 251.0, f"{path.name}:{name} out of X1C Y bounds"
+            tri_z_max = verts[faces][:, :, 2].max(axis=1)
+            bed_mask = (tri_z_max <= 0.02) & (tm.face_normals[:, 2] < -0.95)
+            bed_area = round(float(tm.area_faces[bed_mask].sum()), 2)
             mesh_reports.append({
                 "name": name,
                 "triangles": int(len(faces)),
                 "z_min_mm": round(z_min, 4),
                 "z_max_mm": round(float(verts[:, 2].max()), 3),
+                "bed_contact_area_mm2": bed_area,
                 "is_watertight": wt,
                 "non_manifold_edges": non_man,
             })
@@ -1027,12 +1052,14 @@ def main():
     print("5. Exporting watertight STLs under hardware/enclosure/exports/...")
     meshes = {}
     stl_stats = {}
-    for name, solid in [
-        ("charm_rev_a_dummy_pcb", dummy_full),
-        ("charm_rev_a_dummy_pcb_bcu_flat", dummy_bcu_flat),
-        ("charm_rev_a_dummy_pcb_bare_shim", bare_shim),
+    # P2-M4 / C3: dummy_full flips 180 deg around X so U3's flat 280 mm^2 shield rests dead-flat on Z=0;
+    # dummy_bcu_flat and bare_shim rest with their entire ~1,650 mm^2 flat F.Cu broad face on Z=0!
+    for name, solid, flip_x in [
+        ("charm_rev_a_dummy_pcb", dummy_full, True),
+        ("charm_rev_a_dummy_pcb_bcu_flat", dummy_bcu_flat, False),
+        ("charm_rev_a_dummy_pcb_bare_shim", bare_shim, False),
     ]:
-        mesh, stats = export_and_validate_stl(solid, EXPORTS_DIR / f"{name}.stl", zero_z=True)
+        mesh, stats = export_and_validate_stl(solid, EXPORTS_DIR / f"{name}.stl", zero_z=True, flip_x_180=flip_x)
         meshes[name] = mesh
         stl_stats[name] = stats
 
@@ -1051,7 +1078,7 @@ def main():
 
     manifest = {
         "pcb_source": "hardware/kicad/charm.kicad_pcb + hardware/kicad/fab/charm-rev-a1.step",
-        "contract_schema": "charm-rev-a1-wave0-lock/v5",
+        "contract_schema": "charm-rev-a1b-slim-b/v6",
         "nfc_envelopes_count": 0,
         "substrate_mm": [round(bb_pcb.size.X, 4), round(bb_pcb.size.Y, 4), round(bb_pcb.size.Z, 4)],
         "edge_cuts_mm": [round(edge_w, 4), round(edge_h, 4)],

@@ -1,12 +1,12 @@
 {
-  "concept": "Concept A \u2014 Bronto Pebble (Rev A.1 Wave 3 DFM Rebuild, 0 NFC)",
-  "contract_schema": "charm-rev-a1-wave0-lock/v5",
-  "pcb_source_commit": "40c03435e862e50df76eb155e9aacefb8ca35eb0",
+  "concept": "Concept A \u2014 Bronto Pebble (Rev A.1b Slim Option B DFM Rebuild, 0 NFC)",
+  "contract_schema": "charm-rev-a1b-slim-b/v6",
+  "pcb_source_commit": "a8fa85465af67be58a738c4286914d2fa6b04db9",
   "pcb_stackup": "JLC08101H-3313 8-layer 1.00 mm ENIG (35.10 x 52.50 mm, R=1.00 mm corners)",
-  "architecture": "Rev A.1 Zero-NFC (DTP502535/PRT-13851 400mAh + RT1 pouch NTC + JST ACH 3P, rear-lid M1 LD0832AA-0099F LRA @ (32.275,23.50), straight 40.1mm west B2 C496569, J4 @ (18.80,13.67), 4x M1.6 brass heat-sets)",
+  "architecture": "Rev A.1b Slim Option B Zero-NFC (EEMB LP402535-PCM 320/300mAh UL1642/62133-2 + RT1 pouch NTC + JST ACH 3P, rear-lid M1 LD0832AA-0099F LRA @ (32.275,23.50), straight 40.1mm west B2 C496569 + 3x east coax guides, J4 @ (18.80,13.67), 4x McMaster 92000A004 M1.6x6 Phillips + 92120A150 M1.6x3 brass heat-sets)",
   "kicad_pcb_datums": {
     "pcb_path": "hardware/kicad/charm.kicad_pcb",
-    "pcb_sha256": "0de3f00aa67dc89bbe9ee231356975327a3ce9ee9475fb636c7390b637e17b27",
+    "pcb_sha256": "06b8e49f87e4a8cdc2d69e6758a600c4d19f085ea8966ddb35d558783cbfd343",
     "pcb_bbox_xy": [
       1.25,
       1.25,
@@ -193,18 +193,18 @@
   },
   "wave2_step_audit": {
     "step_path": "hardware/kicad/fab/charm-rev-a1.step",
-    "step_sha256": "d109622fa5fe265878c00235746b40ab1dc9f372db4793c003cd9c756df9189b",
-    "transform": "rotate(Axis.X, 180.0) then translate((0, 0, 4.905))",
-    "z_shift_mm": 4.905,
-    "total_solids": 245,
-    "component_solids_count": 244,
-    "fcu_solids_count": 168,
+    "step_sha256": "ff83e18a902fa8b145575dfd774c4d83ca02087ab642aef72606a0087ff996a9",
+    "transform": "rotate(Axis.X, 180.0) then translate((0, 0, 4.955))",
+    "z_shift_mm": 4.955,
+    "total_solids": 253,
+    "component_solids_count": 252,
+    "fcu_solids_count": 176,
     "bcu_solids_count": 76,
-    "fcu_min_z_mm": 2.76,
-    "bcu_max_z_mm": 7.39,
+    "fcu_min_z_mm": 2.81,
+    "bcu_max_z_mm": 7.44,
     "key_step_bboxes": {
       "pcb_substrate": {
-        "solid_index": 244,
+        "solid_index": 252,
         "x": [
           1.25,
           36.35
@@ -214,13 +214,13 @@
           53.75
         ],
         "z": [
-          3.995,
-          4.905
+          4.045,
+          4.955
         ],
         "volume_mm3": 1544.02
       },
       "SW3_knob": {
-        "solid_index": 175,
+        "solid_index": 183,
         "x": [
           35.05,
           36.55
@@ -230,12 +230,12 @@
           31.5
         ],
         "z": [
-          5.19,
-          6.19
+          5.24,
+          6.24
         ]
       },
       "SW3_body": {
-        "solid_index": 174,
+        "solid_index": 182,
         "x": [
           32.35,
           35.05
@@ -245,12 +245,12 @@
           36.1
         ],
         "z": [
-          4.99,
-          6.39
+          5.04,
+          6.44
         ]
       },
       "SW1_stem": {
-        "solid_index": 203,
+        "solid_index": 211,
         "x": [
           36.02,
           36.62
@@ -260,12 +260,12 @@
           10.35
         ],
         "z": [
-          5.24,
-          6.09
+          5.29,
+          6.14
         ]
       },
       "SW2_stem": {
-        "solid_index": 200,
+        "solid_index": 208,
         "x": [
           36.02,
           36.62
@@ -275,12 +275,12 @@
           16.45
         ],
         "z": [
-          5.24,
-          6.09
+          5.29,
+          6.14
         ]
       },
       "SW4_stem": {
-        "solid_index": 219,
+        "solid_index": 227,
         "x": [
           36.02,
           36.62
@@ -290,12 +290,12 @@
           22.55
         ],
         "z": [
-          5.24,
-          6.09
+          5.29,
+          6.14
         ]
       },
       "J1_usbc": {
-        "solid_index": 172,
+        "solid_index": 180,
         "x": [
           25.03,
           33.97
@@ -305,12 +305,12 @@
           53.915
         ],
         "z": [
-          4.06,
-          7.22
+          4.11,
+          7.27
         ]
       },
       "J4_b2b": {
-        "solid_index": 116,
+        "solid_index": 121,
         "x": [
           14.2,
           23.4
@@ -320,12 +320,12 @@
           15.15
         ],
         "z": [
-          3.21,
-          3.91
+          3.26,
+          3.96
         ]
       },
       "J6_cam": {
-        "solid_index": 230,
+        "solid_index": 238,
         "x": [
           2.6,
           18.4
@@ -335,12 +335,12 @@
           16.285
         ],
         "z": [
-          4.99,
-          6.49
+          5.04,
+          6.54
         ]
       },
       "J8_sim": {
-        "solid_index": 225,
+        "solid_index": 233,
         "x": [
           2.78,
           13.98
@@ -350,12 +350,12 @@
           52.95
         ],
         "z": [
-          4.99,
-          6.39
+          5.04,
+          6.44
         ]
       },
       "J_BT1": {
-        "solid_index": 220,
+        "solid_index": 228,
         "x": [
           16.1,
           22.1
@@ -365,12 +365,12 @@
           52.75
         ],
         "z": [
-          4.99,
-          6.39
+          5.04,
+          6.44
         ]
       },
       "J3_ufl": {
-        "solid_index": 241,
+        "solid_index": 249,
         "x": [
           29.0,
           31.0
@@ -380,12 +380,12 @@
           10.12
         ],
         "z": [
-          5.44,
-          6.24
+          5.49,
+          6.29
         ]
       },
       "U3_modem": {
-        "solid_index": 215,
+        "solid_index": 223,
         "x": [
           8.6,
           24.4
@@ -395,12 +395,12 @@
           35.15
         ],
         "z": [
-          4.99,
-          7.39
+          5.04,
+          7.44
         ]
       },
       "U5_chg": {
-        "solid_index": 167,
+        "solid_index": 175,
         "x": [
           15.05,
           18.05
@@ -410,12 +410,12 @@
           47.95
         ],
         "z": [
-          2.91,
-          3.91
+          2.96,
+          3.96
         ]
       },
       "ANT2": {
-        "solid_index": 84,
+        "solid_index": 88,
         "x": [
           30.75,
           33.95
@@ -425,12 +425,12 @@
           3.25
         ],
         "z": [
-          2.81,
-          3.91
+          2.86,
+          3.96
         ]
       },
       "MK1_mic": {
-        "solid_index": 150,
+        "solid_index": 157,
         "x": [
           11.295,
           13.945
@@ -440,37 +440,40 @@
           5.05
         ],
         "z": [
-          2.93,
-          3.91
+          2.98,
+          3.96
         ]
       }
     },
     "j1_step_note": "J1 external port is centered on true C22374573 datasheet J1_Z_CENTER=4.93 mm (Z=[3.35,6.51], 1.60 mm sunken mid-mount); an internal 0.13 mm rear pocket (Y<=53.98) also clears Wave 2 STEP solid J1_usbc (gen_3dmodels.py z0=-0.93 -> Z=[4.06,7.22], Y_max=53.915) with 0.000 mm^3 overlap while retaining >=0.80 mm solid south wall."
   },
   "dfm": {
-    "contract_schema": "charm-rev-a1-wave0-lock/v5",
+    "contract_schema": "charm-rev-a1b-slim-b/v6",
     "core_xy_mm": [
       37.6,
       55.0
     ],
-    "outer_z_mm": 15.8,
-    "inner_rear_z_mm": 14.6,
-    "split_z_mm": 3.95,
+    "outer_z_mm": 13.5,
+    "inner_rear_z_mm": 12.45,
+    "split_z_mm": 4.0,
     "pcb_z_span_mm": [
-      3.95,
-      4.95
+      4.0,
+      5.0
     ],
     "structural_side_wall_mm": 1.15,
     "corner_wall_45deg_main_mm": 1.15,
     "corner_wall_45deg_pcb_z_mm": 0.823,
-    "rear_wall_solid_mm": 1.2,
-    "rear_wall_behind_inlay_mm": 0.95,
-    "rear_wall_behind_b2_lip_mm": 0.95,
+    "rear_wall_solid_mm": 1.05,
+    "rear_wall_behind_inlay_mm": 0.81,
+    "inlay_depth_mm": 0.24,
+    "rear_wall_behind_b2_lip_mm": 0.83,
     "west_wall_behind_b2_mm": 0.9,
+    "front_bezel_ledge_min_mm": 0.85,
+    "disp_se_touch_fpc_to_pcb_z_f_mm": 1.18,
     "min_local_pocket_wall_mm": 0.8,
-    "min_boss_annular_wall_mm": 1.005,
+    "min_boss_annular_wall_mm": 1.09,
     "min_dowel_socket_wall_mm": 0.87,
-    "min_cbore_wall_mm": 1.55,
+    "min_cbore_wall_mm": 1.4,
     "lanyard_min_wall_mm": 1.5,
     "lanyard_bore_dia_mm": 2.2,
     "lanyard_center_xy_mm": [
@@ -484,9 +487,9 @@
     "envelope_with_lugs_mm": [
       47.05,
       65.5,
-      15.8
+      13.5
     ],
-    "j1_z_center_mm": 4.93,
+    "j1_z_center_mm": 4.98,
     "j1_aperture_wh_mm": [
       9.44,
       3.66
@@ -495,24 +498,33 @@
       12.8,
       7.4
     ],
+    "j1_overmold_relief_depth_mm": 0.35,
     "cam1_quartz_z_span_mm": [
-      14.8,
-      15.8
+      12.5,
+      13.5
     ],
-    "cam1_quartz_stop_shelf_z_mm": 0.88,
+    "cam1_quartz_stop_shelf_z_mm": 0.83,
     "cam1_quartz_stop_lip_radial_mm": 0.5,
     "cam1_clear_bore_dia_mm": 7.0,
     "cam1_trim_radial_wall_mm": 0.82,
     "cam1_trim_axial_wall_mm": 0.8,
-    "cam1_trim_backing_wall_mm": 1.1,
+    "cam1_trim_backing_wall_mm": 1.05,
     "cam1_baffle_id_od_mm": [
       6.8,
       8.5
     ],
+    "cam1_baffle_flange_xy_mm": [
+      8.5,
+      8.5
+    ],
+    "cam1_baffle_flange_z_mm": [
+      9.44,
+      10.26
+    ],
     "cam1_baffle_radial_wall_mm": 0.85,
     "cam1_baffle_z_span_mm": [
-      11.75,
-      13.84
+      9.44,
+      11.59
     ],
     "cam1_turret_socket_dia_mm": 8.7,
     "cam1_turret_base_cradle_mm": [
@@ -520,13 +532,18 @@
       8.7
     ],
     "sw3_keeper_x_wall_mm": 0.96,
-    "sw3_keeper_len_y_mm": 10.3,
-    "sw3_nub_min_wall_mm": 0.83,
-    "sw3_cap_retention_z_bot_mm": 0.4,
-    "sw3_cap_retention_z_top_mm": 0.8,
-    "sw3_cap_retention_z_per_side_mm": 0.4,
+    "sw3_keeper_len_y_mm": 10.5,
+    "sw3_track_free_travel_mm": 2.0,
+    "sw3_nub_min_wall_mm": 0.95,
+    "sw3_cap_retention_z_bot_mm": 0.3,
+    "sw3_cap_retention_z_top_mm": 0.7,
+    "sw3_cap_retention_z_per_side_mm": 0.3,
     "sw3_socket_engagement_step_mm": 0.79,
     "sw3_socket_engagement_f1_2mm": 1.29,
+    "spk1_chimney_rim_z_mm": 8.4,
+    "spk1_poron_gap_mm": 0.7,
+    "spk1_poron_compression_pct": 30.0,
+    "spk1_sealing_land_mm": 0.8,
     "spk1_grille_holes": 15,
     "spk1_grille_centers_xy": [
       [
@@ -598,13 +615,15 @@
       12.62,
       2.59
     ],
-    "mk1_duct_dia_mm": 1.0,
-    "mk1_duct_z_mm": 6.7,
+    "mk1_duct_dia_mm": 0.8,
+    "mk1_duct_z_mm": 6.65,
     "mk1_boss_floor_wall_mm": 0.8,
     "mk1_boss_z_span_mm": [
-      5.4,
-      14.6
+      5.45,
+      12.45
     ],
+    "mk1_poron_nominal_mm": 0.65,
+    "mk1_poron_gap_mm": 0.45,
     "m1_cradle_center_xy": [
       32.275,
       23.5
@@ -617,17 +636,19 @@
       11.6,
       1.15,
       51.7,
-      3.98,
-      14.6
+      4.03,
+      12.45
     ],
     "b2_lid_lip_recess_xyz": [
       0.9,
       11.6,
-      5.5,
+      7.2,
       51.7,
-      14.6,
-      14.85
+      12.45,
+      12.67
     ],
+    "coax_stowage_guides": 3,
+    "bt1_sku": "EEMB LP402535-PCM (320 mAh nom / 300 mAh min, UL1642/62133-2 MH20555)",
     "bt1_bay_inner_xy": [
       1.45,
       12.55,
@@ -637,87 +658,91 @@
     "bt1_rib_wall_mm": 0.8,
     "pcb_front_datum_shelves": 7,
     "pcb_rear_holddowns": 5,
-    "fasteners": "4x M1.6x6.0 mm stainless ISO14583 Torx T5 into 4x M1.6x2.5xOD2.5 mm brass heat-set inserts (2.40 mm = 1.50D engagement) + 4x D4.36 mm integral shear dowels (>=0.87 mm 360-deg socket wall)",
+    "fasteners": "4x McMaster 92000A004 M1.6x6.0 mm 18-8 SS Pan Head Phillips (No. 0, HD 3.20 x HH 1.40) into 4x McMaster 92120A150 M1.6x3.0 mm brass heat-set inserts (pilot D2.18 mm <= 2.20 mm max, 1.09 mm annular wall, 3.00 mm = 1.88D engagement, 0.60 mm bottoming margin) + 4x D4.36 mm integral shear dowels (>=0.87 mm 360-deg socket wall)",
     "fastener_audit": {
       "m16_s1_nw_crest": {
         "center_xy_mm": [
           6.8,
           -2.05
         ],
-        "screw_sku": "HW-01 M1.6x6.0mm ISO14583 Torx T5",
-        "insert_sku": "HW-02 M1.6x2.5xOD2.5mm Brass Heat-Set",
+        "screw_sku": "HW-01 McMaster 92000A004 M1.6x6.0mm 18-8 SS Pan Head Phillips (No. 0)",
+        "insert_sku": "HW-02 McMaster 92120A150 M1.6x3.0mm Brass Heat-Set (<=2.20mm hole)",
         "shank_mm": 6.0,
-        "engagement_mm": 2.4,
-        "engagement_diameters": 1.5,
-        "boss_annular_wall_mm": 1.005,
+        "engagement_mm": 3.0,
+        "engagement_diameters": 1.88,
+        "bottoming_margin_mm": 0.6,
+        "boss_annular_wall_mm": 1.09,
         "dowel_sock_outer_wall_mm": 0.87,
         "dowel_sock_inner_wall_to_cav_mm": 0.87,
-        "cbore_outer_wall_mm": 1.55,
-        "cbore_inner_wall_to_cav_mm": 1.55,
+        "cbore_outer_wall_mm": 1.4,
+        "cbore_inner_wall_to_cav_mm": 1.4,
         "blind_floor_mm": 1.15,
-        "clamp_web_mm": 3.5,
-        "ant2_keepout_metal_clear_mm": 22.28,
-        "b2_fpc_metal_clear_mm": 12.21
+        "clamp_web_mm": 2.9,
+        "ant2_keepout_metal_clear_mm": 22.18,
+        "b2_fpc_metal_clear_mm": 12.05
       },
       "m16_s2_s_tail": {
         "center_xy_mm": [
           17.5,
           57.05
         ],
-        "screw_sku": "HW-01 M1.6x6.0mm ISO14583 Torx T5",
-        "insert_sku": "HW-02 M1.6x2.5xOD2.5mm Brass Heat-Set",
+        "screw_sku": "HW-01 McMaster 92000A004 M1.6x6.0mm 18-8 SS Pan Head Phillips (No. 0)",
+        "insert_sku": "HW-02 McMaster 92120A150 M1.6x3.0mm Brass Heat-Set (<=2.20mm hole)",
         "shank_mm": 6.0,
-        "engagement_mm": 2.4,
-        "engagement_diameters": 1.5,
-        "boss_annular_wall_mm": 1.005,
+        "engagement_mm": 3.0,
+        "engagement_diameters": 1.88,
+        "bottoming_margin_mm": 0.6,
+        "boss_annular_wall_mm": 1.09,
         "dowel_sock_outer_wall_mm": 0.87,
         "dowel_sock_inner_wall_to_cav_mm": 0.87,
-        "cbore_outer_wall_mm": 1.55,
-        "cbore_inner_wall_to_cav_mm": 1.55,
+        "cbore_outer_wall_mm": 1.4,
+        "cbore_inner_wall_to_cav_mm": 1.4,
         "blind_floor_mm": 1.15,
-        "clamp_web_mm": 3.5,
-        "ant2_keepout_metal_clear_mm": 51.63,
-        "b2_fpc_metal_clear_mm": 11.64
+        "clamp_web_mm": 2.9,
+        "ant2_keepout_metal_clear_mm": 51.53,
+        "b2_fpc_metal_clear_mm": 10.01
       },
       "m16_s3_n_dorsal": {
         "center_xy_mm": [
           19.6,
           -2.05
         ],
-        "screw_sku": "HW-01 M1.6x6.0mm ISO14583 Torx T5",
-        "insert_sku": "HW-02 M1.6x2.5xOD2.5mm Brass Heat-Set",
+        "screw_sku": "HW-01 McMaster 92000A004 M1.6x6.0mm 18-8 SS Pan Head Phillips (No. 0)",
+        "insert_sku": "HW-02 McMaster 92120A150 M1.6x3.0mm Brass Heat-Set (<=2.20mm hole)",
         "shank_mm": 6.0,
-        "engagement_mm": 2.4,
-        "engagement_diameters": 1.5,
-        "boss_annular_wall_mm": 1.005,
+        "engagement_mm": 3.0,
+        "engagement_diameters": 1.88,
+        "bottoming_margin_mm": 0.6,
+        "boss_annular_wall_mm": 1.09,
         "dowel_sock_outer_wall_mm": 0.87,
         "dowel_sock_inner_wall_to_cav_mm": 0.87,
-        "cbore_outer_wall_mm": 1.55,
-        "cbore_inner_wall_to_cav_mm": 1.55,
+        "cbore_outer_wall_mm": 1.4,
+        "cbore_inner_wall_to_cav_mm": 1.4,
         "blind_floor_mm": 1.15,
-        "clamp_web_mm": 3.5,
-        "ant2_keepout_metal_clear_mm": 9.75,
-        "b2_fpc_metal_clear_mm": 18.12
+        "clamp_web_mm": 2.9,
+        "ant2_keepout_metal_clear_mm": 9.65,
+        "b2_fpc_metal_clear_mm": 16.84
       },
       "m16_s4_e_flank": {
         "center_xy_mm": [
           39.65,
           41.2
         ],
-        "screw_sku": "HW-01 M1.6x6.0mm ISO14583 Torx T5",
-        "insert_sku": "HW-02 M1.6x2.5xOD2.5mm Brass Heat-Set",
+        "screw_sku": "HW-01 McMaster 92000A004 M1.6x6.0mm 18-8 SS Pan Head Phillips (No. 0)",
+        "insert_sku": "HW-02 McMaster 92120A150 M1.6x3.0mm Brass Heat-Set (<=2.20mm hole)",
         "shank_mm": 6.0,
-        "engagement_mm": 2.4,
-        "engagement_diameters": 1.5,
-        "boss_annular_wall_mm": 1.005,
+        "engagement_mm": 3.0,
+        "engagement_diameters": 1.88,
+        "bottoming_margin_mm": 0.6,
+        "boss_annular_wall_mm": 1.09,
         "dowel_sock_outer_wall_mm": 0.87,
         "dowel_sock_inner_wall_to_cav_mm": 0.87,
-        "cbore_outer_wall_mm": 1.55,
-        "cbore_inner_wall_to_cav_mm": 1.55,
+        "cbore_outer_wall_mm": 1.4,
+        "cbore_inner_wall_to_cav_mm": 1.4,
         "blind_floor_mm": 1.15,
-        "clamp_web_mm": 3.5,
-        "ant2_keepout_metal_clear_mm": 34.59,
-        "b2_fpc_metal_clear_mm": 32.65
+        "clamp_web_mm": 2.9,
+        "ant2_keepout_metal_clear_mm": 34.49,
+        "b2_fpc_metal_clear_mm": 30.85
       }
     },
     "nfc_features": 0,
@@ -736,16 +761,16 @@
         "nearest_pad": "C101.2"
       },
       "front_w_upper": {
-        "min_pad_clear_mm": 2.268,
-        "nearest_pad": "C41.2"
+        "min_pad_clear_mm": 0.725,
+        "nearest_pad": "U35.1"
       },
       "front_w_lower": {
         "min_pad_clear_mm": 0.712,
         "nearest_pad": "U23.4"
       },
       "front_e_lower": {
-        "min_pad_clear_mm": 3.5,
-        "nearest_pad": "J1.S1"
+        "min_pad_clear_mm": 3.171,
+        "nearest_pad": "C103.2"
       },
       "front_sw_south": {
         "min_pad_clear_mm": 1.969,
@@ -813,18 +838,19 @@
       }
     },
     "cam1_optics_audit": {
-      "quartz_minus_z_ledge_vol_mm3": 10.3673,
-      "quartz_minus_z_shelf_thickness_mm": 0.88,
+      "quartz_minus_z_ledge_vol_mm3": 9.7782,
+      "quartz_minus_z_shelf_thickness_mm": 0.83,
       "quartz_topin_plus_z_obstruction_mm3": 0.0,
       "enc05_radial_wall_mm": 0.82,
       "enc05_axial_wall_mm": 0.8,
-      "enc05_backing_shelf_mm": 1.1,
+      "enc05_backing_shelf_mm": 1.05,
       "enc06_radial_wall_mm": 0.85,
-      "enc06_turret_capture_vol_mm3": 5.778,
-      "cam1_cradle_capture_vol_mm3": 5.415,
+      "enc06_turret_capture_vol_mm3": 3.4281,
+      "enc06_step_flange_retain_vol_at_p0p20mm_mm3": 4.2981,
+      "cam1_cradle_capture_vol_mm3": 5.5575,
       "hw07_cam1_poron_z_span_mm": [
         2.74,
-        8.66
+        6.41
       ]
     },
     "sw3_shutter_audit": {
@@ -838,9 +864,9 @@
       "rays_per_detent": 21,
       "unshuttered_rays": 0,
       "keeper_x_wall_mm": 0.96,
-      "nub_min_wall_mm": 0.83,
-      "ret_z_bot_mm": 0.4,
-      "ret_z_top_mm": 0.8
+      "nub_min_wall_mm": 0.95,
+      "ret_z_bot_mm": 0.3,
+      "ret_z_top_mm": 0.7
     }
   },
   "apertures": {
@@ -852,151 +878,151 @@
     "all_open": true
   },
   "z_stackup": {
-    "outer_z_mm": 15.8,
-    "inner_z_mm": 14.6,
-    "rear_wall_mm": 1.2,
-    "pcb_z_f_mm": 3.95,
-    "pcb_z_b_mm": 4.95,
+    "outer_z_mm": 13.5,
+    "inner_z_mm": 12.45,
+    "rear_wall_mm": 1.05,
+    "pcb_z_f_mm": 4.0,
+    "pcb_z_b_mm": 5.0,
     "nfc_z_mm": 0.0,
     "columns": {
-      "col_A1_bt1_v5_fresh_5p00pm0p20": {
-        "budget_nom_mm": 9.65,
-        "stack_nom_mm": 8.1,
-        "nom_clear_mm": 1.55,
-        "rss_tol_mm": 0.359,
-        "rss_clear_mm": 1.191,
-        "wc_tol_mm": 0.89,
-        "wc_clear_mm": 0.66,
-        "pass": true
-      },
-      "col_A2_bt1_v5_eol10_5p50pm0p22": {
-        "budget_nom_mm": 9.65,
-        "stack_nom_mm": 8.6,
-        "nom_clear_mm": 1.05,
-        "rss_tol_mm": 0.37,
-        "rss_clear_mm": 0.68,
-        "wc_tol_mm": 0.91,
-        "wc_clear_mm": 0.14,
-        "pass": true
-      },
-      "col_A3_bt1_dtp502535_5p30_fresh": {
-        "budget_nom_mm": 9.65,
-        "stack_nom_mm": 8.4,
-        "nom_clear_mm": 1.25,
-        "rss_tol_mm": 0.298,
-        "rss_clear_mm": 0.952,
-        "wc_tol_mm": 0.69,
-        "wc_clear_mm": 0.56,
-        "pass": true
-      },
-      "col_A4_bt1_dtp502535_5p83_eol10": {
-        "budget_nom_mm": 9.65,
-        "stack_nom_mm": 8.6,
-        "nom_clear_mm": 1.05,
-        "rss_tol_mm": 0.445,
-        "rss_clear_mm": 0.605,
-        "wc_tol_mm": 1.02,
+      "col_A1_bt1_lp402535_fresh_nom_4p00": {
+        "budget_nom_mm": 7.45,
+        "stack_nom_mm": 6.77,
+        "nom_clear_mm": 0.68,
+        "rss_tol_mm": 0.259,
+        "rss_clear_mm": 0.421,
+        "wc_tol_mm": 0.65,
         "wc_clear_mm": 0.03,
         "pass": true
       },
-      "col_A5_bt1_5p83_max_with_poron_remaining_7tol": {
-        "budget_nom_mm": 9.65,
-        "stack_nom_mm": 8.93,
-        "nom_clear_mm": 0.72,
-        "rss_tol_mm": 0.298,
-        "rss_clear_mm": 0.422,
-        "wc_tol_mm": 0.69,
+      "col_A2_bt1_lp402535_fresh_max_4p30": {
+        "budget_nom_mm": 7.45,
+        "stack_nom_mm": 6.87,
+        "nom_clear_mm": 0.58,
+        "rss_tol_mm": 0.205,
+        "rss_clear_mm": 0.375,
+        "wc_tol_mm": 0.45,
+        "wc_clear_mm": 0.13,
+        "pass": true
+      },
+      "col_A3_bt1_lp402535_eol10_nom_4p40": {
+        "budget_nom_mm": 7.45,
+        "stack_nom_mm": 6.97,
+        "nom_clear_mm": 0.48,
+        "rss_tol_mm": 0.205,
+        "rss_clear_mm": 0.275,
+        "wc_tol_mm": 0.45,
         "wc_clear_mm": 0.03,
+        "pass": true
+      },
+      "col_A4_bt1_lp402535_eol10_max_4p73": {
+        "budget_nom_mm": 7.45,
+        "stack_nom_mm": 7.3,
+        "nom_clear_mm": 0.15,
+        "rss_tol_mm": 0.205,
+        "rss_clear_mm": -0.055,
+        "wc_tol_mm": 0.45,
+        "wc_clear_mm": -0.3,
         "pass": true
       },
       "col_B1_disp1_film_vs_u5_1p00max": {
-        "budget_nom_mm": 1.28,
+        "budget_nom_mm": 1.33,
         "stack_nom_mm": 0.95,
-        "nom_clear_mm": 0.33,
+        "nom_clear_mm": 0.38,
         "rss_tol_mm": 0.154,
-        "rss_clear_mm": 0.176,
+        "rss_clear_mm": 0.226,
         "wc_tol_mm": 0.29,
-        "wc_clear_mm": 0.04,
+        "wc_clear_mm": 0.09,
         "pass": true
       },
       "col_B2_disp1_east_fpc_boss_vs_bare_fcu": {
-        "budget_nom_mm": 3.95,
+        "budget_nom_mm": 4.0,
         "stack_nom_mm": 3.67,
-        "nom_clear_mm": 0.28,
+        "nom_clear_mm": 0.33,
         "rss_tol_mm": 0.113,
-        "rss_clear_mm": 0.167,
+        "rss_clear_mm": 0.217,
         "wc_tol_mm": 0.16,
-        "wc_clear_mm": 0.12,
+        "wc_clear_mm": 0.17,
         "pass": true
       },
       "col_B3_disp1_ft3168_boss_vs_bare_fcu": {
-        "budget_nom_mm": 3.95,
+        "budget_nom_mm": 4.0,
         "stack_nom_mm": 3.42,
-        "nom_clear_mm": 0.53,
+        "nom_clear_mm": 0.58,
         "rss_tol_mm": 0.113,
-        "rss_clear_mm": 0.417,
+        "rss_clear_mm": 0.467,
         "wc_tol_mm": 0.16,
-        "wc_clear_mm": 0.37,
+        "wc_clear_mm": 0.42,
         "pass": true
       },
       "col_B4_disp1_film_vs_fcu_0p90max": {
-        "budget_nom_mm": 1.28,
+        "budget_nom_mm": 1.33,
         "stack_nom_mm": 0.95,
-        "nom_clear_mm": 0.33,
+        "nom_clear_mm": 0.38,
         "rss_tol_mm": 0.117,
-        "rss_clear_mm": 0.213,
+        "rss_clear_mm": 0.263,
         "wc_tol_mm": 0.19,
-        "wc_clear_mm": 0.14,
+        "wc_clear_mm": 0.19,
         "pass": true
       },
       "col_B5_disp1_j4_mated_headroom": {
-        "budget_nom_mm": 1.28,
+        "budget_nom_mm": 1.33,
         "stack_nom_mm": 0.95,
-        "nom_clear_mm": 0.33,
+        "nom_clear_mm": 0.38,
         "rss_tol_mm": 0.124,
-        "rss_clear_mm": 0.206,
+        "rss_clear_mm": 0.256,
         "wc_tol_mm": 0.21,
-        "wc_clear_mm": 0.12,
+        "wc_clear_mm": 0.17,
+        "pass": true
+      },
+      "col_B6_disp1_se_touch_fpc_vs_u34_sot363": {
+        "budget_nom_mm": 1.18,
+        "stack_nom_mm": 0.95,
+        "nom_clear_mm": 0.23,
+        "rss_tol_mm": 0.188,
+        "rss_clear_mm": 0.042,
+        "wc_tol_mm": 0.31,
+        "wc_clear_mm": -0.08,
         "pass": true
       },
       "col_C_pcb_sw34_to_m1_lra": {
-        "budget_nom_mm": 9.65,
+        "budget_nom_mm": 7.45,
         "stack_nom_mm": 5.1,
-        "nom_clear_mm": 4.55,
-        "rss_tol_mm": 0.243,
-        "rss_clear_mm": 4.307,
-        "wc_tol_mm": 0.53,
-        "wc_clear_mm": 4.02,
+        "nom_clear_mm": 2.35,
+        "rss_tol_mm": 0.225,
+        "rss_clear_mm": 2.125,
+        "wc_tol_mm": 0.5,
+        "wc_clear_mm": 1.85,
         "pass": true
       },
       "col_D_pcb_spk1_to_inner_lid": {
-        "budget_nom_mm": 9.65,
-        "stack_nom_mm": 3.2,
-        "nom_clear_mm": 6.45,
-        "rss_tol_mm": 0.26,
-        "rss_clear_mm": 6.19,
-        "wc_tol_mm": 0.56,
-        "wc_clear_mm": 5.89,
+        "budget_nom_mm": 7.45,
+        "stack_nom_mm": 3.4,
+        "nom_clear_mm": 4.05,
+        "rss_tol_mm": 0.244,
+        "rss_clear_mm": 3.806,
+        "wc_tol_mm": 0.53,
+        "wc_clear_mm": 3.52,
         "pass": true
       },
       "col_E_disp1_cam1_to_quartz_window": {
-        "budget_nom_mm": 11.38,
+        "budget_nom_mm": 9.13,
         "stack_nom_mm": 5.1,
-        "nom_clear_mm": 6.28,
-        "rss_tol_mm": 0.248,
-        "rss_clear_mm": 6.032,
-        "wc_tol_mm": 0.48,
-        "wc_clear_mm": 5.8,
+        "nom_clear_mm": 4.03,
+        "rss_tol_mm": 0.231,
+        "rss_clear_mm": 3.799,
+        "wc_tol_mm": 0.45,
+        "wc_clear_mm": 3.58,
         "pass": true
       },
       "col_F_j_bt1_south_wire_bay": {
-        "budget_nom_mm": 9.65,
+        "budget_nom_mm": 7.45,
         "stack_nom_mm": 1.4,
-        "nom_clear_mm": 8.25,
-        "rss_tol_mm": 0.248,
-        "rss_clear_mm": 8.002,
-        "wc_tol_mm": 0.48,
-        "wc_clear_mm": 7.77,
+        "nom_clear_mm": 6.05,
+        "rss_tol_mm": 0.231,
+        "rss_clear_mm": 5.819,
+        "wc_tol_mm": 0.45,
+        "wc_clear_mm": 5.6,
         "pass": true
       }
     },
@@ -1005,31 +1031,31 @@
   "harness_metrics": {
     "disp1_fpc_bend_r_mm": 4.25,
     "j4_disp1_plug_offset_mm": 0.0,
-    "cam1_fpc_bend_r_mm": 1.39,
-    "bt1_wire_blk_bend_r_mm": 6.14,
-    "bt1_wire_ntc_bend_r_mm": 25.32,
-    "bt1_wire_red_bend_r_mm": 4.53,
+    "cam1_fpc_bend_r_mm": 4.56,
+    "bt1_wire_blk_bend_r_mm": 5.48,
+    "bt1_wire_ntc_bend_r_mm": 12.33,
+    "bt1_wire_red_bend_r_mm": 3.95,
     "j_bt1_pin_polarity": [
       "1:GND_BLK",
       "2:BQ_TS_RT1_YEL",
       "3:+VBAT_RED"
     ],
-    "m1_wire_p_bend_r_mm": 36.88,
-    "m1_wire_n_bend_r_mm": 23.78,
+    "m1_wire_p_bend_r_mm": 22.52,
+    "m1_wire_n_bend_r_mm": 19.2,
     "b2_fpc_unfolded_mm": [
       39.6,
       14.5,
       0.2
     ],
     "b2_pocket_length_mm": 40.1,
-    "b2_coax_bend_r_mm": 6.15,
-    "b2_coax_length_mm": 70.3,
+    "b2_coax_bend_r_mm": 7.22,
+    "b2_coax_length_mm": 70.0,
     "nfc_components": 0,
     "j8_swing_y_min_mm": 39.05,
     "j8_to_u3_crtyd_clear_mm": 3.75
   },
   "collisions": {
-    "pairs_checked": 13860,
+    "pairs_checked": 14276,
     "shell_vs_wave2_step": [],
     "shell_vs_internals": [],
     "shell_vs_offboard": [],
@@ -1045,22 +1071,22 @@
     "j8_sim_swing_90deg": [],
     "max_shell_overlap_mm3": 0.0
   },
-  "total_printed_mass_asa_g": 9.23,
+  "total_printed_mass_asa_g": 8.3,
   "printed_parts": {
     "01_front_shell_terracotta": {
       "file": "01_front_shell_terracotta.stl",
-      "triangles": 32214,
-      "vertices": 16107,
+      "triangles": 32224,
+      "vertices": 16112,
       "watertight": true,
       "is_winding_consistent": true,
       "body_count": 1,
       "open_edges": 0,
       "non_manifold_edges": 0,
-      "volume_mm3": 2375.64,
+      "volume_mm3": 2529.21,
       "bbox_mm": [
         42.85,
         65.5,
-        5.15
+        6.05
       ],
       "bbox_min_mm": [
         -0.0,
@@ -1070,42 +1096,42 @@
       "bbox_max_mm": [
         42.85,
         60.25,
-        5.15
+        6.05
       ],
       "stl": "cad/stl/01_front_shell_terracotta.stl",
       "ams_slot": 1,
       "color_key": "terracotta",
-      "mass_asa_g": 2.54
+      "mass_asa_g": 2.71
     },
     "02_rear_shell_terracotta": {
       "file": "02_rear_shell_terracotta.stl",
-      "triangles": 58106,
-      "vertices": 29003,
+      "triangles": 58204,
+      "vertices": 29052,
       "watertight": true,
       "is_winding_consistent": true,
       "body_count": 1,
       "open_edges": 0,
       "non_manifold_edges": 0,
-      "volume_mm3": 6085.27,
+      "volume_mm3": 5045.34,
       "bbox_mm": [
         47.05,
         65.5,
-        11.85
+        9.5
       ],
       "bbox_min_mm": [
         -4.2,
         -5.25,
-        3.95
+        4.0
       ],
       "bbox_max_mm": [
         42.85,
         60.25,
-        15.8
+        13.5
       ],
       "stl": "cad/stl/02_rear_shell_terracotta.stl",
       "ams_slot": 1,
       "color_key": "terracotta",
-      "mass_asa_g": 6.51
+      "mass_asa_g": 5.4
     },
     "03_rear_belly_inlay_cream": {
       "file": "03_rear_belly_inlay_cream.stl",
@@ -1116,21 +1142,21 @@
       "body_count": 1,
       "open_edges": 0,
       "non_manifold_edges": 0,
-      "volume_mm3": 30.92,
+      "volume_mm3": 29.68,
       "bbox_mm": [
         5.9,
         28.07,
-        0.25
+        0.24
       ],
       "bbox_min_mm": [
-        6.35,
+        7.95,
         17.46,
-        15.55
+        13.26
       ],
       "bbox_max_mm": [
-        12.25,
+        13.85,
         45.54,
-        15.8
+        13.5
       ],
       "stl": "cad/stl/03_rear_belly_inlay_cream.stl",
       "ams_slot": 2,
@@ -1146,21 +1172,21 @@
       "body_count": 5,
       "open_edges": 0,
       "non_manifold_edges": 0,
-      "volume_mm3": 12.41,
+      "volume_mm3": 11.91,
       "bbox_mm": [
         10.53,
         24.36,
-        0.25
+        0.24
       ],
       "bbox_min_mm": [
         22.47,
         19.95,
-        15.55
+        13.26
       ],
       "bbox_max_mm": [
         33.0,
         44.31,
-        15.8
+        13.5
       ],
       "stl": "cad/stl/04_rear_dorsal_spots_sienna.stl",
       "ams_slot": 3,
@@ -1185,12 +1211,12 @@
       "bbox_min_mm": [
         1.61,
         1.61,
-        15.0
+        12.7
       ],
       "bbox_max_mm": [
         11.49,
         11.49,
-        15.8
+        13.5
       ],
       "stl": "cad/stl/05_cam_trim_ring_cream.stl",
       "ams_slot": 2,
@@ -1199,33 +1225,33 @@
     },
     "06_cam_inner_baffle_black": {
       "file": "06_cam_inner_baffle_black.stl",
-      "triangles": 840,
-      "vertices": 420,
+      "triangles": 1294,
+      "vertices": 647,
       "watertight": true,
       "is_winding_consistent": true,
       "body_count": 1,
       "open_edges": 0,
       "non_manifold_edges": 0,
-      "volume_mm3": 42.67,
+      "volume_mm3": 55.94,
       "bbox_mm": [
         8.5,
         8.5,
-        2.09
+        2.15
       ],
       "bbox_min_mm": [
         2.3,
         2.3,
-        11.75
+        9.44
       ],
       "bbox_max_mm": [
         10.8,
         10.8,
-        13.84
+        11.59
       ],
       "stl": "cad/stl/06_cam_inner_baffle_black.stl",
       "ams_slot": 4,
       "color_key": "obsidian",
-      "mass_asa_g": 0.05
+      "mass_asa_g": 0.06
     },
     "07_btn_sw1_talk_cream": {
       "file": "07_btn_sw1_talk_cream.stl",
@@ -1245,12 +1271,12 @@
       "bbox_min_mm": [
         35.9,
         7.8,
-        5.4
+        5.45
       ],
       "bbox_max_mm": [
         38.25,
         11.2,
-        8.1
+        8.15
       ],
       "stl": "cad/stl/07_btn_sw1_talk_cream.stl",
       "ams_slot": 2,
@@ -1275,12 +1301,12 @@
       "bbox_min_mm": [
         35.9,
         14.0,
-        5.4
+        5.45
       ],
       "bbox_max_mm": [
         38.25,
         17.2,
-        8.1
+        8.15
       ],
       "stl": "cad/stl/08_btn_sw2_snap_terracotta.stl",
       "ams_slot": 1,
@@ -1305,12 +1331,12 @@
       "bbox_min_mm": [
         35.9,
         20.2,
-        5.4
+        5.45
       ],
       "bbox_max_mm": [
         38.25,
         23.2,
-        8.1
+        8.15
       ],
       "stl": "cad/stl/09_btn_sw4_pwr_terracotta.stl",
       "ams_slot": 1,
@@ -1319,28 +1345,28 @@
     },
     "10_slider_sw3_privacy_sienna": {
       "file": "10_slider_sw3_privacy_sienna.stl",
-      "triangles": 472,
-      "vertices": 238,
+      "triangles": 464,
+      "vertices": 234,
       "watertight": true,
       "is_winding_consistent": true,
       "body_count": 1,
       "open_edges": 0,
       "non_manifold_edges": 0,
-      "volume_mm3": 37.73,
+      "volume_mm3": 39.91,
       "bbox_mm": [
         2.74,
-        10.3,
+        10.5,
         3.2
       ],
       "bbox_min_mm": [
         35.76,
-        25.7,
-        5.1
+        25.6,
+        5.15
       ],
       "bbox_max_mm": [
         38.5,
-        36.0,
-        8.3
+        36.1,
+        8.35
       ],
       "stl": "cad/stl/10_slider_sw3_privacy_sienna.stl",
       "ams_slot": 3,

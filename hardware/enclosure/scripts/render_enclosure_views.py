@@ -241,33 +241,33 @@ def panel_frame(canvas, x, y, tile_img, label, note=""):
 def render_closed_6view(glb_parts):
     print("Rendering 01_studio_6view_closed.png...")
     visible = [(m, rgba) for k, (m, rgba) in glb_parts.items() if k != "sim_j8_swing_90deg"]
-    c = (18.8, 27.50, 7.90)
+    c = (18.8, 27.50, 6.75)
     views = [
         ("1. Front 3/4 Hero (AMOLED + Controls + MK1)",
          (112, -80, -96), (0, -1, 0),
-         "37.60 x 55.00 x 15.80 mm | MK1 D1.0 north L-duct | Cream SW1 + SW2/4 + Sienna SW3"),
+         "37.60 x 55.00 x 13.50 mm Slim B | MK1 D0.8 north L-duct | Cream SW1 + SW2/4 + Sienna SW3"),
         ("2. Rear 3/4 Hero (Bronto Inlays + CAM1 + SPK1)",
          (-72, -80, 112), (0, -1, 0),
-         "Cream belly + 5 Sienna spots + CAM1 ring + 15-hole SPK1 grille + 4x M1.6 T5 | 0 NFC"),
+         "0.24mm Cream belly + 5 Sienna spots + CAM1 ring + 15x SPK1 grille + 4x M1.6x6 PH0 | 0 NFC"),
         ("3. Front Ortho (Z-)",
          (18.8, 27.50, -155), (0, -1, 0),
-         "1.78\" AMOLED (33.6x41.2 mm, J4 @ 18.80,13.67) | W lanyard + 4x M1.6 lugs"),
+         "1.78\" AMOLED (33.6x41.2 mm, J4 @ 18.80,13.67) | >=0.85mm bezel ledges | 4x M1.6 lugs"),
         ("4. Rear Ortho (Z+)",
          (18.8, 27.50, 165), (0, -1, 0),
-         "CAM1 D7.0 window | 15xD1.2 SPK1 (21.6% OAR) | 1.20mm ASA wall | 0 NFC | 0% CF"),
+         "Flush CAM1 D7.0 window | 15xD1.2 SPK1 (21.6% OAR) | 1.05mm ASA wall | 0 NFC | 0% CF"),
         ("5. East Side Ortho (X+ Controls + SW3 + S4 Lug)",
-         (165, 27.50, 7.90), (0, 0, -1),
-         "SW1 Talk (9.5, 0.59mm stroke), SW2 Snap (15.6), SW4 Pwr (21.7), SW3 Full-Shutter (30.85), S4 (41.2)"),
+         (165, 27.50, 6.75), (0, 0, -1),
+         "SW1 Talk (9.5), SW2 Snap (15.6), SW4 Pwr (21.7), SW3 +/-2.0mm Full-Shutter (30.85), S4 (41.2)"),
         ("6. South-West 3/4 (J1 USB-C + B2 West Wall + Lanyard)",
          (-82, 128, -66), (0, 0, -1),
-         "J1 USB-C @ X=29.5, Z=4.93 (12.8x7.4 overmold) | 40.1mm B2 West Wall | SW Lanyard D2.2 (-1.6,45.0)"),
+         "J1 USB-C @ X=29.5, Z=4.98 (12.8x7.4x0.35 relief) | 40.1mm B2 West | SW Lanyard D2.2"),
     ]
     W, H = 2160, 1400
     canvas = Image.new("RGB", (W, H), (240, 237, 232))
     add_title_banner(
         canvas,
-        "CHARM REV A.1 (WAVE 3) — CONCEPT A: BRONTO PEBBLE (37.60 x 55.00 x 15.80 mm, 0 NFC)",
-        "Real Wave 2 STEP (245 Solids) | 10 Watertight STLs (9.23 g ASA) | 0 / 13,860 B-Rep Collisions (0.000 mm^3) | 14/14 WC Z-Stacks PASS",
+        "CHARM REV A.1b (SLIM OPTION B) — BRONTO PEBBLE (37.60 x 55.00 x 13.50 mm, -2.30 mm, 0 NFC)",
+        "Real Rev A.1b STEP (253 Solids) | 10 Watertight STLs (8.29 g ASA) | 0 / 14,276 B-Rep Collisions (0.000 mm^3) | LP402535-PCM +10% EOL PASS",
     )
     tw, th = 700, 640
     for idx, (label, eye, up, note) in enumerate(views):
@@ -347,13 +347,13 @@ def render_exploded_and_harnesses(glb_parts):
     canvas = Image.new("RGB", (W, H), (240, 237, 232))
     add_title_banner(
         canvas,
-        "CHARM REV A.1 — EXPLODED ASSEMBLY (REAL 245-SOLID WAVE 2 PCB STEP) & INTERNAL ROUTING",
-        "BT1 DTP502535 400mAh (+10% 5.83mm Swell PASS) | M1 LD0832 LRA @ (32.275,23.50) | B2 40.1mm West Pocket | J8 SIM 90 deg Clear | 0 NFC",
+        "CHARM REV A.1b SLIM B — EXPLODED ASSEMBLY (REAL 253-SOLID PCB STEP) & INTERNAL ROUTING",
+        "BT1 EEMB LP402535-PCM 320mAh (4.30/4.73mm EOL PASS) | M1 LD0832 LRA | B2 40.1mm + East Coax Channel | J8 SIM 90 deg | 0 NFC",
     )
     panel_frame(
         canvas, 15, 88, tile_exp,
-        "A. Full Z-Exploded Stack (10 Printed + Real Wave 2 8L PCB + BT1/M1/B2/CAM1/SPK1 + 4x M1.6)",
-        "Front Bezel -> DISP1 (J4 0mm offset) -> Wave 2 PCB -> BT1+RT1/CAM1/SPK1 -> M1 LRA+B2 FPC -> Rear Lid + 4x M1.6",
+        "A. Full Z-Exploded Stack (10 Printed + Real Rev A.1b 8L PCB + LP402535/M1/B2/CAM1/SPK1 + 4x M1.6x6)",
+        "Front Bezel -> DISP1 (U34 +0.04mm clear) -> Rev A.1b PCB -> LP402535+RT1/CAM1+ENC-06/SPK1 -> M1+B2 -> Rear Lid + 4x M1.6",
     )
     panel_frame(
         canvas, 1085, 88, tile_int,
@@ -444,8 +444,8 @@ def render_cross_sections_2d(glb_parts):
     canvas = Image.new("RGB", (W, H), (240, 237, 232))
     add_title_banner(
         canvas,
-        "CHARM REV A.1 — EXACT B-REP 2D CROSS-SECTIONS (REAL WAVE 2 PCB STEP + 0.000 mm^3 DFM)",
-        "37.60 x 55.00 x 15.80 mm | PCB Z=3.95..4.95 | U3<=2.45 + HW-04 + BT1 5.20/5.83(+10%) + HW-05 Poron | CAM1 Turret | M1 | B2 | 0 NFC",
+        "CHARM REV A.1b SLIM B — EXACT B-REP 2D CROSS-SECTIONS (REAL 253-SOLID STEP + 0.000 mm^3 DFM)",
+        "37.60 x 55.00 x 13.50 mm | PCB Z=4.00..5.00 (U34 +0.04mm) | U3 + 0.13mm Kapton + LP402535 4.30/4.73(+10%) + HW-05 | 1.05mm Lid | 0 NFC",
     )
 
     # Panel A: Y-Z Vertical Cutaway at X = 18.80 mm (Centerline: DISP1/J4 + SPK1 + U3/BT1 + J_BT1 + S3/S2 M1.6)
@@ -453,17 +453,17 @@ def render_cross_sections_2d(glb_parts):
         canvas, (18, 90, 1074, 640), section_parts,
         plane_origin=(18.80, 0.0, 0.0), plane_normal=(1.0, 0.0, 0.0),
         axis_u=(0.0, 1.0, 0.0), axis_v=(0.0, 0.0, 1.0),
-        u_range=(-6.0, 61.0), v_range=(-3.2, 19.0),
-        title="A. Section A-A: Vertical Y-Z Cutaway at X = 18.80 mm (DISP1/J4 -> PCB -> U3 -> HW-04 -> BT1 -> HW-05 -> 1.20mm Lid)",
+        u_range=(-6.0, 61.0), v_range=(-3.0, 16.8),
+        title="A. Section A-A: Vertical Y-Z Cutaway at X = 18.80 mm (DISP1/J4 -> PCB -> U3 -> HW-04 -> LP402535 -> HW-05 -> 1.05mm Lid)",
         u_label="Y (mm: 0=North SPK1/J4 -> 55.0=South J_BT1/S2)", v_label="Z (mm)",
         callouts=[
             ("J4 B2B (18.80,13.67) 0mm", (13.67, 3.4), (-1.5, -2.0), (140, 45, 145)),
             ("DISP1 (-Z seat) Z=0..2.67", (26.0, 1.3), (20.0, -2.0), (30, 60, 140)),
-            ("8L 1.0mm PCB Z=3.95..4.95", (41.0, 4.45), (41.0, -2.0), (18, 120, 48)),
-            ("SPK1 + 15xD1.2", (7.55, 6.4), (-1.5, 17.5), (70, 75, 85)),
-            ("U3 + HW-04 0.35mm Z=5.0..7.74", (26.3, 6.5), (39.5, 7.2), (45, 95, 130)),
-            ("BT1 Z=7.75..12.95 (+0.72 EOL)", (30.0, 11.2), (35.5, 17.5), (75, 80, 95)),
-            ("1.20mm Solid ASA Lid (0 NFC!)", (19.0, 15.2), (12.5, 17.5), (155, 45, 20)),
+            ("8L 1.0mm PCB Z=4.00..5.00", (41.0, 4.50), (41.0, -2.0), (18, 120, 48)),
+            ("SPK1 30% + 15xD1.2", (7.55, 6.5), (-4.0, 15.2), (70, 75, 85)),
+            ("U3 + 0.13mm Kapton Z=5.0..7.57", (26.3, 6.5), (39.5, 6.8), (45, 95, 130)),
+            ("LP402535 Z=7.58..11.88 (4.73 EOL)", (30.0, 10.2), (35.5, 15.2), (75, 80, 95)),
+            ("1.05mm Solid ASA Lid (0 NFC)", (19.0, 12.95), (15.5, 15.2), (155, 45, 20)),
         ],
     )
 
@@ -472,16 +472,16 @@ def render_cross_sections_2d(glb_parts):
         canvas, (1108, 90, 1074, 640), section_parts,
         plane_origin=(0.0, 23.50, 0.0), plane_normal=(0.0, 1.0, 0.0),
         axis_u=(1.0, 0.0, 0.0), axis_v=(0.0, 0.0, 1.0),
-        u_range=(-4.0, 43.0), v_range=(-3.2, 19.0),
-        title="B. Section B-B: Horizontal X-Z Cutaway at Y = 23.50 mm (B2 West Pocket + U3/HW-04/BT1/HW-05 + M1 Lid Cradle)",
+        u_range=(-4.0, 43.0), v_range=(-3.0, 16.8),
+        title="B. Section B-B: Horizontal X-Z Cutaway at Y = 23.50 mm (B2 West Pocket + U3/HW-04/LP402535/HW-05 + M1 Lid Cradle)",
         u_label="X (mm: 0=West B2 Pocket -> 37.6=East M1/SW4)", v_label="Z (mm)",
         callouts=[
-            ("B2 40.1mm Pocket (0.90mm W)", (1.02, 10.5), (-1.5, 17.5), (165, 95, 15)),
-            ("BT1 Z=7.75..12.95 + HW-05 14.28", (14.5, 11.5), (11.5, 17.5), (75, 80, 95)),
-            ("M1 LD0832 Cradle (32.28,23.5)", (32.275, 13.0), (27.5, 17.5), (155, 45, 20)),
-            ("U3 EG800K Z=4.99..7.40", (16.5, 6.2), (0.0, -2.0), (45, 95, 130)),
-            ("DISP1 East FPC Boss (+0.28 clear)", (26.0, 3.2), (16.5, -2.0), (120, 50, 150)),
-            ("B2 RG1.13 Coax", (31.8, 8.45), (34.0, -2.0), (70, 75, 85)),
+            ("B2 40.1mm (0.90mm W)", (1.02, 9.5), (-3.5, 15.2), (165, 95, 15)),
+            ("LP402535 Z=7.58..11.88 + HW-05", (14.5, 10.5), (12.8, 15.2), (75, 80, 95)),
+            ("M1 LD0832 Cradle (32.28,23.5)", (32.275, 11.2), (27.5, 15.2), (155, 45, 20)),
+            ("U3 EG800Q-NA Z=5.0..7.44", (16.5, 6.2), (0.0, -2.0), (45, 95, 130)),
+            ("DISP1 East FPC Boss (+0.33 clear)", (26.0, 3.2), (16.5, -2.0), (120, 50, 150)),
+            ("B2 Coax Raceway", (31.8, 7.50), (34.0, -2.0), (70, 75, 85)),
         ],
     )
 
@@ -490,35 +490,35 @@ def render_cross_sections_2d(glb_parts):
         canvas, (18, 748, 1074, 652), section_parts,
         plane_origin=(0.0, 30.85, 0.0), plane_normal=(0.0, 1.0, 0.0),
         axis_u=(1.0, 0.0, 0.0), axis_v=(0.0, 0.0, 1.0),
-        u_range=(-4.0, 43.0), v_range=(-3.2, 19.0),
-        title="C. Section C-C: Horizontal X-Z Cutaway at Y = 30.85 mm (SW3 Full-Shutter Cap X=[35.76..38.50] + BT1 + B2 Lip)",
+        u_range=(-4.0, 43.0), v_range=(-3.0, 16.8),
+        title="C. Section C-C: Horizontal X-Z Cutaway at Y = 30.85 mm (SW3 Thickened Full-Shutter Cap + LP402535 + B2 Lip)",
         u_label="X (mm: 0=West B2 -> 37.6=East SW3 Privacy Slider)", v_label="Z (mm)",
         callouts=[
-            ("B2 L-Lip (0.95mm ASA lid)", (2.5, 14.7), (-1.5, 17.5), (165, 95, 15)),
-            ("Cream Belly (0.95mm ASA)", (9.3, 15.65), (11.5, 17.5), (150, 80, 25)),
-            ("Gap +1.33 (+0.72 w/ 5.83 EOL)", (18.0, 13.6), (26.5, 17.5), (18, 120, 48)),
-            ("SW3 Body (32.35..35.05)", (33.7, 5.7), (10.5, -2.0), (60, 65, 75)),
-            ("SW3 0.96mm Full-Shutter Cap", (36.55, 6.2), (25.5, -2.0), (166, 72, 29)),
+            ("B2 L-Lip (0.83mm ASA lid)", (3.5, 12.55), (-1.5, 15.2), (165, 95, 15)),
+            ("0.24mm Belly (0.81mm ASA)", (10.8, 13.38), (11.5, 15.2), (150, 80, 25)),
+            ("+0.57 fresh / +0.14 @ 4.73 EOL", (18.0, 12.1), (26.0, 15.2), (18, 120, 48)),
+            ("SW3 Body (32.35..35.05)", (33.7, 5.75), (10.5, -2.0), (60, 65, 75)),
+            ("SW3 >=0.85mm Full-Shutter Cap", (36.55, 6.25), (25.5, -2.0), (166, 72, 29)),
         ],
     )
 
-    # Panel D: X-Y Plan Slice at Z = 12.20 mm (Rear Lid Cavity: CAM1 Turret, B2 40.1mm, BT1, M1 Cradle, Lanyard, Keepouts)
+    # Panel D: X-Y Plan Slice at Z = 10.60 mm (Rear Lid Cavity: CAM1 Turret, B2 40.1mm, LP402535, M1 Cradle, Coax Guides)
     draw_section_panel(
         canvas, (1108, 748, 1074, 652), section_parts,
-        plane_origin=(0.0, 0.0, 12.20), plane_normal=(0.0, 0.0, 1.0),
+        plane_origin=(0.0, 0.0, 10.60), plane_normal=(0.0, 0.0, 1.0),
         axis_u=(1.0, 0.0, 0.0), axis_v=(0.0, 1.0, 0.0),
         u_range=(-11.0, 52.5), v_range=(-6.5, 61.5),
-        title="D. Section D-D: Top-Down X-Y Plan Slice at Z = 12.20 mm (CAM1 Turret, B2 40.1mm, BT1, M1 Cradle, RF Keepout)",
+        title="D. Section D-D: Top-Down X-Y Plan Slice at Z = 10.60 mm (CAM1 Turret, B2 40.1mm, LP402535, M1, Coax Guides)",
         u_label="X (mm: 37.60 core / 47.05 w/ lugs)", v_label="Y (mm)",
         callouts=[
-            ("ANT2 Keepout (>=9.75mm metal-free)", (32.3, 3.0), (27.5, -5.0), (195, 38, 38)),
-            ("CAM1 Turret + D6.8 Baffle (6.55,6.55)", (6.55, 6.55), (-10.0, -5.0), (30, 30, 36)),
+            ("ANT2 Keepout (>=9.9mm metal-free)", (32.3, 3.0), (27.5, -5.0), (195, 38, 38)),
+            ("CAM1 Turret + ENC-06 Flange (6.55)", (6.55, 6.55), (-10.0, -5.0), (30, 30, 36)),
             ("B2 40.1mm Y=[11.6..51.7]", (1.02, 22.0), (-10.5, 16.0), (165, 95, 15)),
             ("SW Lanyard D2.2 (-1.6,45.0)", (-1.6, 45.0), (-10.5, 45.0), (170, 70, 24)),
-            ("SPK1 Rear Chamber", (19.3, 7.55), (39.5, 8.0), (70, 75, 85)),
+            ("SPK1 Rear Chamber (0.80mm land)", (19.3, 7.55), (39.5, 8.0), (70, 75, 85)),
             ("M1 LRA Cradle (32.28,23.5)", (32.275, 23.5), (39.5, 22.5), (155, 45, 20)),
-            ("BT1 DTP502535 25.5x37.0", (14.4, 32.0), (39.5, 34.0), (75, 80, 95)),
-            ("J8/J_BT1/J1 South Bay (0 NFC)", (19.1, 51.5), (27.0, 58.5), (30, 90, 150)),
+            ("BT1 LP402535-PCM 25.5x37.0", (14.4, 32.0), (39.5, 34.0), (75, 80, 95)),
+            ("J8/J_BT1/J1 + Coax Raceway (0 NFC)", (19.1, 51.5), (27.0, 58.5), (30, 90, 150)),
         ],
     )
 
@@ -576,8 +576,8 @@ def render_3mf_plate_preview():
     canvas = Image.new("RGB", (W, H), (240, 237, 232))
     add_title_banner(
         canvas,
-        "BAMBU LAB X1C + 4-SLOT AMS BUILD PLATE (.3mf) — CHARM REV A.1 BRONTO PEBBLE (0 NFC)",
-        "0.12 mm Layer | Arachne | Build-Plate-Only Supports (Lugs) | Neat ASA (0% CF) & SLA (>=0.80/1.00 mm) | Z_min=0.00 | 9.23 g ASA",
+        "BAMBU LAB X1C + 4-SLOT AMS (.3mf) — CHARM REV A.1b SLIM B (0 NFC)",
+        "0.12 mm Layer | 0.24 mm 2-Layer Inlays | Arachne | Build-Plate-Only Supports (Lugs) | Neat ASA (0% CF) | Z_min=0.00 | 8.29 g ASA",
     )
     panel_frame(
         canvas, 15, 88, tile_iso,
@@ -587,7 +587,7 @@ def render_3mf_plate_preview():
     panel_frame(
         canvas, 985, 88, tile_bot,
         "2. First-Layer PEI Contact View (Bottom-Up Z=0.00 — All 5 Spots + Belly + Keys Flush!)",
-        "Light-before-dark sequence (2->1->3->4): Cream belly & ring + Terracotta + 5 flush Sienna spots finish in layers 1-4!",
+        "Light-before-dark (2->1->3->4): Cream + Terracotta + 5 Sienna spots finish in layers 1-2 (0.24 mm)",
     )
     out_path = RENDER_DIR / "04_bambu_x1c_ams_plate_preview.png"
     canvas.save(out_path, quality=95)

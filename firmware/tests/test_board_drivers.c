@@ -400,11 +400,11 @@ static void test_pca9535_boot_and_masks(void)
     cfg2 = (uint16_t)bus.pca2_regs[PCA9535_REG_CONFIG0] |
            ((uint16_t)bus.pca2_regs[PCA9535_REG_CONFIG1] << 8);
     assert((cfg2 & CHARM_EXP2_GNSS_RST_N) != 0u);
-    /* Rev A.1 U5 BQ24074: R4=3.3k -> 270 mA typ / 298 mA max, USB500 internal 450-500 mA limit
+    /* Rev A.1b U5 BQ24074: R4=5.1k -> 174.5 mA typ / 193.1 mA max, USB500 internal 450-500 mA limit
      * (R3=3.4k -> 456 mA retained/inactive while EN1=+VSYS, EN2=GND), 4.50 V VIN-DPM,
      * U26 P1.1 CHG_CE (bit 9) 43.0 C / 40.0 C hysteresis, and open-drain mask guards. */
     assert(CHARM_EXP2_CHG_CE == (1u << 9));
-    assert(CHARM_BQ24074_ICHG_MA == 270u && CHARM_BQ24074_ICHG_MAX_MA == 298u);
+    assert(CHARM_BQ24074_ICHG_MA == 175u && CHARM_BQ24074_ICHG_MAX_MA == 193u);
     assert(CHARM_BQ24074_USB500_MIN_MA == 450u && CHARM_BQ24074_USB500_MAX_MA == 500u);
     assert(CHARM_BQ24074_RILIM_MA == 456u && CHARM_BQ24074_VINDPM_MV == 4500u);
     /* P2-1: open-drain API rejects non-open-drain bits and never lets set_pin drive GNSS_RST_N push-pull HIGH. */

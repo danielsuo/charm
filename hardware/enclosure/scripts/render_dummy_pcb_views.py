@@ -190,24 +190,24 @@ def main():
 
     draw.text(
         (PAD, 18),
-        "Charm Rev A.1 (Wave 3) — 1:1 Printable Dummy PCB (35.10x52.50x1.00 mm, 0 NFC) & Dry-Fit Plate",
+        "Charm Rev A.1b (Slim B) — 1:1 Printable Dummy PCB (35.10x52.50x1.00 mm, 0 NFC) & Dry-Fit Plate",
         fill=(24, 28, 36), font=f_title,
     )
     st_full = manifest["stls"]["charm_rev_a_dummy_pcb"]
     col = manifest["brep_collisions"]
     draw.text(
         (PAD, 54),
-        f"Exact Wave 2 Outline: 35.10 x 52.50 x 1.00 mm (R=1.00)  |  {manifest['component_envelopes_count']} Envelopes (0 NFC)  |  "
+        f"Exact Rev A.1b Outline: 35.10 x 52.50 x 1.00 mm (R=1.00)  |  {manifest['component_envelopes_count']} Envelopes (0 NFC)  |  "
         f"0 / {col['concept_a_shell_solids_checked']} Shell & 0 / {col['offboard_modules_checked']} Off-Board Collisions (0.000 mm^3)  |  "
-        f"Watertight ({st_full['triangles']:,} tris, 0 non-manifold)",
+        f"Broad-Face Bed Contact (280 / 1751 / 1697 mm^2)",
         fill=(72, 82, 96), font=f_sub,
     )
 
     panels = [
-        (p1, "A. Dummy PCB B.Cu — J1 USB-C, U3 EG800Q, J6/J8, J_BT1 (ACH 3P), SPK1/M1 Lands, SW1-4 (0 NFC)"),
-        (p2, "B. Dummy PCB F.Cu — J4 AMOLED B2B (18.80,13.67), U1, U_EMMC1, U5, ANT2 W3008, MK1 Port"),
-        (p3, "C. Rev A.1 Bronto Pebble Dry-Fit — Dummy PCB in 37.6x55.0x15.8 Shell (0.000 mm^3 Overlap)"),
-        (p4, "D. Bambu X1C 4-Slot AMS Dry-Fit Plate (.3mf, 13 Meshes @ Z = 0.000 mm, 0 XY Overlap)"),
+        (p1, "A. Dummy PCB B.Cu — J1 USB-C, U3 EG800Q, C9/R_ISO1/C13, J6/J8, J_BT1, SPK1/M1 Lands, SW1-4"),
+        (p2, "B. Dummy PCB F.Cu — J4 AMOLED B2B, U1, U_EMMC1, U5, U34/U35/FB2, ANT2 W3008, MK1 Port"),
+        (p3, "C. Rev A.1b Slim B Dry-Fit — Dummy PCB in 37.6x55.0x13.5 Shell (0.000 mm^3 Overlap)"),
+        (p4, "D. Bambu X1C 4-Slot AMS Dry-Fit Plate (.3mf, 13 Meshes @ Z=0.000 mm, Broad-Face Flat!)"),
     ]
     for idx, (im, label) in enumerate(panels):
         col_i = idx % 2

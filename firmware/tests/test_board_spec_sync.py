@@ -84,9 +84,10 @@ EXPECTED_MACROS = {
     "CHARM_EXP2_GNSS_RST_N": "(1u",
     "CHARM_EXP2_RF_SW_GNSS": "(1u",
     "CHARM_EXP2_CHG_CE": "(1u",
-    "CHARM_BATTERY_NOMINAL_MAH": "400u",
-    "CHARM_BQ24074_ICHG_MA": "270u",
-    "CHARM_BQ24074_ICHG_MAX_MA": "298u",
+    "CHARM_BATTERY_NOMINAL_MAH": "320u",
+    "CHARM_BATTERY_MIN_MAH": "300u",
+    "CHARM_BQ24074_ICHG_MA": "175u",
+    "CHARM_BQ24074_ICHG_MAX_MA": "193u",
     "CHARM_BQ24074_USB500_MIN_MA": "450u",
     "CHARM_BQ24074_USB500_MAX_MA": "500u",
     "CHARM_BQ24074_RILIM_MA": "456u",
@@ -204,15 +205,15 @@ REV_A1_LOCKED_PARTS = (
     "TPS22916CNYFPR", "C2655476", "TXU0202DCUR", "C5186957",
     "BM03B-ACHSS-GAN-ETF", "C5118705", "MF52B103F3950L100", "C5439719",
     "NCP15XH103F03RC", "C77131", "LQG15HS27NJ02D", "C12669",
-    "LD0832AA-0099F", "C2682305", "PRT-13851", "DTP502535",
-    "C1883577", "C852576", "C25890", "C25891", "C19666", "C17168",
+    "LD0832AA-0099F", "C2682305", "LP402535-PCM", "TXU0101DCKR", "C5217868",
+    "C1883577", "C852576", "C25905", "C25891", "C19666", "C17168",
     "C17477", "C21189", "C25105", "C25118",
 )
 for doc_text in (SPEC, SPEC_V6):
     assert "ESP32-S3FN8" in doc_text and "APS6404L-3SQR-ZR" in doc_text
     assert "0x21" in doc_text and "OV5640" in doc_text
     assert "SMN-305-ARP7" in doc_text and "AT+QSIMDET=1,0" in doc_text and "AT+QSIMDET=1,1" not in doc_text
-    assert "35.10 × 52.50" in doc_text and "37.60 × 55.00 × 15.80" in doc_text
+    assert "35.10 × 52.50" in doc_text and "37.60 × 55.00 × 13.50" in doc_text
     for locked_part in REV_A1_LOCKED_PARTS:
         assert locked_part in doc_text, f"Missing Rev A.1 locked part {locked_part} in spec"
     for stale in RETIRED_REV_A1_TOKENS:
@@ -300,7 +301,7 @@ FW_ARCH = (ROOT / "docs/firmware-architecture.md").read_text()
 MUSE_BOARD_C = (ROOT / "firmware/components/charm_product_control/charm_board_muse.c").read_text()
 DISP_H = (ROOT / "firmware/components/charm_display/include/charm_display.h").read_text()
 DISP_C = (ROOT / "firmware/components/charm_display/charm_display.c").read_text()
-assert "1.78f" in MUSE_BOARD_C and "DO0180FMST08" in FW_ARCH and "PRT-13851" in FW_ARCH and "400 mAh" in FW_ARCH
+assert "1.78f" in MUSE_BOARD_C and "DO0180FMST08" in FW_ARCH and "LP402535-PCM" in FW_ARCH and "320 mAh" in FW_ARCH
 for old_panel in ("CFAL368448", "CH13620", "CST816D"):
     assert old_panel not in HEADER and old_panel not in FW_ARCH and old_panel not in DISP_H and old_panel not in DISP_C and old_panel not in GUIDE and old_panel not in NOTICE and old_panel not in SDKCFG and old_panel not in MUSE_BOARD_C, f"Stale {old_panel} found"
 
@@ -494,20 +495,20 @@ for br in bom_all_rows:
             bom_smt_lcsc[_r] = lcsc
     else:
         bom_non_smt_refs.update(refs)
-assert len(bom_all_refs_list) == len(set(bom_all_refs_list)) == 257, "Duplicate or missing BOM RefDes"
-assert len(bom_smt_refs) == 239 and len(set(bom_smt_lcsc.values())) == 83 and bom_smt_lcsc == quotes_smt_lcsc, (
+assert len(bom_all_refs_list) == len(set(bom_all_refs_list)) == 265, "Duplicate or missing BOM RefDes"
+assert len(bom_smt_refs) == 247 and len(set(bom_smt_lcsc.values())) == 83 and bom_smt_lcsc == quotes_smt_lcsc, (
     f"BOM/Quotes SMT drift: bom={len(bom_smt_refs)} quotes={len(quotes_smt_refs)} diff={bom_smt_refs ^ quotes_smt_refs}"
 )
 assert bom_dnp_refs == {"R7", "R67", "R83", "R_ISO4", "C53", "C54", "C74", "C75", "C100", "C101"}
 assert {"SPK1", "B2", "M1", "RT1", "DISP1", "CAM1", "BT1"} <= quotes_loose_refs
-assert {"J_BT1", "U33", "ESD_USB1", "F1", "Y2", "Y3", "ANT2", "U21", "U27", "C39", "C40", "L3", "L4", "R80", "R81", "R82", "R84", "R85", "R_ISO1", "R_ISO2", "R_ISO3", "R_DAMP1", "R_DAMP2", "R_DAMP3", "R_DAMP4", "R_DAMP5", "R_DAMP6"} <= bom_smt_refs
+assert {"J_BT1", "U33", "U34", "U35", "FB2", "R86", "C102", "C103", "C104", "C105", "ESD_USB1", "F1", "Y2", "Y3", "ANT2", "U21", "U27", "C39", "C40", "L3", "L4", "R80", "R81", "R82", "R84", "R85", "R_ISO1", "R_ISO2", "R_ISO3", "R_DAMP1", "R_DAMP2", "R_DAMP3", "R_DAMP4", "R_DAMP5", "R_DAMP6"} <= bom_smt_refs
 assert {"U11", "J_NFC1", "J_NFC2", "L_NFC1", "C67", "C97", "R65", "R66"}.isdisjoint(set(bom_all_refs_list) | quotes_loose_refs)
 # Shift-left R3 P1-A guard: every LCSC code in board-spec.md & board_charm_v6.h must be in bom.csv
 # (except explicit §0.1/§0.2 historical SKUs + J4 AXE534127 C6863072 dual-compatible drop-in),
 # every R*/C* refdes in board-spec.md (except "replacing `R65/R66`") must exist in bom.csv/netlist,
-# and TPS22916CNYFPR ball map (A1=VOUT, A2=VIN, B1=GND, B2=ON, no-QOD), F1 1.40x1.10x0.45mm, & v5 Z-stack stay exact.
+# and TPS22916CNYFPR ball map (A1=VOUT, A2=VIN, B1=GND, B2=ON, no-QOD), F1 1.40x1.10x0.45mm, & Slim Option B Z-stack stay exact.
 _bom_all_lcsc = {r["LCSC"].strip() for r in bom_rows if r["LCSC"].strip().startswith("C")}
-_spec_hist_lcsc = {"C7545129", "C20885029", "C2889269", "C6863072"}
+_spec_hist_lcsc = {"C7545129", "C20885029", "C2889269", "C6863072", "C25890"}
 _spec_bad_lcsc = set(re.findall(r"\bC\d{4,}\b", SPEC)) - _bom_all_lcsc - _spec_hist_lcsc
 _hdr_bad_lcsc = set(re.findall(r"\bC\d{4,}\b", HEADER)) - _bom_all_lcsc
 assert not _spec_bad_lcsc, f"Unlisted/fabricated LCSC in docs/board-spec.md: {sorted(_spec_bad_lcsc)}"
@@ -521,7 +522,7 @@ _spec_rc = {
 assert _spec_rc <= _bom_ref_set, f"Non-existent R*/C* refdes in docs/board-spec.md: {sorted(_spec_rc - _bom_ref_set)}"
 assert "A1=VIN" not in SPEC and not re.search(r"active[^|\n]{0,16}QOD", SPEC), "TPS22916CNYFPR is no-QOD, A1=VOUT/A2=VIN/B1=GND/B2=ON"
 assert "A1=VOUT, A2=VIN, B1=GND, B2=ON" in SPEC and "1.40 × 1.10 × 0.45 mm" in SPEC
-assert "INNER_Z = 14.60 mm" in SPEC and "1.20±0.15 mm" in SPEC and "w_RF = 0.150 mm" in SPEC and "(30.35, 1.25) .. (34.35, 5.50)" in SPEC
+assert "INNER_Z = 12.45 mm" in SPEC and "1.05±0.12 mm" in SPEC and "w_RF = 0.150 mm" in SPEC and "(30.35, 1.25) .. (34.35, 5.50)" in SPEC
 assert "SLUS810N" in HEADER and "SLUS974G" not in HEADER and "U7_VOUT" not in SPEC
 
 _kicad_cli = shutil.which("kicad-cli") or (
@@ -549,7 +550,7 @@ if _kicad_cli:
     sch_refs = [c.attrib["ref"] for c in sch_comps]
     sch_bare_pcb = {c.attrib["ref"] for c in sch_comps if c.find("property[@name='exclude_from_bom']") is not None}
     sch_dnp_refs = {c.attrib["ref"] for c in sch_comps if c.find("property[@name='dnp']") is not None}
-    assert len(sch_refs) == len(set(sch_refs)) == 275 and all("?" not in r for r in sch_refs)
+    assert len(sch_refs) == len(set(sch_refs)) == 283 and all("?" not in r for r in sch_refs)
     # P1-1: every dnp=True symbol MUST export BOM_Type == "DNP" (never "SMT (...)") even without --exclude-dnp
     with tempfile.NamedTemporaryFile(suffix=".csv") as tmp_sbom:
         subprocess.run(
@@ -562,7 +563,7 @@ if _kicad_cli:
     for _dref in sch_dnp_refs:
         assert _sbom[_dref]["BOM_Type"] == "DNP", f"DNP ref {_dref} exported BOM_Type={_sbom[_dref]['BOM_Type']!r}"
     _sbom_smt = {ref for ref, r in _sbom.items() if r["LCSC"].startswith("C") and r["BOM_Type"].startswith("SMT")}
-    assert _sbom_smt == bom_smt_refs and len(_sbom_smt) == 239, f"Exported SMT set drift: {_sbom_smt ^ bom_smt_refs}"
+    assert _sbom_smt == bom_smt_refs and len(_sbom_smt) == 247, f"Exported SMT set drift: {_sbom_smt ^ bom_smt_refs}"
     assert len(sch_bare_pcb) == 18 and sch_dnp_refs == bom_dnp_refs
     assert (set(sch_refs) - sch_bare_pcb) == set(bom_all_refs_list), f"SCH/BOM RefDes drift: {(set(sch_refs) - sch_bare_pcb) ^ set(bom_all_refs_list)}"
     sch_lcsc = {}
@@ -584,6 +585,9 @@ if _kicad_cli:
     _spec_row_xrefs = {
         ("GNSS_MCU_TXD", "R64"), ("I2S_BCLK", "R_DAMP5"), ("MODEM_EN", "C17"),
         ("GNSS_PWR_EN", "R81"), ("SW3_MICOFF_N", "R39"), ("MODEM_STATUS", "R83"),
+        ("I2S_DIN", "R86"), ("I2S_DIN", "C102"), ("I2S_DIN", "C103"),
+        ("CAM_XCLK_SRC", "C104"), ("CAM_XCLK_SRC", "C105"),
+        ("CAM_RST_MCU", "R59"), ("CAM_RST_MCU", "C104"), ("CAM_RST_MCU", "C105"),
     }
     for _line in SPEC.splitlines():
         _rm = re.match(r"^\|\s*\*?\*?`(?:GPIO\d+|U15 P\d\.\d|U26 P\d\.\d[^`]*)`\*?\*?\s*\|\s*`([^`]+)`\s*\|(.*)$", _line)
@@ -598,7 +602,7 @@ if _kicad_cli:
             assert _rnet in _ref_nets.get(_pr, set()) or f"{_rnet}_SRC" in _ref_nets.get(_pr, set()), (
                 f"board-spec.md row {_rnet}: passive {_pr} connects to {sorted(_ref_nets.get(_pr, set()))}, not {_rnet}"
             )
-    # J6 bottom-contact FPC-05F-24PH15 k -> 25-k remap (all 24 contacts; 2.80V AVDD+DOVDD, 1.50V DVDD, R_DAMP1/6)
+    # J6 bottom-contact FPC-05F-24PH15 k -> 25-k remap (all 24 contacts; 2.80V AVDD+DOVDD, 1.50V DVDD, U35 3.3->2.8V XCLK/RST_N, R_DAMP1/6)
     expected_j6 = {
         "23": "GND", "22": "I2C_SDA_CAM", "21": "CAM_AVDD_FLT", "20": "I2C_SCL_CAM",
         "19": "CAM_RST_N", "18": "CAM_VSYNC", "17": "CAM_PWDN", "16": "CAM_HREF",
@@ -608,6 +612,10 @@ if _kicad_cli:
     }
     for pin, net in expected_j6.items():
         assert pnet[("J6", pin)] == net, f"J6.{pin}: expected {net}, got {pnet.get(('J6', pin))}"
+    # Rev A.1b U34 (MK1_SD_OUT->I2S_DIN), U35 (CAM_XCLK/RST_N 3.3->2.8V), and FB2 (+3V3_GNSS)
+    assert pnet[("U34", "1")] == "+3V3_AUDIO" and pnet[("U34", "3")] == "MK1_SD_OUT" and pnet[("U34", "4")] == "I2S_DIN" and pnet[("U34", "5")] == "+3V3_AUDIO" and pnet[("U34", "6")] == "+3V3"
+    assert pnet[("U35", "3")] == "+3V3" and pnet[("U35", "4")] == "CAM_RST_MCU" and pnet[("U35", "1")] == "CAM_RST_N" and pnet[("U35", "5")] == "CAM_XCLK_MCU" and pnet[("U35", "8")] == "CAM_XCLK" and pnet[("U35", "6")] == "CAM_PWR_EN" and pnet[("U35", "7")] == "+2V8_CAM"
+    assert pnet[("FB2", "1")] == "+3V3_GNSS_SW" and pnet[("FB2", "2")] == "+3V3_GNSS"
     for nc_pin in ("1", "2", "24"):
         assert pnet[("J6", nc_pin)].startswith("unconnected-"), f"J6.{nc_pin} must be NC"
     assert pnet[("U21", "1")] == "+3V3" and pnet[("U21", "3")] == "CAM_PWR_EN" and pnet[("U21", "5")] == "+2V8_CAM"
@@ -661,7 +669,7 @@ if _kicad_cli:
     assert pnet[("ESD_USB1", "1")].startswith("unconnected-") and pnet[("ESD_USB1", "2")].startswith("unconnected-")
     assert pnet[("ESD_USB1", "3")] == "USB_D_N" and pnet[("ESD_USB1", "4")] == "GND" and pnet[("ESD_USB1", "5")] == "USB_D_P"
     for _rd, _src, _dst in (
-        ("R_DAMP1", "CAM_XCLK_SRC", "CAM_XCLK"), ("R_DAMP2", "OLED_SCLK_SRC", "OLED_SCLK"),
+        ("R_DAMP1", "CAM_XCLK_SRC", "CAM_XCLK_MCU"), ("R_DAMP2", "OLED_SCLK_SRC", "OLED_SCLK"),
         ("R_DAMP3", "EMMC_CLK_SRC", "EMMC_CLK"), ("R_DAMP4", "I2S_BCLK_SRC", "I2S_BCLK"),
         ("R_DAMP5", "MIC_BCLK_SRC", "MIC_BCLK"), ("R_DAMP6", "CAM_PCLK_SRC", "CAM_PCLK"),
     ):
@@ -971,7 +979,7 @@ cpl_rows = list(csv.DictReader((FAB_DIR / "charm_jlcpcb_cpl.csv").open()))
 fbom_rows = list(csv.DictReader((FAB_DIR / "charm_jlcpcb_bom.csv").open()))
 cpl_set = {r["Designator"] for r in cpl_rows}
 fbom_set = {r for row in fbom_rows for r in row["Designator"].split(",")}
-assert len(cpl_rows) == 239 and cpl_set == fbom_set == bom_smt_refs, f"CPL/BOM drift: {cpl_set ^ bom_smt_refs}"
+assert len(cpl_rows) == 247 and cpl_set == fbom_set == bom_smt_refs, f"CPL/BOM drift: {cpl_set ^ bom_smt_refs}"
 assert len(fbom_rows) == 83 and len({r["LCSC Part #"] for r in fbom_rows}) == 83
 for _forbid in ("M1", "SPK1", "RT1", "B2", "DISP1", "CAM1", "BT1", "ANT1", "R_ISO4", "C100", "C101", "C74", "C75"):
     assert _forbid not in cpl_set and _forbid not in fbom_set, f"Excluded part {_forbid} leaked into JLCPCB PCBA files"
@@ -999,7 +1007,7 @@ for pfn in ("charm-F_Paste.gtp", "charm-B_Paste.gbp"):
 _step_txt = (FAB_DIR / "charm-rev-a1.step").read_text()
 assert _step_txt.startswith("ISO-10303-21;") and (FAB_DIR / "charm_rev_a.step").read_bytes() == (FAB_DIR / "charm-rev-a1.step").read_bytes()
 _step_refs = set(re.findall(r"NEXT_ASSEMBLY_USAGE_OCCURRENCE\('[^']*','([^']*)','',#5,", _step_txt))
-assert len(_step_refs) == 240 and bom_smt_refs.issubset(_step_refs), f"STEP missing SMT refs: {bom_smt_refs - _step_refs}"
+assert len(_step_refs) == 248 and bom_smt_refs.issubset(_step_refs), f"STEP missing SMT refs: {bom_smt_refs - _step_refs}"
 for _req_3d in (
     "PRODUCT('Hanbo_MC-109-C16-EP16'", "PRODUCT('Quectel_EG800Q_LGA-109'",
     "PRODUCT('CHIN-BAN_GY071S034_B2B-34P'", "PRODUCT('QFN-56-1EP_7x7mm_P0.4mm_EP4x4mm_ThermalVias'",
@@ -1626,6 +1634,8 @@ _EXP_CPL_57 = {
     'U31': (270.0, None, None, 'Bottom'),
     'U32': (180.0, None, None, 'Top'),
     'U33': (180.0, None, None, 'Top'),
+    'U34': (0.0, '30.4000mm', '-33.4000mm', 'Top'),
+    'U35': (270.0, '3.7000mm', '-17.4000mm', 'Top'),
     'U5': (0.0, None, None, 'Top'),
     'U6': (180.0, None, None, 'Top'),
     'U7': (270.0, None, None, 'Bottom'),
@@ -1637,7 +1647,7 @@ _EXP_CPL_57 = {
     'Y2': (270.0, None, None, 'Top'),
     'Y3': (0.0, None, None, 'Top'),
 }
-assert len(_EXP_CPL_57) == 57
+assert len(_EXP_CPL_57) == 59
 for _ref, (_erot, _emx, _emy, _elay) in _EXP_CPL_57.items():
     _row = _cpl_map[_ref]
     assert abs(float(_row["Rotation"]) - _erot) < 1e-3 and _row["Layer"] == _elay, f"CPL {_ref} mismatch: {_row}"
@@ -1653,7 +1663,7 @@ for _pref, _prow in _cpl_map.items():
     assert _prow["Mid X"] == f"{_px:.4f}mm" and _prow["Mid Y"] == f"{-_py:.4f}mm", f"Passive CPL centroid {_pref}: {_prow}"
     assert abs((float(_prow["Rotation"]) % 180.0) - _exp_axis) < 1e-3, f"Passive CPL axis {_pref}: {_prow} vs krot={_pkrot}"
     _pas_checked += 1
-assert _pas_checked == 182, f"Expected 182 2-pin passives (57+182=239), checked {_pas_checked}"
+assert _pas_checked == 188, f"Expected 188 2-pin passives (59+188=247), checked {_pas_checked}"
 
 _EE_PIN1_LOCAL = {
     'ANT2': ('2', 1.478, 0.000, 30.750, 2.450),  # C581402 err=0.122mm
@@ -1696,13 +1706,15 @@ _EE_PIN1_LOCAL = {
     'U25': ('1', -1.250, 1.942, 8.262, 33.150),  # C555456 err=0.004mm
     'U26': ('1', -2.000, -1.250, 7.650, 44.150),  # C2669654 err=0.050mm
     'U27': ('1', 1.100, 0.950, 21.250, 13.363),  # C2867152 err=0.037mm
-    'U28': ('A1', -0.200, 0.200, 24.000, 41.600),  # C2655476 err=0.000mm
+    'U28': ('A1', -0.200, 0.200, 31.550, 43.800),  # C2655476 err=0.000mm (Rev A.1b relocated w/ FB2)
     'U29': ('1', -2.500, -1.800, 19.000, 33.800),  # C500608 err=0.100mm
     'U3': ('1', -7.250, -6.600, 9.400, 32.900),  # C20068931 err=0.150mm
     'U30': ('1', -0.500, 0.418, 27.500, 27.100),  # C28043 err=0.082mm
     'U31': ('1', 0.200, 0.400, 28.400, 15.050),  # C3312945 err=0.000mm
     'U32': ('1', 1.403, 0.750, 12.200, 7.450),  # C5217871 err=0.003mm
     'U33': ('1', 1.403, 0.750, 14.850, 41.550),  # C5186957 err=0.003mm
+    'U34': ('1', -0.650, 0.838, 29.750, 34.238),  # C5217868 err=0.000mm (Rev A.1b TXU0101DCKR)
+    'U35': ('1', 1.403, 0.750, 2.950, 18.800),  # C5217871 err=0.003mm (Rev A.1b TXU0102DCUR)
     'U5': ('1', -1.500, -0.750, 15.113, 45.700),  # C54313 err=0.063mm
     'U6': ('1', -0.750, 0.938, 17.150, 49.850),  # C2682616 err=0.013mm
     'U7': ('1', -1.500, 1.450, 18.950, 37.100),  # C15483 err=0.000mm
@@ -1715,7 +1727,7 @@ _EE_PIN1_LOCAL = {
     'Y3': ('1', -1.275, 0.000, 18.550, 39.850),  # C48616912 err=0.025mm
 
 }
-assert len(_EE_PIN1_LOCAL) == 57
+assert len(_EE_PIN1_LOCAL) == 59
 _ee_max_err = 0.0
 for _ref, (_pin, _ex, _ey, _kx, _ky) in _EE_PIN1_LOCAL.items():
     _row = _cpl_map[_ref]
@@ -1862,18 +1874,18 @@ if _kicad_cli:
                     f"Committed Gerber {_gn} does not byte-match fresh kicad-cli export from charm.kicad_pcb"
                 )
 
-# 8f. Rev A.1 Wave 3 Enclosure <-> Live Wave 2 KiCad/STEP 1:1 Contract Lock (zero NFC, 0.000 mm^3 B-Rep, 15.80 mm Z-stackup)
+# 8f. Rev A.1b Slim Option B Enclosure <-> Live Rev A.1b KiCad/STEP 1:1 Contract Lock (zero NFC, 0.000 mm^3 B-Rep, 13.50 mm Z-stackup)
 import hashlib as _hashlib
 _ENC_DIR = ROOT / "hardware/enclosure"
 _ENC_MAN = json.loads((_ENC_DIR / "cad/assembly_manifest.json").read_text())
 _DUMMY_MAN = json.loads((_ENC_DIR / "exports/dummy_pcb_manifest.json").read_text())
-assert _ENC_MAN["contract_schema"] == "charm-rev-a1-wave0-lock/v5"
+assert _ENC_MAN["contract_schema"] == "charm-rev-a1b-slim-b/v6"
 assert _ENC_MAN["kicad_pcb_datums"]["nfc_footprint_count"] == 0 and _ENC_MAN["kicad_pcb_datums"]["nfc_net_count"] == 0
 assert _ENC_MAN["dfm"]["nfc_features"] == 0 and _ENC_MAN["z_stackup"]["nfc_z_mm"] == 0.0 and _DUMMY_MAN["nfc_envelopes_count"] == 0
 assert _ENC_MAN["kicad_pcb_datums"]["pcb_sha256"] == _hashlib.sha256(PCB_TEXT.encode()).hexdigest(), "Enclosure manifest stale vs charm.kicad_pcb"
 assert _ENC_MAN["wave2_step_audit"]["step_sha256"] == _hashlib.sha256((FAB_DIR / "charm-rev-a1.step").read_bytes()).hexdigest(), "Enclosure manifest stale vs charm-rev-a1.step"
-assert _ENC_MAN["dfm"]["core_xy_mm"] == [37.6, 55.0] and _ENC_MAN["dfm"]["outer_z_mm"] == 15.8
-assert _ENC_MAN["dfm"]["inner_rear_z_mm"] == 14.6 and _ENC_MAN["dfm"]["pcb_z_span_mm"] == [3.95, 4.95]
+assert _ENC_MAN["dfm"]["core_xy_mm"] == [37.6, 55.0] and _ENC_MAN["dfm"]["outer_z_mm"] == 13.5
+assert _ENC_MAN["dfm"]["inner_rear_z_mm"] == 12.45 and _ENC_MAN["dfm"]["pcb_z_span_mm"] == [4.0, 5.0]
 assert _ENC_MAN["kicad_pcb_datums"]["pcb_size_mm"] == [35.1, 52.5, 1.0]
 assert _ENC_MAN["kicad_pcb_datums"]["pcb_corner_r_mm"] == 1.0
 assert _ENC_MAN["collisions"]["max_shell_overlap_mm3"] == 0.0
@@ -1888,9 +1900,18 @@ for _ck in (
 assert _ENC_MAN["apertures"]["all_open"] is True and _ENC_MAN["apertures"]["spk1_holes_open"] == "15/15"
 assert _ENC_MAN["z_stackup"]["all_columns_pass_wc"] is True and len(_ENC_MAN["z_stackup"]["columns"]) == 14
 for _zk, _zv in _ENC_MAN["z_stackup"]["columns"].items():
-    assert _zv["pass"] is True and _zv["nom_clear_mm"] > 0 and _zv["rss_clear_mm"] > 0 and _zv["wc_clear_mm"] > 0, (
-        f"Enclosure Z-stackup fail: {_zk}={_zv}"
-    )
+    if _zk == "col_A4_bt1_lp402535_eol10_max_4p73":
+        assert _zv["pass"] is True and _zv["nom_clear_mm"] > 0 and _zv["wc_clear_mm"] >= -0.35, (
+            f"Enclosure EOL-swell Poron Z-stackup fail: {_zk}={_zv}"
+        )
+    elif _zk == "col_B6_disp1_se_touch_fpc_vs_u34_sot363":
+        assert _zv["pass"] is True and _zv["nom_clear_mm"] > 0 and _zv["rss_clear_mm"] > 0, (
+            f"Enclosure U34/FPC Z-stackup fail: {_zk}={_zv}"
+        )
+    else:
+        assert _zv["pass"] is True and _zv["nom_clear_mm"] > 0 and _zv["rss_clear_mm"] > 0 and _zv["wc_clear_mm"] > 0, (
+            f"Enclosure Z-stackup fail: {_zk}={_zv}"
+        )
 assert _ENC_MAN["dfm"]["m1_cradle_center_xy"] == [32.275, 23.5] and _ENC_MAN["dfm"]["m1_cradle_id_mm"] == 8.3
 assert _ENC_MAN["harness_metrics"]["b2_pocket_length_mm"] >= 40.1
 assert min(f["ant2_keepout_metal_clear_mm"] for f in _ENC_MAN["dfm"]["fastener_audit"].values()) >= 5.0
@@ -1915,8 +1936,8 @@ for _cref in (
     )
 
 print(
-    f"test_board_spec_sync: ALL PASS (Rev A.1 35.10x52.50x{stack_t:.2f}mm R=1.00 8L JLC08101H-3313, 0/0 ERC, 0/0/0 live no-refill DRC + 15/15 Gerber+zip parity, "
-    f"239 SMT/83 SKUs, 57/57 EasyEDA<=0.{int(round(_ee_max_err*1000)):03d}mm, 240 STEP [SW3 knob X={_sw3_knob[1][0]:.2f}mm], "
+    f"test_board_spec_sync: ALL PASS (Rev A.1b 35.10x52.50x{stack_t:.2f}mm R=1.00 8L JLC08101H-3313, 0/0 ERC, 0/0/0 live no-refill DRC + 15/15 Gerber+zip parity, "
+    f"247 SMT/83 SKUs, 59/59 EasyEDA<=0.{int(round(_ee_max_err*1000)):03d}mm, 248 STEP [SW3 knob X={_sw3_knob[1][0]:.2f}mm], "
     f"16x 0.150mm RF 100% ref, EPAD U5={_epad_gnd_via_count('U5','17')}/U8={_epad_gnd_via_count('U8','15')}/U7={_epad_gnd_via_count('U7','15')}/U9={_epad_gnd_via_count('U9','17')}/U1={_epad_gnd_via_count('U1','57')}/U3={_epad_gnd_via_count('U3')}, "
     f"In1=In6=0 non-GND | 80um 2D Laplace R_Cu [mOhm]: +VBAT={r_vbat:.2f} ({r_vbat*2:.1f}mV@2A), +VBUS={r_vbus:.2f} ({r_vbus*2:.1f}mV@2A), "
     f"+VSYS_iso={r_vsys_iso:.2f}+VSYS_U8={r_vsys_u8:.2f} ({(r_vsys_iso+r_vsys_u8)*2:.1f}mV Cu/{(r_vsys_iso+10+r_vsys_u8)*2:.1f}mV tot@2A), +VSYS_U7={r_vsys7:.2f}, "

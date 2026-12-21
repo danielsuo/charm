@@ -186,12 +186,12 @@ extern "C" {
 /* Keep U25 TCA9548A RESET# deasserted HIGH (0 uA across R75 100k PU) and CHG_CE LOW (charge enabled, 0 uA across R82); P1.2..P1.7 held LOW by R76 100k PD. */
 #define CHARM_EXP2_BOOT_OUTPUT_STATE CHARM_EXP2_I2C_MUX_RST_N
 
-/* Rev A.1 BQ24074 (U5, SLUS810N p.8-10): EN1=+VSYS, EN2=GND selects USB500 mode (internal 450-500 mA IIN limit + 4.50 V VIN-DPM;
+/* Rev A.1b BQ24074 (U5, SLUS810N p.8-10): EN1=+VSYS, EN2=GND selects USB500 mode (internal 450-500 mA IIN limit + 4.50 V VIN-DPM;
  * R3=3.4k C4940 on ILIM pin 12 is retained/inactive in USB500 and sets 456 mA typ only when EN2=HI, EN1=LO);
- * R4=3.3k C25890 -> 270 mA typ / 298 mA max (0.67C typ / 0.75C max on 400 mAh); TS -> J_BT1.2 (RT1 MF52B103F3950L100 C5439719, R7 DNP);
+ * R4=5.1k C25905 -> 174.5 mA typ / 193.1 mA max (0.55C nom / 0.644C min-cap on 320/300 mAh LP402535-PCM); TS -> J_BT1.2 (RT1 MF52B103F3950L100 C5439719, R7 DNP);
  * U5.4 /CE -> U26 P1.1 (CHG_CE, R82 100k PD; inhibit >=43.0 C / resume <=40.0 C via U10 BMI270). */
-#define CHARM_BQ24074_ICHG_MA            270u
-#define CHARM_BQ24074_ICHG_MAX_MA        298u
+#define CHARM_BQ24074_ICHG_MA            175u
+#define CHARM_BQ24074_ICHG_MAX_MA        193u
 #define CHARM_BQ24074_USB500_MIN_MA      450u
 #define CHARM_BQ24074_USB500_MAX_MA      500u  /* Active input limit in Rev A.1 USB500 (EN1=HI, EN2=LO) */
 #define CHARM_BQ24074_RILIM_MA           456u  /* R3=3.4k (K_ILIM/R3), inactive while EN1=HI, EN2=LO */
@@ -263,16 +263,16 @@ extern "C" {
 
 #define CHARM_WIFI_OUTAGE_WAKE_MS    (120u * 1000u)  /* 2 min offline -> wake modem */
 #define CHARM_WIFI_STABLE_OFF_MS     (300u * 1000u)  /* 5 min Wi-Fi stable -> modem OFF */
-#define CHARM_BATTERY_CELL_MODEL         "DTP502535"
-#define CHARM_BATTERY_NOMINAL_MAH        400u       /* Rev A.1 SparkFun PRT-13851 / DTP502535 400 mAh LiPo + RT1 NTC on J_BT1 BM03B-ACHSS-GAN-ETF (450/500 mAh alts) */
-#define CHARM_BATTERY_MIN_MAH            400u
-#define CHARM_BATTERY_MAX_MAH            500u
+#define CHARM_BATTERY_CELL_MODEL         "LP402535-PCM"
+#define CHARM_BATTERY_NOMINAL_MAH        320u       /* Rev A.1b Slim Option B EEMB LP402535-PCM (320 mAh nom / 300 mAh min, 4.0/4.30/4.73mm EOL, UL1642+62133-2) + RT1 NTC on J_BT1 */
+#define CHARM_BATTERY_MIN_MAH            300u
+#define CHARM_BATTERY_MAX_MAH            320u
 #define CHARM_BATTERY_SHUTDOWN_MV        3250
 
-/* Rev A.1 Radio & Cold-Pack Arbiter (kn-039084 v5 §1.3):
+/* Rev A.1b Radio & Cold-Pack Arbiter (kn-039084 v5 §1.3 + Rev A.1b Slim Option B):
  *  - Mutual exclusion: LTE TX inhibited during concurrent Wi-Fi TX or high-volume U9 speaker audio (P_in <= 4.22 W, I_BAT < 1.57 A < 2.0 A J_BT1).
  *  - U6 MAX17048 unloaded V_OCV >= 3550 mV at >= 15.0 C (Wave 4 PI-P2-03 4-corner V_SYS >= 2.80 V margin), >= 3700 mV below 15.0 C (U10 BMI270 + U1 temp + U3 AT+QTEMP), battery-present required.
- *  - <= 25% 60 s rolling LTE uplink duty cycle on 1C-rated PRT-13851; prefer >= 824 MHz bands (B2/B4/B66/B25/B5/B26) with B12/B13 fallback on B2 BW4GFNX39-15B1.
+ *  - <= 25% 60 s rolling LTE uplink duty cycle on 2C-rated EEMB LP402535-PCM; prefer >= 824 MHz bands (B2/B4/B66/B25/B5/B26) with B12/B13 fallback on B2 BW4GFNX39-15B1.
  *  - F1 B39162B4327P810 (C2650956) widens GNSS passband to full GPS+BDS+GLO+GAL ($PCAS04,7). */
 #define CHARM_BATTERY_PRESENT_MIN_MV     2500u      /* Below 2.50 V (PCM UVLO) treated as battery absent/disconnected */
 #define CHARM_LTE_TX_MIN_OCV_WARM_MV     3550u
