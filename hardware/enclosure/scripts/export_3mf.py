@@ -3,7 +3,7 @@
 
 Plate layout (256 x 256 mm Bambu X1C Textured/Smooth PEI bed, centered around X=128, Y=128):
   - Assembly 1 (Rear Shell Multi-Color Face-Down): 02_rear_shell (Slot 1), 03_rear_belly (Slot 2),
-    04_rear_dorsal_spots (Slot 3), 05_cam_trim_ring (Slot 2) flipped 180 deg around X so Z=13.50
+    04_rear_dorsal_spots (Slot 3), 05_cam_trim_ring (Slot 2) flipped 180 deg around X so Z=13.85
     outer rear face sits flat on Z=0.00 build plate (all color swaps complete in first 3-4 layers!).
   - Object 2 (Front Shell Face-Down): 01_front_shell (Slot 1) with Z=0.00 front bezel flat on bed.
   - Objects 3-7 (Baffle + Captive Buttons + Privacy Slider): laid flat in neat row beside shells,
@@ -79,12 +79,12 @@ def build_3mf():
         "xml:lang": "en-US",
     })
     ET.SubElement(model, "metadata", {"name": "Title"}).text = (
-        "Charm Rev A.1b Slim Option B - Bronto Pebble (37.60x55.00x13.50mm, 8L 1.00mm, 0 NFC)"
+        "Charm Rev A.1b Slim Option B - Bronto Pebble (37.60x55.00x13.85mm, 8L 1.00mm, 0 NFC)"
     )
     ET.SubElement(model, "metadata", {"name": "Designer"}).text = "Charm Hardware Team (Rev A.1b Slim Option B)"
     ET.SubElement(model, "metadata", {"name": "Application"}).text = "BambuStudio-01.10"
     ET.SubElement(model, "metadata", {"name": "Description"}).text = (
-        "charm-rev-a1b-slim-b/v6; 37.60x55.00x13.50mm (-2.30mm Slim B); 35.10x52.50x1.00mm 8L PCB; "
+        "charm-rev-a1b-slim-b/v6; 37.60x55.00x13.85mm (-1.95mm Slim B); 35.10x52.50x1.00mm 8L PCB; "
         "EEMB LP402535-PCM (4.0/4.3/4.73mm EOL); 0 NFC; 1.05mm rear wall; 0.24mm inlays; "
         "D0.80mm MK1 duct; 30% SPK1 Poron; ENC-06 stepped flange; 4-slot AMS neat ASA (RF-safe, 0% CF)"
     )
@@ -99,7 +99,7 @@ def build_3mf():
     model_settings_objects = []
 
     # --- Plate Placement 1: Rear Multi-Color Face-Down Assembly ---
-    # Flip 180 deg around X so outer rear face (Z=13.50) rests flat on Z=0.00 build plate!
+    # Flip 180 deg around X so outer rear face (Z=13.85) rests flat on Z=0.00 build plate!
     rear_group = [
         "02_rear_shell_terracotta",
         "03_rear_belly_inlay_cream",
@@ -223,7 +223,7 @@ def build_3mf():
         "brim_type": "outer_only",
         "brim_width": "5",
         "notes": (
-            "Slim Option B (37.60x55.00x13.50mm, 0.24mm 2-layer inlays). Build-plate-only snug supports "
+            "Slim Option B (37.60x55.00x13.85mm, 0.24mm 2-layer inlays). Build-plate-only snug supports "
             "support exterior elevated S1..S4 fastener bosses (Z_bed=1.30 mm front / 1.55 mm rear) & SW "
             "lanyard lug (Z_bed=3.30 mm rear) while all internal cavities (CAM1 turret, MK1 L-boss, SPK1 "
             "horn, BT1/M1 cradles, coax guides) print 100% support-free; ENC-05 co-prints flush (ID 8.24 mm "

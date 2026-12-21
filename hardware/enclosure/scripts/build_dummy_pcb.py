@@ -45,7 +45,7 @@ DFM_STEP_PATH = CAD_DIR / "charm_bronto_pebble_dfm.step"
 EXPORTS_DIR = ENC_DIR / "exports"
 EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
-# Enclosure-frame PCB Z datum (matches Rev A.1b Slim Option B build_bronto_pebble.py: 37.60 x 55.00 x 13.50 mm)
+# Enclosure-frame PCB Z datum (matches Rev A.1b Slim Option B build_bronto_pebble.py: 37.60 x 55.00 x 13.85 mm)
 PCB_Z_F = 4.00  # F.Cu face (display side; 4.00 - 2.82 = 1.180 mm >= 1.13 mm clears U34 SOT-363!)
 PCB_Z_B = 5.00  # B.Cu face (battery/rear side; 1.000 mm 8L JLC08101H-3313)
 PCB_THICKNESS = 1.00

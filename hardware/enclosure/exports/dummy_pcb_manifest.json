@@ -643,7 +643,7 @@
     "concept_a_shell_solids_checked": 14,
     "concept_a_shell_collisions": [],
     "max_shell_overlap_mm3": 0.0,
-    "offboard_modules_checked": 22,
+    "offboard_modules_checked": 21,
     "offboard_collisions": [],
     "max_offboard_overlap_mm3": 0.0
   },
@@ -787,7 +787,7 @@
     },
     "combined_dryfit_x1c_ams": {
       "file": "hardware/enclosure/exports/charm_rev_a_dryfit_x1c_ams.3mf",
-      "size_bytes": 1250100,
+      "size_bytes": 1250334,
       "mesh_count": 13,
       "all_watertight": true,
       "max_abs_z_min_mm": 0.0,
@@ -796,7 +796,7 @@
           "name": "02_rear_shell_terracotta",
           "triangles": 58204,
           "z_min_mm": 0.0,
-          "z_max_mm": 9.5,
+          "z_max_mm": 9.85,
           "bed_contact_area_mm2": 1619.5,
           "is_watertight": true,
           "non_manifold_edges": 0

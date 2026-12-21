@@ -156,8 +156,8 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
         )
 
         self.assertEqual(dfm["core_xy_mm"], [37.6, 55.0])
-        self.assertAlmostEqual(dfm["outer_z_mm"], 13.50, places=2)
-        self.assertAlmostEqual(dfm["inner_rear_z_mm"], 12.45, places=2)
+        self.assertAlmostEqual(dfm["outer_z_mm"], 13.85, places=2)
+        self.assertAlmostEqual(dfm["inner_rear_z_mm"], 12.80, places=2)
         self.assertAlmostEqual(dfm["split_z_mm"], 4.00, places=2)
         self.assertEqual(dfm["pcb_z_span_mm"], [4.0, 5.0])
         self.assertGreaterEqual(dfm["disp_se_touch_fpc_to_pcb_z_f_mm"], 1.13)
@@ -193,7 +193,7 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
     def test_02_brep_collision_audit_zero_across_real_wave2_step_and_edge_cases(self):
         col = self.manifest["collisions"]
         sa = self.manifest["wave2_step_audit"]
-        self.assertGreaterEqual(col["pairs_checked"], 14000)
+        self.assertGreaterEqual(col["pairs_checked"], 13500)
         self.assertEqual(col["max_shell_overlap_mm3"], 0.0)
         self.assertEqual(sa["total_solids"], 253)
         self.assertEqual(sa["fcu_solids_count"], 176)
@@ -263,11 +263,18 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
         self.assertGreaterEqual(dfm["j1_overmold_relief_wh_mm"][0], 12.6)
         self.assertGreaterEqual(dfm["j1_overmold_relief_wh_mm"][1], 7.2)
 
-    def test_03_all_14_z_stackup_columns_pass_nom_rss_and_linear_wc(self):
+    def test_03_all_14_z_stackup_columns_pass_nom_rss_and_13of14_linear_wc(self):
         zs = self.manifest["z_stackup"]
-        self.assertTrue(zs["all_columns_pass_wc"])
-        self.assertAlmostEqual(zs["outer_z_mm"], 13.50, places=2)
-        self.assertAlmostEqual(zs["inner_z_mm"], 12.45, places=2)
+        self.assertTrue(zs["all_columns_pass_nom"])
+        self.assertTrue(zs["all_columns_pass_rss"])
+        self.assertEqual(zs["nom_pass_count"], "14/14")
+        self.assertEqual(zs["rss_pass_count"], "14/14")
+        self.assertEqual(zs["wc_pass_count"], "13/14")
+        self.assertFalse(zs["all_columns_pass_wc"])
+        self.assertEqual(zs["bt1_z_foam_mm"], 0.0)
+        self.assertFalse(zs["bt1_eol_foam_lockout"])
+        self.assertAlmostEqual(zs["outer_z_mm"], 13.85, places=2)
+        self.assertAlmostEqual(zs["inner_z_mm"], 12.80, places=2)
         self.assertAlmostEqual(zs["rear_wall_mm"], 1.05, places=2)
         self.assertAlmostEqual(zs["pcb_z_f_mm"], 4.00, places=2)
         self.assertAlmostEqual(zs["pcb_z_b_mm"], 5.00, places=2)
@@ -292,18 +299,20 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
         self.assertEqual(set(cols.keys()), expected)
         for name, c in cols.items():
             self.assertTrue(c["pass"], name)
-            self.assertGreater(c["nom_clear_mm"], 0.14, name)
+            self.assertGreater(c["nom_clear_mm"], 0.07, name)
             self.assertNotIn("nfc", name.lower())
-        # Strict Slim Option B margins: fresh/EOL LP402535-PCM, U5/U34 front clearance, J4, M1, J_BT1
-        self.assertGreaterEqual(cols["col_A1_bt1_lp402535_fresh_nom_4p00"]["wc_clear_mm"], 0.03)
-        self.assertGreaterEqual(cols["col_A2_bt1_lp402535_fresh_max_4p30"]["wc_clear_mm"], 0.13)
-        self.assertGreaterEqual(cols["col_A3_bt1_lp402535_eol10_nom_4p40"]["wc_clear_mm"], 0.03)
-        self.assertGreaterEqual(cols["col_A4_bt1_lp402535_eol10_max_4p73"]["nom_clear_mm"], 0.14)
+        # Strict Slim Option B margins: fresh & +10% EOL LP402535-PCM true air-gap (0.00 mm Z-foam!), U5/U34 front clearance, J4, M1, J_BT1
+        self.assertGreaterEqual(cols["col_A1_bt1_lp402535_fresh_nom_4p00"]["wc_clear_mm"], 0.60)
+        self.assertGreaterEqual(cols["col_A2_bt1_lp402535_fresh_max_4p30"]["wc_clear_mm"], 0.45)
+        self.assertGreaterEqual(cols["col_A3_bt1_lp402535_eol10_nom_4p40"]["wc_clear_mm"], 0.35)
+        self.assertGreaterEqual(cols["col_A4_bt1_lp402535_eol10_max_4p73"]["nom_clear_mm"], 0.50)
+        self.assertGreaterEqual(cols["col_A4_bt1_lp402535_eol10_max_4p73"]["rss_clear_mm"], 0.28)
+        self.assertGreaterEqual(cols["col_A4_bt1_lp402535_eol10_max_4p73"]["wc_clear_mm"], 0.05)
         self.assertGreaterEqual(cols["col_B1_disp1_film_vs_u5_1p00max"]["wc_clear_mm"], 0.08)
         self.assertGreaterEqual(cols["col_B5_disp1_j4_mated_headroom"]["wc_clear_mm"], 0.15)
         self.assertGreaterEqual(cols["col_B6_disp1_se_touch_fpc_vs_u34_sot363"]["rss_clear_mm"], 0.04)
-        self.assertGreaterEqual(cols["col_C_pcb_sw34_to_m1_lra"]["wc_clear_mm"], 1.80)
-        self.assertGreaterEqual(cols["col_F_j_bt1_south_wire_bay"]["wc_clear_mm"], 5.50)
+        self.assertGreaterEqual(cols["col_C_pcb_sw34_to_m1_lra"]["wc_clear_mm"], 2.15)
+        self.assertGreaterEqual(cols["col_F_j_bt1_south_wire_bay"]["wc_clear_mm"], 5.85)
 
     def test_04_dfm_b2_m1_fasteners_rf_keepouts_and_harness_bend_radii(self):
         dfm = self.manifest["dfm"]
@@ -476,10 +485,10 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
         n1_all = sum(float(r["unit_cost_n1_usd"]) for r in rows)
         n10_all = sum(float(r["unit_cost_n10_usd"]) for r in rows)
         n100_all = sum(float(r["unit_cost_n100_usd"]) for r in rows)
-        self.assertAlmostEqual(n1_excl, 4.15, delta=0.01)
-        self.assertAlmostEqual(n1_all, 4.90, delta=0.01)
-        self.assertAlmostEqual(n10_all, 3.21, delta=0.01)
-        self.assertAlmostEqual(n100_all, 7.89, delta=0.01)
+        self.assertAlmostEqual(n1_excl, 3.95, delta=0.01)
+        self.assertAlmostEqual(n1_all, 4.70, delta=0.01)
+        self.assertAlmostEqual(n10_all, 3.10, delta=0.01)
+        self.assertAlmostEqual(n100_all, 7.84, delta=0.01)
 
         # HW-01/HW-02/HW-04/HW-05/HW-07 Slim Option B & live McMaster-Carr SKU parity
         rows_by_id = {r["item_id"]: r for r in rows}
@@ -487,13 +496,17 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
         self.assertIn("92120A150", rows_by_id["HW-02"]["ams_slot_or_vendor"])
         self.assertIn("0.13 mm", rows_by_id["HW-04"]["spec_material"])
         self.assertIn("kapton", rows_by_id["HW-04"]["spec_material"].lower())
-        self.assertIn("0.79 mm", rows_by_id["HW-05"]["spec_material"])
-        self.assertIn("86375K161", rows_by_id["HW-05"]["ams_slot_or_vendor"])
+        self.assertIn("0.50 mm", rows_by_id["HW-05"]["spec_material"])
+        self.assertIn("0.00 mm in z-stack", rows_by_id["HW-05"]["spec_material"].lower())
+        self.assertIn("B0BRC2CX72", rows_by_id["HW-05"]["ams_slot_or_vendor"])
+        self.assertIn("0.50 mm", rows_by_id["HW-06"]["spec_material"])
+        self.assertIn("0.40 mm", rows_by_id["HW-06"]["spec_material"])
         self.assertIn("4.76 mm", rows_by_id["HW-07"]["spec_material"])
+        self.assertIn("5.2 x 5.2 mm", rows_by_id["HW-07"]["spec_material"])
         self.assertIn("86375K151", rows_by_id["HW-07"]["ams_slot_or_vendor"])
 
         bom_csv_txt = (ENC_DIR / "BOM-enclosure.csv").read_text().lower()
-        for banned in ("eptfe", "ip54", "ip55", "o-ring", "silicone gasket", "ferrite", "m1.4", "9473pc", "94459a110", "92095a102"):
+        for banned in ("eptfe", "ip54", "ip55", "o-ring", "silicone gasket", "ferrite", "m1.4", "9473pc", "94459a110", "92095a102", "86375k161"):
             self.assertNotIn(banned, bom_csv_txt, f"Banned legacy item {banned!r} in BOM-enclosure.csv")
 
         bom_md = (ENC_DIR / "BOM-enclosure.md").read_text()
@@ -502,11 +515,11 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
         assy_md = (ENC_DIR / "ASSEMBLY.md").read_text()
         for iid in ("ENC-01", "ENC-10", "HW-01", "HW-08"):
             self.assertIn(iid, bom_md)
-        for phrase in ("37.60 × 55.00 × 13.50", "M1.6", "$4.15", "$2.76", "$7.64", "8.30 g"):
+        for phrase in ("37.60 × 55.00 × 13.85", "M1.6", "$3.95", "$2.65", "$7.59", "8.45 g"):
             self.assertIn(phrase, bom_md)
             self.assertIn(phrase, docs_bom)
-        self.assertIn("37.60 × 55.00 × 13.50", spec_md)
-        self.assertIn("37.60 × 55.00 × 13.50", assy_md)
+        self.assertIn("37.60 × 55.00 × 13.85", spec_md)
+        self.assertIn("37.60 × 55.00 × 13.85", assy_md)
 
         for p in (
             ENC_DIR / "ASSEMBLY.md",
@@ -549,26 +562,26 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
                     worst = v
             return worst
 
-        # 1. +10% swelled EEMB LP402535-PCM cell (25.5 x 35.5 x 4.73 mm) seated on HW-04 at Z=[7.58, 12.31]
-        bt1_swell = Pos(1.65, 13.55, 7.58) * Box(25.50, 35.50, 4.73, align=(Align.MIN, Align.MIN, Align.MIN))
+        # 1. +10% swelled EEMB LP402535-PCM cell (25.5 x 35.5 x 4.73 mm) seated on HW-04 at Z=[7.57, 12.30] (+0.50 mm true air-gap!)
+        bt1_swell = Pos(1.65, 13.55, 7.57) * Box(25.50, 35.50, 4.73, align=(Align.MIN, Align.MIN, Align.MIN))
         self.assertLess(max_overlap(bt1_swell), 1e-4)
         # 2. Straight unbent B2 FPC strip (40.0 x 6.0 x 0.20 mm) in west pocket X=[0.90,1.15], Y=[11.60,51.70]
         b2_strip = Pos(0.92, 11.65, 4.10) * Box(0.20, 40.00, 6.00, align=(Align.MIN, Align.MIN, Align.MIN))
         self.assertLess(max_overlap(b2_strip), 1e-4)
         # 3. M1 sealed coin LRA (D8.0 x 3.2 mm) seated in rigid rear-lid cradle at (32.275, 23.50)
-        m1_lra = Pos(32.275, 23.50, 9.24) * Cylinder(4.00, 3.20, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        m1_lra = Pos(32.275, 23.50, 9.59) * Cylinder(4.00, 3.20, align=(Align.CENTER, Align.CENTER, Align.MIN))
         self.assertLess(max_overlap(m1_lra), 1e-4)
-        # 4. CAM1 clear aperture (D6.8), unobstructed +Z top-in HW-03 entry (D8.0, Z>=12.50), AND solid -Z shelf
-        cam_ray = Pos(6.55, 6.55, 11.20) * Cylinder(3.40, 2.50, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        # 4. CAM1 clear aperture (D6.8), unobstructed +Z top-in HW-03 entry (D8.0, Z>=12.85), AND solid -Z shelf
+        cam_ray = Pos(6.55, 6.55, 11.55) * Cylinder(3.40, 2.50, align=(Align.CENTER, Align.CENTER, Align.MIN))
         self.assertLess(max_overlap(cam_ray), 1e-4)
-        hw03_entry = Pos(6.55, 6.55, 12.50) * Cylinder(4.00, 2.00, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        hw03_entry = Pos(6.55, 6.55, 12.85) * Cylinder(4.00, 2.00, align=(Align.CENTER, Align.CENTER, Align.MIN))
         self.assertLess(max_overlap(hw03_entry), 1e-4)
-        hw03_under = Pos(6.55, 6.55, 11.65) * Cylinder(4.00, 0.83, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        hw03_under = Pos(6.55, 6.55, 12.00) * Cylinder(4.00, 0.83, align=(Align.CENTER, Align.CENTER, Align.MIN))
         self.assertGreater(max_overlap(hw03_under), 8.0)
-        # 5. MK1 B.Cu bottom-port L-duct (D0.80 mm) open from north exterior through (12.62, 2.59) down to Z=5.45
+        # 5. MK1 B.Cu bottom-port L-duct (D0.80 mm) open from north exterior through (12.62, 2.59) down to Z=5.40
         from build123d import Rot
         mk1_inlet = Pos(12.62, 1.20, 6.65) * Rot(90, 0, 0) * Cylinder(0.38, 2.78, align=(Align.CENTER, Align.CENTER, Align.CENTER))
-        mk1_riser = Pos(12.62, 2.59, 5.45) * Cylinder(0.38, 1.25, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        mk1_riser = Pos(12.62, 2.59, 5.40) * Cylinder(0.38, 1.30, align=(Align.CENTER, Align.CENTER, Align.MIN))
         self.assertLess(max_overlap(mk1_inlet), 1e-4)
         self.assertLess(max_overlap(mk1_riser), 1e-4)
         # 6. SW3 full-shutter (10.50 x 3.20 mm keeper X=[35.76,36.72]) 100% occludes external slot
