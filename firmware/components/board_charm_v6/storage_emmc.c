@@ -11,6 +11,7 @@
 #if defined(ESP_PLATFORM)
 #include "diskio_impl.h"
 #include "diskio_sdmmc.h"
+#include "driver/gpio.h"
 #include "driver/sdmmc_host.h"
 #include "esp_log.h"
 #include "esp_vfs_fat.h"
@@ -77,6 +78,9 @@ esp_err_t charm_emmc_mount(const charm_emmc_cfg_t *cfg)
     slot.d0 = local.d0_gpio;
     slot.flags |= SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
 
+    /* Factory-soldered KLMBG2JETD-B041 ships unformatted, so format_if_mount_failed=true is
+     * required for first-boot bring-up (note: on a dirty power loss, FAT corruption would
+     * trigger reformat and drop the offline spool; callers should keep writes short/atomic). */
     const esp_vfs_fat_sdmmc_mount_config_t mount_cfg = {
         .format_if_mount_failed = true,
         .max_files = 8,
@@ -104,7 +108,9 @@ esp_err_t charm_emmc_sleep_and_unmount(void)
     bool slept = false;
 #if defined(ESP_PLATFORM)
     if (s_card) {
-        /* Flush & detach FatFs BEFORE CMD7+CMD5 so no sector write/CTRL_SYNC ever targets a sleeping card. */
+        /* Flush diskio cache (CTRL_SYNC) & detach FatFs BEFORE CMD7+CMD5 so no sector write ever
+         * targets a sleeping card. Callers must close all open file handles beforehand because
+         * f_mount(NULL) does not flush unclosed FIL descriptors. */
         BYTE pdrv = ff_diskio_get_pdrv_card(s_card);
         if (pdrv != 0xFFu) {
             (void)ff_diskio_ioctl(pdrv, CTRL_SYNC, NULL);
@@ -142,6 +148,13 @@ esp_err_t charm_emmc_sleep_and_unmount(void)
     slept = true;
 #endif
     charm_emmc_unmount();
+#if defined(ESP_PLATFORM)
+    if (slept) {
+        /* Hold EMMC_CLK (GPIO21) pulled LOW after host deinit so CLK does not float into sleeping eMMC. */
+        (void)gpio_set_direction(CHARM_GPIO_EMMC_CLK, GPIO_MODE_INPUT);
+        (void)gpio_pulldown_en(CHARM_GPIO_EMMC_CLK);
+    }
+#endif
     s_sleeping = slept;
     return ESP_OK;
 }

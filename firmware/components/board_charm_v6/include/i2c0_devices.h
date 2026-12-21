@@ -6,9 +6,9 @@
  *   - U15 PCA9535AHF,128 (0x20) Primary 16-bit GPIO expander
  *   - U26 PCA9535AHF,128 (0x21) Secondary 16-bit GPIO expander
  *   - U6  MAX17048G+T10  (0x36) 1S LiPo fuel gauge
- *   - U25 TCA9548APWR    (0x70) 8-ch I2C mux:
+ *   - U25 TCA9548ARGER   (0x70) 8-ch I2C mux:
  *       - Ch0 (0x01, SD0/SC0): U12 DRV2605L        @ 0x5A (M1 LD0832AA-0099F LRA)
- *       - Ch1 (0x02, SD1/SC1): J6  OV5640/OV2640   @ 0x3C / 0x30 (when CAM_PWR_EN=1)
+ *       - Ch1 (0x02, SD1/SC1): J6  OV5640-FF       @ 0x3C (when CAM_PWR_EN=1, fixed +1V5_CAM DVDD)
  *       - Ch2 (0x04, SD2/SC2): TP1 FT3168 / CST820 @ 0x38 / 0x15 (when DISP_PWR_EN=1)
  *   - U10 BMI270         (0x68) 6-axis IMU + on-chip temp sensor (NFC dropped in Rev A.1)
  */
@@ -58,7 +58,6 @@ typedef struct {
     bool tca9548;
     bool drv2605;
     bool ov5640;
-    bool ov2640;
     bool cst820;
     bool ft3168;
 } charm_i2c0_inventory_t;
@@ -69,14 +68,14 @@ void charm_i2c0_bus_deinit(void);
 esp_err_t charm_i2c0_get_ops(charm_i2c_ops_t *out_ops);
 esp_err_t charm_i2c0_scan(const charm_i2c_ops_t *i2c, charm_i2c0_inventory_t *out_inv);
 
-/* U25 TCA9548APWR (0x70) */
+/* U25 TCA9548ARGER (0x70) */
 typedef esp_err_t (*charm_i2c0_mux_cb_t)(void *ctx);
 esp_err_t charm_i2c_mux_select(const charm_i2c_ops_t *i2c, uint8_t ch_mask);
 void charm_i2c0_set_default_mux_mask(uint8_t ch_mask);
 uint8_t charm_i2c0_get_default_mux_mask(void);
 esp_err_t charm_i2c0_run_with_mux(uint8_t ch_mask, charm_i2c0_mux_cb_t cb, void *ctx);
 
-/* U7 MAX17048G+T10 (0x36) */
+/* U6 MAX17048G+T10 (0x36) */
 esp_err_t charm_fg_read(const charm_i2c_ops_t *i2c, charm_fg_reading_t *out);
 esp_err_t charm_fg_quick_start(const charm_i2c_ops_t *i2c);
 
@@ -88,7 +87,7 @@ esp_err_t charm_imu_read(const charm_i2c_ops_t *i2c, charm_imu_sample_t *out);
 esp_err_t charm_imu_read_temp_c_x10(const charm_i2c_ops_t *i2c, int16_t *out_temp_c_x10);
 esp_err_t charm_imu_sleep(const charm_i2c_ops_t *i2c, bool enable_wake_irq);
 
-/* U12 DRV2605LDGST (0x5A behind U25 TCA9548APWR Ch0 = 0x01) */
+/* U12 DRV2605LDGST (0x5A behind U25 TCA9548ARGER Ch0 = 0x01) */
 esp_err_t charm_haptics_init(const charm_i2c_ops_t *i2c, bool lra_mode);
 esp_err_t charm_haptics_play_effect(const charm_i2c_ops_t *i2c, uint8_t waveform_id);
 esp_err_t charm_haptics_standby(const charm_i2c_ops_t *i2c);

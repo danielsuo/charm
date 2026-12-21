@@ -16,7 +16,7 @@
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_netif_ppp.h"
-#include "esp_timer.h"
+#include "esp_rtc_time.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -37,7 +37,7 @@ static esp_err_t ppp_uart_tx(void *h, void *buffer, size_t len)
     }
     int written = uart_write_bytes(CHARM_MODEM_UART_PORT, (const char *)buffer, len);
     if (written > 0) {
-        charm_cellular_note_uplink_tx(s_ppp_ctx, esp_timer_get_time() / 1000LL);
+        charm_cellular_note_uplink_tx(s_ppp_ctx, (int64_t)(esp_rtc_get_time_us() / 1000ULL));
     }
     return (written == (int)len) ? ESP_OK : ESP_FAIL;
 }
@@ -113,6 +113,8 @@ static void esp_ppp_stop(void)
         portENTER_CRITICAL(&s_uplink_mux);
         s_ppp_ctx->has_uplink_tx = false;
         s_ppp_ctx->last_uplink_tx_ms = 0;
+        s_ppp_ctx->uplink_mask_last_sec = 0;
+        s_ppp_ctx->uplink_pending_mask_60s = 0u;
         portEXIT_CRITICAL(&s_uplink_mux);
         s_ppp_ctx = NULL;
     }
@@ -242,6 +244,26 @@ void charm_cellular_uart1_transport_deinit(void)
         uart_driver_delete(CHARM_MODEM_UART_PORT);
         s_uart1_ready = false;
     }
+#endif
+}
+
+#define CHARM_UPLINK_WINDOW_MASK          ((UINT64_C(1) << 60) - UINT64_C(1))
+#define CHARM_LTE_UPLINK_ACTIVE_WINDOW_MS 1000LL
+
+static void clear_uplink_tx_state(charm_cellular_t *ctx)
+{
+    if (!ctx) {
+        return;
+    }
+#if defined(ESP_PLATFORM)
+    portENTER_CRITICAL(&s_uplink_mux);
+#endif
+    ctx->has_uplink_tx = false;
+    ctx->last_uplink_tx_ms = 0;
+    ctx->uplink_mask_last_sec = 0;
+    ctx->uplink_pending_mask_60s = 0u;
+#if defined(ESP_PLATFORM)
+    portEXIT_CRITICAL(&s_uplink_mux);
 #endif
 }
 
@@ -378,14 +400,7 @@ esp_err_t charm_cellular_power_off(charm_cellular_t *ctx)
 #endif
     esp_err_t err = charm_exp_update_outputs(ctx->exp, 0u,
                                              CHARM_EXP_MODEM_EN | CHARM_EXP_MODEM_RST_CTL);
-#if defined(ESP_PLATFORM)
-    portENTER_CRITICAL(&s_uplink_mux);
-#endif
-    ctx->has_uplink_tx = false;
-    ctx->last_uplink_tx_ms = 0;
-#if defined(ESP_PLATFORM)
-    portEXIT_CRITICAL(&s_uplink_mux);
-#endif
+    clear_uplink_tx_state(ctx);
     ctx->rf_quiesced = false;
     ctx->state = (err == ESP_OK) ? CHARM_MODEM_STATE_OFF : CHARM_MODEM_STATE_ERROR;
     return err;
@@ -404,9 +419,29 @@ void charm_cellular_note_uplink_tx(charm_cellular_t *ctx, int64_t now_ms)
     if (!ctx || !ctx->initialized || ctx->state != CHARM_MODEM_STATE_PPP_UP || ctx->rf_quiesced) {
         return;
     }
+    int64_t sec = (now_ms >= 0) ? (now_ms / 1000) : 0;
 #if defined(ESP_PLATFORM)
     portENTER_CRITICAL(&s_uplink_mux);
 #endif
+    if (ctx->uplink_pending_mask_60s == 0u) {
+        ctx->uplink_mask_last_sec = sec;
+        ctx->uplink_pending_mask_60s = UINT64_C(1);
+    } else if (sec > ctx->uplink_mask_last_sec) {
+        int64_t delta = sec - ctx->uplink_mask_last_sec;
+        uint64_t shifted = (delta >= 60)
+                               ? 0u
+                               : ((ctx->uplink_pending_mask_60s << (unsigned)delta) &
+                                  CHARM_UPLINK_WINDOW_MASK);
+        ctx->uplink_pending_mask_60s = shifted | UINT64_C(1);
+        ctx->uplink_mask_last_sec = sec;
+    } else if (sec == ctx->uplink_mask_last_sec) {
+        ctx->uplink_pending_mask_60s |= UINT64_C(1);
+    } else {
+        int64_t age = ctx->uplink_mask_last_sec - sec;
+        if (age < 60) {
+            ctx->uplink_pending_mask_60s |= (UINT64_C(1) << (unsigned)age);
+        }
+    }
     ctx->last_uplink_tx_ms = now_ms;
     ctx->has_uplink_tx = true;
 #if defined(ESP_PLATFORM)
@@ -430,7 +465,37 @@ bool charm_cellular_is_uplink_tx_active(const charm_cellular_t *ctx, int64_t now
     if (!has_tx || now_ms < last_ms) {
         return false;
     }
-    return (now_ms / 1000) == (last_ms / 1000);
+    /* F3: Monotonic elapsed delta avoids the <200 ms integer-second boundary blind spot. */
+    return (now_ms - last_ms) < CHARM_LTE_UPLINK_ACTIVE_WINDOW_MS;
+}
+
+uint64_t charm_cellular_drain_uplink_tx_mask(charm_cellular_t *ctx, int64_t now_ms)
+{
+    if (!ctx || !ctx->initialized || ctx->state != CHARM_MODEM_STATE_PPP_UP || ctx->rf_quiesced) {
+        return 0u;
+    }
+#if defined(ESP_PLATFORM)
+    portENTER_CRITICAL(&s_uplink_mux);
+#endif
+    uint64_t pending = ctx->uplink_pending_mask_60s;
+    int64_t last_sec = ctx->uplink_mask_last_sec;
+    ctx->uplink_pending_mask_60s = 0u;
+#if defined(ESP_PLATFORM)
+    portEXIT_CRITICAL(&s_uplink_mux);
+#endif
+    if (pending == 0u) {
+        return 0u;
+    }
+    int64_t now_sec = (now_ms >= 0) ? (now_ms / 1000) : 0;
+    if (now_sec > last_sec) {
+        int64_t delta = now_sec - last_sec;
+        return (delta >= 60) ? 0u : ((pending << (unsigned)delta) & CHARM_UPLINK_WINDOW_MASK);
+    }
+    if (now_sec < last_sec) {
+        int64_t skew = last_sec - now_sec;
+        return (skew >= 60) ? 0u : ((pending >> (unsigned)skew) & CHARM_UPLINK_WINDOW_MASK);
+    }
+    return pending & CHARM_UPLINK_WINDOW_MASK;
 }
 
 esp_err_t charm_cellular_set_rf_quiesced(charm_cellular_t *ctx, bool quiesce)
@@ -465,14 +530,7 @@ esp_err_t charm_cellular_set_rf_quiesced(charm_cellular_t *ctx, bool quiesce)
     if (quiesce) {
         /* Allow EG800Q PA + TX front-end to fully ramp down before cold-switching U31. */
         transport_delay(ctx, 25u);
-#if defined(ESP_PLATFORM)
-        portENTER_CRITICAL(&s_uplink_mux);
-#endif
-        ctx->has_uplink_tx = false;
-        ctx->last_uplink_tx_ms = 0;
-#if defined(ESP_PLATFORM)
-        portEXIT_CRITICAL(&s_uplink_mux);
-#endif
+        clear_uplink_tx_state(ctx);
     }
     ctx->rf_quiesced = quiesce;
     return ESP_OK;
@@ -493,14 +551,7 @@ esp_err_t charm_cellular_hard_reset(charm_cellular_t *ctx)
         return err;
     }
     transport_delay(ctx, ctx->profile->timings.boot_wait_ms);
-#if defined(ESP_PLATFORM)
-    portENTER_CRITICAL(&s_uplink_mux);
-#endif
-    ctx->has_uplink_tx = false;
-    ctx->last_uplink_tx_ms = 0;
-#if defined(ESP_PLATFORM)
-    portEXIT_CRITICAL(&s_uplink_mux);
-#endif
+    clear_uplink_tx_state(ctx);
     ctx->state = CHARM_MODEM_STATE_AT_READY;
     return ESP_OK;
 }

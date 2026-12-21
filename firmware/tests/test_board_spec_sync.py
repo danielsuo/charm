@@ -58,7 +58,6 @@ EXPECTED_MACROS = {
     "CHARM_GPIO_CAM_XCLK": "GPIO_NUM_48",
     "CHARM_I2C_ADDR_PCA9535": "0x20u",
     "CHARM_I2C_ADDR_PCA9535_2": "0x21u",
-    "CHARM_I2C_ADDR_CAM_OV2640": "0x30u",
     "CHARM_I2C_ADDR_MAX17048": "0x36u",
     "CHARM_I2C_ADDR_CAM_OV5640": "0x3Cu",
     "CHARM_I2C_ADDR_CAM": "CHARM_I2C_ADDR_CAM_OV5640",
@@ -122,6 +121,39 @@ for removed_nfc_sym in ("ST25DV", "CHARM_I2C_ADDR_ST25DV", "charm_st25dv", "nfc_
         "firmware/tests/test_subsystems.c",
     ):
         assert removed_nfc_sym not in (ROOT / fw_file).read_text(), f"Stale NFC {removed_nfc_sym} in {fw_file}"
+
+# F6 (Rev A.1b): OV2640 fallback removed across firmware sources (U27 is fixed +1V5_CAM, CONFIG_OV2640_SUPPORT=n)
+for fw_file in (
+    "firmware/components/board_charm_v6/include/board_charm_v6.h",
+    "firmware/components/board_charm_v6/include/i2c0_devices.h",
+    "firmware/components/board_charm_v6/i2c0_devices.c",
+    "firmware/components/charm_camera/include/charm_camera.h",
+    "firmware/components/charm_camera/charm_camera.c",
+    "firmware/components/charm_camera/charm_camera_muse.c",
+    "firmware/components/charm_camera/include/charm_sdcard_queue.h",
+    "firmware/components/charm_product_control/charm_board_muse.c",
+    "firmware/components/charm_product_control/include/product_control_extension.inc",
+):
+    txt = (ROOT / fw_file).read_text()
+    assert "OV2640" not in txt and "ov2640" not in txt, f"Stale OV2640 reference in {fw_file}"
+for fw_file in (
+    "firmware/components/board_charm_v6/include/board_charm_v6.h",
+    "firmware/components/board_charm_v6/board_charm_v6.c",
+    "firmware/components/board_charm_v6/include/i2c0_devices.h",
+    "firmware/components/board_charm_v6/i2c0_devices.c",
+):
+    assert "TCA9548APWR" not in (ROOT / fw_file).read_text(), f"Stale TCA9548APWR in {fw_file}"
+
+# F2 & F3 (Rev A.1b) firmware invariants: active GPIO8 bleed (~500 ms) & RTC_DATA_ATTR LTE duty persistence
+_PP_H = (ROOT / "firmware/components/board_charm_v6/include/power_policy.h").read_text()
+_PP_C = (ROOT / "firmware/components/board_charm_v6/power_policy.c").read_text()
+_CELL_C = (ROOT / "firmware/components/charm_cellular/charm_cellular.c").read_text()
+_MUSE_C = (ROOT / "firmware/components/charm_product_control/charm_board_muse.c").read_text()
+assert "#define CHARM_DISP_BLEED_MAX_MS    500u" in _PP_H
+assert "CHARM_GPIO_OLED_CS_N" in _PP_C and "GPIO_MODE_DISABLE" in _PP_C
+assert "RTC_DATA_ATTR charm_lte_duty_t s_lte_duty" in _MUSE_C
+assert "charm_power_lte_duty_boot" in _MUSE_C and "ESP_RST_DEEPSLEEP" in _MUSE_C
+assert "(now_ms / 1000) == (last_ms / 1000)" not in _CELL_C
 
 # Verify critical partition rows and 8MB flash + 8MB Quad PSRAM sizing (ESP32-S3FN8 + APS6404L-3SQR-ZR, XIP=n)
 for required_part in ["nvs,", "otadata,", "phy_init,", "ota_0,", "ota_1,", "prod_data,", "prod_bak,"]:

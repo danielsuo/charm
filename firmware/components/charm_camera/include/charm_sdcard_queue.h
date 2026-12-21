@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Offline /sdcard store-and-forward queue for voice & photo-note turns.
- * Bounded JPEG <= 1 MiB (OV5640 5 MP / OV2640 fallback), FIFO ordering, oldest-eviction on cap.
+ * Bounded JPEG <= 1 MiB (OV5640-FF 5 MP), FIFO ordering, oldest-eviction on cap.
  */
 #pragma once
 

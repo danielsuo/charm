@@ -67,29 +67,86 @@ bool charm_power_lte_tx_allowed(uint16_t v_ocv_mv, int16_t temp_c_x10,
 
 #define CHARM_LTE_DUTY_WINDOW_MASK ((UINT64_C(1) << 60) - UINT64_C(1))
 
-uint8_t charm_power_lte_duty_update(charm_lte_duty_t *duty, int64_t now_ms, bool lte_tx_active)
+static charm_power_disp_bleed_fn_t s_disp_bleed_hook = NULL;
+static void *s_disp_bleed_hook_ctx = NULL;
+
+void charm_power_set_disp_bleed_hook(charm_power_disp_bleed_fn_t fn, void *ctx)
+{
+    s_disp_bleed_hook = fn;
+    s_disp_bleed_hook_ctx = ctx;
+}
+
+static void power_set_disp_bleed(bool drive_low)
+{
+    if (s_disp_bleed_hook) {
+        s_disp_bleed_hook(CHARM_GPIO_OLED_CS_N, drive_low, s_disp_bleed_hook_ctx);
+        return;
+    }
+#if defined(ESP_PLATFORM)
+    if (drive_low) {
+        /* Set output level LOW before enabling output driver so R24 (10 kOhm) sinks +3V3_DISP to GND. */
+        (void)gpio_set_level(CHARM_GPIO_OLED_CS_N, 0);
+        (void)gpio_set_direction(CHARM_GPIO_OLED_CS_N, GPIO_MODE_OUTPUT);
+    } else {
+        /* Release GPIO8 back to Hi-Z before entering ext1 ANY_LOW deep sleep. */
+        (void)gpio_set_direction(CHARM_GPIO_OLED_CS_N, GPIO_MODE_DISABLE);
+    }
+#else
+    (void)drive_low;
+#endif
+}
+
+void charm_power_lte_duty_boot(charm_lte_duty_t *duty, bool deep_sleep_wake, int64_t rtc_now_ms)
+{
+    if (!duty) {
+        return;
+    }
+    int64_t sec = (rtc_now_ms >= 0) ? (rtc_now_ms / 1000) : 0;
+    if (!deep_sleep_wake || !duty->initialized || duty->rtc_magic != CHARM_LTE_DUTY_RTC_MAGIC) {
+        memset(duty, 0, sizeof(*duty));
+        duty->rtc_magic = CHARM_LTE_DUTY_RTC_MAGIC;
+        duty->last_sec = sec;
+        duty->initialized = true;
+        return;
+    }
+    if (sec < duty->last_sec) {
+        /* RTC counter reset unexpectedly: keep active_mask_60s fail-safe and re-anchor last_sec. */
+        duty->last_sec = sec;
+        return;
+    }
+    (void)charm_power_lte_duty_merge_mask(duty, rtc_now_ms, 0u);
+}
+
+uint8_t charm_power_lte_duty_merge_mask(charm_lte_duty_t *duty, int64_t now_ms,
+                                        uint64_t active_mask_60s)
 {
     if (!duty) {
         return 0u;
     }
     int64_t sec = (now_ms >= 0) ? (now_ms / 1000) : 0;
-    if (!duty->initialized) {
+    if (!duty->initialized || duty->rtc_magic != CHARM_LTE_DUTY_RTC_MAGIC) {
+        duty->rtc_magic = CHARM_LTE_DUTY_RTC_MAGIC;
         duty->initialized = true;
         duty->last_sec = sec;
         duty->active_mask_60s = 0u;
     } else if (sec > duty->last_sec) {
         int64_t delta = sec - duty->last_sec;
-        duty->active_mask_60s = (delta >= 60)
-                                    ? 0u
-                                    : ((duty->active_mask_60s << (unsigned)delta) & CHARM_LTE_DUTY_WINDOW_MASK);
+        duty->active_mask_60s =
+            (delta >= 60)
+                ? 0u
+                : ((duty->active_mask_60s << (unsigned)delta) & CHARM_LTE_DUTY_WINDOW_MASK);
         duty->last_sec = sec;
     }
-    if (lte_tx_active) {
-        duty->active_mask_60s |= UINT64_C(1);
-    }
-    uint32_t active_secs = (uint32_t)__builtin_popcountll(duty->active_mask_60s & CHARM_LTE_DUTY_WINDOW_MASK);
+    duty->active_mask_60s |= (active_mask_60s & CHARM_LTE_DUTY_WINDOW_MASK);
+    uint32_t active_secs =
+        (uint32_t)__builtin_popcountll(duty->active_mask_60s & CHARM_LTE_DUTY_WINDOW_MASK);
     /* Ceil-round (active_secs / 60) * 100 so 15/60 s -> 25% (allowed) and 16/60 s -> 27% (blocked). */
     return (uint8_t)((active_secs * 100u + 59u) / 60u);
+}
+
+uint8_t charm_power_lte_duty_update(charm_lte_duty_t *duty, int64_t now_ms, bool lte_tx_active)
+{
+    return charm_power_lte_duty_merge_mask(duty, now_ms, lte_tx_active ? UINT64_C(1) : 0u);
 }
 
 bool charm_power_lte_tx_gate_check(const charm_i2c_ops_t *i2c,
@@ -211,22 +268,25 @@ esp_err_t charm_power_prepare_deep_sleep2(charm_exp_t *exp, charm_exp_t *exp2,
     if (err != ESP_OK) {
         return err;
     }
-    /* NEW-FW-03b: Dropping DISP_PWR_EN cuts no-QOD U24 (TPS22916CNYFPR, C2655476); +3V3_DISP
-     * (~20.3 uF bulk) bleeds passively through R24 (10k) || R48 (10k) = 5.0 kOhm (tau ~101.5 ms,
-     * ~70-122 ms to PCA9535 V_IL = 0.95 V), collapsing R61 on U15 P1.3 (TP_INT_N) 1->0 and
-     * latching U15 EXP_INT_N LOW on GPIO11. Poll until TP_INT_N settles LOW (bounded at 200 ms)
-     * before executing the final clearing INPUT reads on both U15 and U26. */
+    /* F2 / NEW-FW-03b: Dropping DISP_PWR_EN cuts no-QOD U24 (TPS22916CNYFPR, C2655476).
+     * Neither R24 (10k to OLED_CS_N / GPIO8, floated by charm_display_safe_off) nor R48 (10k to
+     * J4.22 DSI_PWR_EN_PU) has a passive path to GND. Drive GPIO8 LOW while polling U15 P1.3
+     * (TP_INT_N, R61 PU to +3V3_DISP) so R24 discharges ~20.3 uF bulk (tau ~203 ms, ~245 ms to
+     * PCA9535 V_IL = 0.95 V; bounded at 500 ms = ~2.5 tau), then restore GPIO8 to GPIO_MODE_DISABLE
+     * before entering ext1 ANY_LOW and executing the final clearing INPUT reads on U15 and U26. */
     uint16_t dummy_in = 0u;
     if (!keep_touch_wake) {
-        for (int attempt = 0; attempt < 20; attempt++) {
+        power_set_disp_bleed(true);
+        for (unsigned attempt = 0u; attempt < CHARM_DISP_BLEED_MAX_POLLS; attempt++) {
             if (charm_exp_read_inputs(exp, &dummy_in) == ESP_OK &&
                 (dummy_in & CHARM_EXP_TP_INT_N) == 0u) {
                 break;
             }
 #if defined(ESP_PLATFORM)
-            vTaskDelay(pdMS_TO_TICKS(10));
+            vTaskDelay(pdMS_TO_TICKS(CHARM_DISP_BLEED_POLL_MS));
 #endif
         }
+        power_set_disp_bleed(false);
     }
     (void)charm_exp_read_inputs(exp, &dummy_in);
     if (exp2 && exp2->initialized) {

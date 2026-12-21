@@ -69,7 +69,7 @@ static esp_err_t esp_cam_capture_jpeg(void *ctx,
         .ledc_timer = LEDC_TIMER_0,
         .ledc_channel = LEDC_CHANNEL_0,
         .pixel_format = PIXFORMAT_JPEG,
-        .frame_size = FRAMESIZE_5MP, /* OV5640-FF 2592x1944; auto-clamped for OV2640 fallback */
+        .frame_size = FRAMESIZE_5MP, /* OV5640-FF 2592x1944 JPEG */
         .jpeg_quality = 14,
         .fb_count = 1,
         .fb_location = CAMERA_FB_IN_PSRAM,
@@ -79,7 +79,7 @@ static esp_err_t esp_cam_capture_jpeg(void *ctx,
 
     esp_err_t err = charm_i2c0_run_with_mux(CHARM_I2C_MUX_CH_CAM, cam_init_mux_cb, &cfg);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "esp_camera_init(OV5640/OV2640) failed: %s", esp_err_to_name(err));
+        ESP_LOGE(TAG, "esp_camera_init(OV5640) failed: %s", esp_err_to_name(err));
         return err;
     }
 
@@ -196,9 +196,12 @@ esp_err_t charm_camera_set_power(charm_camera_t *cam, bool on)
         return (err2 != ESP_OK) ? err2 : err1;
     }
 
-    /* OV5640 s2.8 power-up: hold PWDN=1 & RST_N=0, enable CAM_PWR_EN (+2V8_CAM AVDD/DOVDD rises
-     * before U18 +3V3_CAM -> U27 +1V5_CAM DVDD), release PWDN=0 (>=5ms), then RST_N=1 (>=20ms t4). */
-    esp_err_t err = charm_exp_update_outputs(cam->exp2, CHARM_EXP2_CAM_PWDN, CHARM_EXP2_CAM_RST_N);
+    /* OV5640 s2.8 power-up (no pre-power pin back-feed): keep PWDN=0 & RST_N=0 before enabling
+     * CAM_PWR_EN so U26 (+3V3) never drives 3.17 V into an unpowered OV5640 PWDN ESD clamp.
+     * Once +2V8_CAM (AVDD/DOVDD) and U18 -> U27 (+1V5_CAM DVDD) stabilize (>=10 ms), release
+     * RST_N=1 and wait 25 ms (>=20 ms t4) before SCCB transactions. */
+    esp_err_t err = charm_exp_update_outputs(
+        cam->exp2, 0u, CHARM_EXP2_CAM_PWDN | CHARM_EXP2_CAM_RST_N);
     if (err == ESP_OK) {
         err = charm_exp_set_pin(cam->exp, CHARM_EXP_CAM_PWR_EN, true);
     }
@@ -209,13 +212,7 @@ esp_err_t charm_camera_set_power(charm_camera_t *cam, bool on)
     if (cam->transport.delay_ms) {
         cam->transport.delay_ms(cam->transport.ctx, 10u);
     }
-    err = charm_exp_set_pin(cam->exp2, CHARM_EXP2_CAM_PWDN, false);
-    if (err == ESP_OK) {
-        if (cam->transport.delay_ms) {
-            cam->transport.delay_ms(cam->transport.ctx, 5u);
-        }
-        err = charm_exp_set_pin(cam->exp2, CHARM_EXP2_CAM_RST_N, true);
-    }
+    err = charm_exp_set_pin(cam->exp2, CHARM_EXP2_CAM_RST_N, true);
     if (err != ESP_OK) {
         (void)charm_exp_update_outputs(cam->exp2, 0u, CHARM_EXP2_CAM_PWDN | CHARM_EXP2_CAM_RST_N);
         (void)charm_exp_set_pin(cam->exp, CHARM_EXP_CAM_PWR_EN, false);

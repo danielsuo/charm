@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Charm Contributors
  * SPDX-License-Identifier: Apache-2.0
  *
- * Bridges J6 OV5640-FF 5 MP (2592x1944 JPEG) / OV2640 fallback 8-bit DVP camera
+ * Bridges J6 OV5640-FF 5 MP (2592x1944 JPEG) 8-bit DVP camera
  * into upstream muse-gadget-sdk camera_register() without modifying third_party/muse-gadget-sdk.
  */
 
@@ -85,7 +85,7 @@ esp_err_t charm_camera_register_muse(charm_exp_t *exp, charm_exp_t *exp2)
     }
     err = charm_camera_init(&s_cam, exp, exp2, &s_cam_tr);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "charm_camera_init(OV5640/OV2640) failed: %s", esp_err_to_name(err));
+        ESP_LOGE(TAG, "charm_camera_init(OV5640) failed: %s", esp_err_to_name(err));
         return err;
     }
     camera_register(&s_charm_cam_drv);

@@ -332,7 +332,6 @@ static esp_err_t i2c0_scan_unlocked(const charm_i2c_ops_t *i2c, charm_i2c0_inven
                                                ov5640_pid_reg, sizeof(ov5640_pid_reg),
                                                &ov5640_pid_hi, 1) == ESP_OK) &&
                               (ov5640_pid_hi == 0x56u);
-            out_inv->ov2640 = probe_addr(i2c, CHARM_I2C_ADDR_CAM_OV2640, 0x0Au, NULL);
         }
         if (charm_i2c_mux_select(i2c, CHARM_I2C_MUX_CH_TOUCH) == ESP_OK) {
             out_inv->cst820 = probe_addr(i2c, CHARM_I2C_ADDR_TOUCH_CST820, 0x02u, NULL);
@@ -363,7 +362,7 @@ esp_err_t charm_i2c0_scan(const charm_i2c_ops_t *i2c, charm_i2c0_inventory_t *ou
     return i2c0_scan_unlocked(i2c, out_inv);
 }
 
-/* --- U7 MAX17048G+T10 (0x36) --- */
+/* --- U6 MAX17048G+T10 (0x36) --- */
 #define MAX17048_REG_VCELL  0x02u
 #define MAX17048_REG_SOC    0x04u
 #define MAX17048_REG_MODE   0x06u
@@ -627,7 +626,7 @@ esp_err_t charm_imu_sleep(const charm_i2c_ops_t *i2c, bool enable_wake_irq)
     return err;
 }
 
-/* --- U12 DRV2605LDGST (0x5A behind U25 TCA9548APWR Ch0; M1 LD0832AA-0099F 1.8 Vrms 235 Hz LRA) --- */
+/* --- U12 DRV2605LDGST (0x5A behind U25 TCA9548ARGER Ch0; M1 LD0832AA-0099F 1.8 Vrms 235 Hz LRA) --- */
 #define DRV2605_REG_MODE       0x01u
 #define DRV2605_REG_LIB        0x03u
 #define DRV2605_REG_WAVESEQ1   0x04u

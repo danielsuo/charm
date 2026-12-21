@@ -40,12 +40,27 @@ typedef struct {
     uint8_t soc_pct;
 } charm_power_status_t;
 
-/* 60-second rolling LTE uplink duty-cycle accumulator (1 s resolution, <= 25% cap on 1C LiPo). */
+#define CHARM_LTE_DUTY_RTC_MAGIC   0x43484C54u /* "CHLT" */
+
+/* Active +3V3_DISP bleed wait parameters: R24 (10 kOhm) to GPIO8 (OLED_CS_N) driven LOW
+ * discharges ~20.3 uF bulk capacitance with tau ~203 ms; 500 ms (~2.5 tau) bounds settle below V_IL. */
+#define CHARM_DISP_BLEED_POLL_MS   10u
+#define CHARM_DISP_BLEED_MAX_MS    500u
+#define CHARM_DISP_BLEED_MAX_POLLS (CHARM_DISP_BLEED_MAX_MS / CHARM_DISP_BLEED_POLL_MS)
+
+/* 60-second rolling LTE uplink duty-cycle accumulator (1 s resolution, <= 25% cap on 1C LiPo).
+ * Stored in RTC_DATA_ATTR across deep sleep; reinitialized on cold boot / POR / brownout. */
 typedef struct {
-    int64_t last_sec;
+    uint32_t rtc_magic;       /* CHARM_LTE_DUTY_RTC_MAGIC when valid across deep sleep */
+    int64_t last_sec;         /* Monotonic RTC second of the most recent update */
     uint64_t active_mask_60s; /* bits [59:0]: 1 if LTE RF TX was active in second (last_sec - i) */
     bool initialized;
 } charm_lte_duty_t;
+
+/* Optional GPIO bleed-driver hook for host tests (drive_low=true drives GPIO8 LOW;
+ * drive_low=false restores GPIO_MODE_DISABLE). On ESP_PLATFORM defaults to real GPIO8. */
+typedef void (*charm_power_disp_bleed_fn_t)(gpio_num_t pin, bool drive_low, void *ctx);
+void charm_power_set_disp_bleed_hook(charm_power_disp_bleed_fn_t fn, void *ctx);
 
 /* Pure helpers testable on host without hardware. */
 bool charm_power_is_low_bat(uint16_t vcell_mv, uint8_t soc_pct);
@@ -60,6 +75,11 @@ esp_err_t charm_power_update_chg_thermal_inhibit(charm_exp_t *exp2, int16_t temp
 bool charm_power_lte_tx_allowed(uint16_t v_ocv_mv, int16_t temp_c_x10,
                                 bool battery_present, bool wifi_or_loud_audio_active,
                                 uint8_t duty_60s_pct);
+/* Initialize on cold boot/POR/brownout or advance elapsed deep-sleep seconds on deep-sleep wake. */
+void charm_power_lte_duty_boot(charm_lte_duty_t *duty, bool deep_sleep_wake, int64_t rtc_now_ms);
+/* Merge a 60-second active-TX bitmask (bit i = second now_ms/1000 - i) and return ceil % duty. */
+uint8_t charm_power_lte_duty_merge_mask(charm_lte_duty_t *duty, int64_t now_ms,
+                                        uint64_t active_mask_60s);
 uint8_t charm_power_lte_duty_update(charm_lte_duty_t *duty, int64_t now_ms, bool lte_tx_active);
 bool charm_power_lte_tx_gate_check(const charm_i2c_ops_t *i2c,
                                    bool wifi_or_loud_audio_active,

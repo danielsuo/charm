@@ -28,6 +28,7 @@ typedef struct {
     uint8_t mux_mask;
     bool fail_exp1_writes;
     bool fail_exp2_writes;
+    bool cam_pwdn_high_while_unpowered;
 } sub_pca_t;
 
 static bool test_tx_gate_cb(void *ctx)
@@ -76,6 +77,11 @@ static esp_err_t sub_pca_write(void *ctx, uint8_t addr7, const uint8_t *tx, size
     }
     for (size_t i = 1; i < len && (tx[0] + i - 1) < 8; i++) {
         regs[tx[0] + i - 1] = tx[i];
+    }
+    if (addr7 == CHARM_I2C_ADDR_PCA9535_2 &&
+        (p->regs2[PCA9535_REG_OUTPUT0] & CHARM_EXP2_CAM_PWDN) != 0u &&
+        (p->regs[PCA9535_REG_OUTPUT0] & CHARM_EXP_CAM_PWR_EN) == 0u) {
+        p->cam_pwdn_high_while_unpowered = true;
     }
     return ESP_OK;
 }
@@ -421,6 +427,60 @@ static void test_cellular_profiles(charm_exp_t *exp)
     assert(dg.last_duty_pct == 27u);
     assert(cell3.state == CHARM_MODEM_STATE_OFF && !cell3.has_uplink_tx);
     charm_cellular_set_tx_gate(&cell3, NULL, NULL);
+
+    /* 6. F3 regression: sub-200 ms second-boundary uplink TX accounting (zero miss & zero double-count). */
+    assert(charm_cellular_connect_at(&cell3, true) == ESP_OK);
+    assert(cell3.state == CHARM_MODEM_STATE_PPP_UP);
+
+    /* 6a. charm_cellular_is_uplink_tx_active() uses monotonic elapsed < 1000 ms, not same-second equality. */
+    charm_cellular_note_uplink_tx(&cell3, 3000900); /* 100 ms before second 3001 boundary */
+    assert(charm_cellular_is_uplink_tx_active(&cell3, 3000900));
+    assert(charm_cellular_is_uplink_tx_active(&cell3, 3001050)); /* +150 ms across second boundary: MUST be true */
+    assert(charm_cellular_is_uplink_tx_active(&cell3, 3001899)); /* +999 ms: still active */
+    assert(!charm_cellular_is_uplink_tx_active(&cell3, 3001900)); /* +1000 ms: expired */
+    assert(!charm_cellular_is_uplink_tx_active(&cell3, 3000899)); /* clock < last_ms: false */
+    (void)charm_cellular_drain_uplink_tx_mask(&cell3, 3001900);
+
+    /* 6b. Exact bucket draining: single TX at t=3100.900s polled at 3100.950s AND 3101.150s counts 1s, not 2s. */
+    charm_lte_duty_t bduty = {0};
+    charm_power_lte_duty_boot(&bduty, false, 3100000);
+    charm_cellular_note_uplink_tx(&cell3, 3100900);
+    uint64_t m0 = charm_cellular_drain_uplink_tx_mask(&cell3, 3100950);
+    assert(m0 == UINT64_C(1));
+    assert(charm_power_lte_duty_merge_mask(&bduty, 3100950, m0) == 2u); /* 1/60 -> ceil 2% */
+    uint64_t m1 = charm_cellular_drain_uplink_tx_mask(&cell3, 3101150);
+    assert(m1 == 0u);
+    assert(charm_power_lte_duty_merge_mask(&bduty, 3101150, m1) == 2u); /* still 1/60 -> zero double-count */
+
+    /* 6c. Adversarial sub-200 ms boundary pattern: 16 TXes at .900s polled at next second .050s (+150 ms).
+     * Old (now_ms/1000 == last_ms/1000) reported 0%; exact bucket draining catches all 16 and blocks at 27%. */
+    charm_power_lte_duty_boot(&bduty, false, 3200000);
+    for (int s = 0; s < 15; s++) {
+        int64_t tx_ms = 3200900 + (int64_t)s * 1000;
+        int64_t poll_ms = 3201050 + (int64_t)s * 1000;
+        charm_cellular_note_uplink_tx(&cell3, tx_ms);
+        uint64_t mask = charm_cellular_drain_uplink_tx_mask(&cell3, poll_ms);
+        assert(mask == (UINT64_C(1) << 1)); /* exact bucket for previous second (tx_sec = poll_sec - 1) */
+        uint8_t pct = charm_power_lte_duty_merge_mask(&bduty, poll_ms, mask);
+        if (s == 14) {
+            assert(pct == 25u); /* 15/60 s == 25% -> allowed */
+        }
+    }
+    charm_cellular_note_uplink_tx(&cell3, 3215900);
+    uint64_t mask16 = charm_cellular_drain_uplink_tx_mask(&cell3, 3216050);
+    assert(charm_power_lte_duty_merge_mask(&bduty, 3216050, mask16) == 27u); /* 16/60 s == 27% -> blocked */
+
+    /* 6d. Multi-second polling stall preserves all intermediate TX buckets. */
+    charm_power_lte_duty_boot(&bduty, false, 3400000);
+    charm_cellular_note_uplink_tx(&cell3, 3400900);
+    charm_cellular_note_uplink_tx(&cell3, 3401900);
+    charm_cellular_note_uplink_tx(&cell3, 3402900);
+    uint64_t stall_mask = charm_cellular_drain_uplink_tx_mask(&cell3, 3404050);
+    assert(stall_mask == ((UINT64_C(1) << 4) | (UINT64_C(1) << 3) | (UINT64_C(1) << 2)));
+    assert(charm_power_lte_duty_merge_mask(&bduty, 3404050, stall_mask) == 5u); /* (3*100+59)/60 == 5% */
+
+    assert(charm_cellular_power_off(&cell3) == ESP_OK);
+    assert(cell3.uplink_pending_mask_60s == 0u && !cell3.has_uplink_tx);
 }
 
 /* --- Display DO0180FMST08 (SH8601+FT3168 V1 / CO5300+CST820 V2) 368x448 Helpers & Rail Tests --- */
@@ -459,7 +519,7 @@ static void test_display(charm_exp_t *exp)
             (CHARM_EXP_DISP_PWR_EN | CHARM_EXP_LCD_RST_N | CHARM_EXP_TP_RST_N)) == 0u);
 }
 
-/* --- DVP OV5640-FF (5MP) / OV2640 Camera Mock --- */
+/* --- DVP OV5640-FF (5MP) Camera Mock --- */
 typedef struct {
     const uint8_t *jpeg;
     size_t jpeg_len;
@@ -525,6 +585,7 @@ static void test_camera(sub_pca_t *pca, charm_exp_t *exp, charm_exp_t *exp2)
     assert((charm_exp_get_output_shadow(exp) & CHARM_EXP_CAM_PWR_EN) != 0u);
     assert((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_CAM_RST_N) != 0u);
     assert((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_CAM_PWDN) == 0u);
+    assert(!pca->cam_pwdn_high_while_unpowered); /* P3: never drive 3.17 V CAM_PWDN before CAM_PWR_EN */
 
     charm_camera_deinit(&cam);
     assert((charm_exp_get_output_shadow(exp) & CHARM_EXP_CAM_PWR_EN) == 0u);

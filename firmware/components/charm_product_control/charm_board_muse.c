@@ -4,7 +4,7 @@
  *
  * Implements muse_board_t (__wrap_muse_board_get) and runtime wiring for
  * Charm Rev A (1.78" 368x448 DO0180FMST08 SH8601/CO5300 AMOLED + FT3168/CST820 touch +
- * 32 GB eMMC + Pattern/PIN + BLE proximity + BMI270 motion-hold + OV5640/OV2640 DVP + Nano-SIM hotplug)
+ * 32 GB eMMC + Pattern/PIN + BLE proximity + BMI270 motion-hold + OV5640-FF DVP + Nano-SIM hotplug)
  * without modifying third_party/muse-gadget-sdk.
  */
 
@@ -30,7 +30,10 @@ const charm_product_runtime_t *charm_product_runtime_get(void)
 #include "boards/muse_lcd_bands.h"
 #include "charm_gnss.h"
 #include "charm_pattern_ui.h"
+#include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_rtc_time.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "expander_pca9535.h"
 #include "freertos/FreeRTOS.h"
@@ -64,16 +67,22 @@ static charm_gnss_t s_gnss;
 static SemaphoreHandle_t s_gnss_mu = NULL;
 static int64_t s_last_gnss_poll_ms = 0;
 static int64_t s_last_thermal_poll_ms = 0;
-static charm_lte_duty_t s_lte_duty = {0};
+static RTC_DATA_ATTR charm_lte_duty_t s_lte_duty = {0};
 static SemaphoreHandle_t s_lte_duty_mu = NULL;
 
-static uint8_t charm_runtime_lte_duty_sample(int64_t now_ms)
+static int64_t charm_esp_rtc_now_ms(void)
 {
-    bool uplink_active = charm_cellular_is_uplink_tx_active(&s_cellular, now_ms);
+    return (int64_t)(esp_rtc_get_time_us() / 1000ULL);
+}
+
+static uint8_t charm_runtime_lte_duty_sample(void)
+{
+    int64_t rtc_now_ms = charm_esp_rtc_now_ms();
+    uint64_t tx_mask = charm_cellular_drain_uplink_tx_mask(&s_cellular, rtc_now_ms);
     if (s_lte_duty_mu) {
         xSemaphoreTake(s_lte_duty_mu, portMAX_DELAY);
     }
-    uint8_t duty_pct = charm_power_lte_duty_update(&s_lte_duty, now_ms, uplink_active);
+    uint8_t duty_pct = charm_power_lte_duty_merge_mask(&s_lte_duty, rtc_now_ms, tx_mask);
     if (s_lte_duty_mu) {
         xSemaphoreGive(s_lte_duty_mu);
     }
@@ -88,7 +97,7 @@ static bool charm_runtime_lte_tx_allowed(void *ctx)
     const charm_i2c_ops_t *i2c = (const charm_i2c_ops_t *)board_charm_i2c_ops();
     const charm_audio_t *audio = (const charm_audio_t *)board_charm_audio();
     bool wifi_or_audio = s_radio.wifi_connected || (audio && audio->initialized && audio->amp_enabled);
-    uint8_t duty_pct = charm_runtime_lte_duty_sample(charm_esp_now_ms());
+    uint8_t duty_pct = charm_runtime_lte_duty_sample();
     return charm_power_lte_tx_gate_check(i2c, wifi_or_audio, duty_pct);
 }
 
@@ -371,6 +380,10 @@ static esp_err_t charm_muse_init(void)
     if (!s_lte_duty_mu) {
         s_lte_duty_mu = xSemaphoreCreateMutex();
     }
+    /* F3: Preserve s_lte_duty in RTC RAM across deep sleep and age out sleep seconds on wake;
+     * reinitialize cleanly on cold boot, POR, brownout, or non-deep-sleep reset. */
+    charm_power_lte_duty_boot(&s_lte_duty, esp_reset_reason() == ESP_RST_DEEPSLEEP,
+                              charm_esp_rtc_now_ms());
 
     (void)muse_gpio_button_init(&s_btn_exp_int, CHARM_GPIO_EXP_INT_N);
     (void)muse_gpio_button_init(&s_btn_power, CHARM_GPIO_BTN_POWER_N);
@@ -404,7 +417,7 @@ static esp_err_t charm_muse_init(void)
         }
 
         if (charm_camera_register_muse(exp, exp2) != ESP_OK) {
-            ESP_LOGW(TAG, "OV5640/OV2640 DVP Muse camera registration unavailable");
+            ESP_LOGW(TAG, "OV5640-FF DVP Muse camera registration unavailable");
         }
         (void)charm_sdcard_queue_init(&s_queue, "/sdcard/charm_q", 128u);
 
@@ -486,7 +499,7 @@ static unsigned charm_muse_poll_buttons(void)
     if ((now_ms - s_last_gnss_poll_ms) >= 200) {
         s_last_gnss_poll_ms = now_ms;
         bool lte_active = charm_cellular_is_rf_tx_active(&s_cellular);
-        (void)charm_runtime_lte_duty_sample(now_ms);
+        (void)charm_runtime_lte_duty_sample();
         charm_runtime_gnss_lock();
         if (s_gnss.initialized) {
             (void)charm_gnss_sync_rf_switch(&s_gnss, lte_active);
@@ -607,7 +620,9 @@ static esp_err_t charm_muse_power_off(void)
     charm_exp_t *exp = (charm_exp_t *)board_charm_expander();
     charm_exp_t *exp2 = (charm_exp_t *)board_charm_expander2();
     const charm_i2c_ops_t *i2c = (const charm_i2c_ops_t *)board_charm_i2c_ops();
-    /* NEW-FW-03c: Gracefully power off LTE modem, GNSS, AMOLED display, and sleep eMMC (CMD5) before sleep. */
+    /* NEW-FW-03c: Flush pending LTE duty buckets into RTC RAM, then gracefully power off
+     * LTE modem, GNSS, AMOLED display, and sleep eMMC (CMD5) before deep sleep. */
+    (void)charm_runtime_lte_duty_sample();
     if (s_cellular.initialized && s_cellular.state != CHARM_MODEM_STATE_OFF) {
         (void)charm_cellular_power_off(&s_cellular);
     }

@@ -36,11 +36,30 @@ typedef struct {
     bool touch_ft3168;
     int write_count;
     int retired_nfc_accesses;
+    int retired_ov2640_accesses;
     int pca_input_reads;
     int pca2_input_reads;
     bool tp_int_bleed_sim;      /* When true, simulate slow no-QOD U24 +3V3_DISP bleed on U15 P1.3 TP_INT_N */
     int tp_int_high_reads_left;
+    bool bleed_gpio_low;        /* Live GPIO8 (OLED_CS_N) bleed state driven by power_policy */
+    gpio_num_t bleed_gpio_pin;
+    int bleed_on_count;
+    int bleed_off_count;
+    int bleed_active_u15_reads;
+    int bleed_inactive_u15_reads;
 } fake_i2c0_bus_t;
+
+static void test_disp_bleed_hook(gpio_num_t pin, bool drive_low, void *ctx)
+{
+    fake_i2c0_bus_t *bus = (fake_i2c0_bus_t *)ctx;
+    bus->bleed_gpio_pin = pin;
+    bus->bleed_gpio_low = drive_low;
+    if (drive_low) {
+        bus->bleed_on_count++;
+    } else {
+        bus->bleed_off_count++;
+    }
+}
 
 static esp_err_t fake_i2c_write(void *ctx, uint8_t addr7, const uint8_t *tx, size_t tx_len)
 {
@@ -80,15 +99,9 @@ static esp_err_t fake_i2c_write(void *ctx, uint8_t addr7, const uint8_t *tx, siz
         bus->mux_mask = tx[0];
         return ESP_OK;
     }
-    if (addr7 == CHARM_I2C_ADDR_CAM_OV2640 && tx_len >= 2) {
-        if (bus->mux_mask == CHARM_I2C_MUX_CH_CAM) {
-            uint8_t reg = tx[0];
-            for (size_t i = 1; i < tx_len && (reg + i - 1) < sizeof(bus->cam_regs); i++) {
-                bus->cam_regs[reg + i - 1] = tx[i];
-            }
-            return ESP_OK;
-        }
-        return ESP_ERR_INVALID_STATE;
+    if (addr7 == 0x30u) {
+        bus->retired_ov2640_accesses++;
+        return ESP_ERR_NOT_FOUND;
     }
     if (addr7 == CHARM_I2C_ADDR_CAM_OV5640 && tx_len >= 3) {
         return (bus->mux_mask == CHARM_I2C_MUX_CH_CAM) ? ESP_OK : ESP_ERR_INVALID_STATE;
@@ -172,6 +185,11 @@ static esp_err_t fake_i2c_write_read(void *ctx, uint8_t addr7,
         uint8_t reg = tx[0];
         if (reg == PCA9535_REG_INPUT0) {
             bus->pca_input_reads++;
+            if (bus->bleed_gpio_low && bus->bleed_gpio_pin == CHARM_GPIO_OLED_CS_N) {
+                bus->bleed_active_u15_reads++;
+            } else {
+                bus->bleed_inactive_u15_reads++;
+            }
             if (bus->tp_int_bleed_sim) {
                 if (bus->tp_int_high_reads_left > 0) {
                     bus->pca_regs[PCA9535_REG_INPUT1] |= (uint8_t)(CHARM_EXP_TP_INT_N >> 8);
@@ -209,15 +227,9 @@ static esp_err_t fake_i2c_write_read(void *ctx, uint8_t addr7,
         }
         return ESP_ERR_INVALID_STATE;
     }
-    if (addr7 == CHARM_I2C_ADDR_CAM_OV2640 && tx_len == 1) {
-        if (bus->mux_mask == CHARM_I2C_MUX_CH_CAM) {
-            uint8_t reg = tx[0];
-            for (size_t i = 0; i < rx_len && (reg + i) < sizeof(bus->cam_regs); i++) {
-                rx[i] = bus->cam_regs[reg + i];
-            }
-            return ESP_OK;
-        }
-        return ESP_ERR_INVALID_STATE;
+    if (addr7 == 0x30u) {
+        bus->retired_ov2640_accesses++;
+        return ESP_ERR_NOT_FOUND;
     }
     if (addr7 == CHARM_I2C_ADDR_MAX17048 && tx_len == 1) {
         uint8_t reg = tx[0];
@@ -432,6 +444,44 @@ static void test_pca9535_boot_and_masks(void)
     assert(charm_power_lte_duty_update(&duty, 15000, true) == 27u);  /* 16/60 s == 27% -> blocked */
     assert(charm_power_lte_duty_update(&duty, 76000, false) == 0u);  /* Full 60 s quiet window clears */
 
+    /* F3 regression: RTC_DATA_ATTR cold-boot vs deep-sleep wake persistence & sleep-elapsed aging. */
+    charm_lte_duty_t rtc_duty;
+    memset(&rtc_duty, 0xA5, sizeof(rtc_duty)); /* Simulate uninitialized/garbage RTC RAM on POR */
+    charm_power_lte_duty_boot(&rtc_duty, false, 100000);
+    assert(rtc_duty.initialized && rtc_duty.rtc_magic == CHARM_LTE_DUTY_RTC_MAGIC);
+    assert(rtc_duty.active_mask_60s == 0u && rtc_duty.last_sec == 100);
+    assert(charm_power_lte_duty_update(&rtc_duty, 100000, false) == 0u);
+
+    /* Record 15 active seconds (100..114 s -> 25%), then deep-sleep 5 s to 119 s: state persists,
+     * and 1 more TX immediately hits 16/60 = 27% (closing the TX -> deep-sleep -> TX bypass). */
+    for (int s = 0; s < 15; s++) {
+        (void)charm_power_lte_duty_update(&rtc_duty, (100 + s) * 1000, true);
+    }
+    charm_power_lte_duty_boot(&rtc_duty, true, 119000);
+    assert(charm_power_lte_duty_update(&rtc_duty, 119000, false) == 25u);
+    assert(charm_power_lte_duty_update(&rtc_duty, 119000, true) == 27u);
+
+    /* Sleep 45 s (119 -> 164 s): bits 15..19 age out past 60 s, leaving 11 active seconds (19%). */
+    charm_power_lte_duty_boot(&rtc_duty, true, 164000);
+    assert(charm_power_lte_duty_update(&rtc_duty, 164000, false) == 19u);
+
+    /* RTC clock-backwards anomaly on deep-sleep wake preserves active mask fail-safe and re-anchors. */
+    charm_power_lte_duty_boot(&rtc_duty, true, 5000);
+    assert(rtc_duty.last_sec == 5);
+    assert(charm_power_lte_duty_update(&rtc_duty, 5000, false) == 19u);
+    assert(charm_power_lte_duty_update(&rtc_duty, 65000, false) == 0u); /* Ages out cleanly after 60 s */
+
+    /* Sleep >= 60 s clears window; corrupted RTC magic resets cleanly even when deep_sleep_wake=true. */
+    for (int s = 0; s < 10; s++) {
+        (void)charm_power_lte_duty_update(&rtc_duty, (70 + s) * 1000, true);
+    }
+    charm_power_lte_duty_boot(&rtc_duty, true, 140000);
+    assert(charm_power_lte_duty_update(&rtc_duty, 140000, false) == 0u);
+    (void)charm_power_lte_duty_update(&rtc_duty, 141000, true);
+    rtc_duty.rtc_magic ^= 0xFFu;
+    charm_power_lte_duty_boot(&rtc_duty, true, 142000);
+    assert(rtc_duty.rtc_magic == CHARM_LTE_DUTY_RTC_MAGIC && rtc_duty.active_mask_60s == 0u);
+
     /* P1 regression: U26 INT# clears on Tick 1 read before 2-tick debounce completes;
      * wait timeout MUST cap to <= CHARM_EXP_BTN_DEBOUNCE_WAIT_MS (10ms) while pending. */
     charm_exp_btn_debounce_t db = {0};
@@ -504,7 +554,9 @@ static void test_i2c0_sensors_and_power(void)
     charm_i2c0_inventory_t inv;
     assert(charm_i2c0_scan(&ops, &inv) == ESP_OK);
     assert(inv.pca9535 && inv.pca9535_2 && inv.max17048 && inv.bmi270 && inv.tca9548 &&
-           inv.drv2605 && inv.ov5640 && inv.ov2640 && inv.cst820 && !inv.ft3168);
+           inv.drv2605 && inv.ov5640 && inv.cst820 && !inv.ft3168);
+    assert(bus.retired_nfc_accesses == 0);
+    assert(bus.retired_ov2640_accesses == 0); /* F6: dead 0x30 OV2640 probe removed */
     assert(bus.mux_mask == CHARM_I2C_MUX_CH_NONE);
 
     charm_fg_reading_t fg;
@@ -546,22 +598,18 @@ static void test_i2c0_sensors_and_power(void)
     assert(bus.drv_regs[0x01u] == 0x00u && bus.drv_regs[0x04u] == 1u && bus.drv_regs[0x0Cu] == 1u);
     assert(bus.mux_mask == CHARM_I2C_MUX_CH_TOUCH);
 
-    /* Negative 0x15 / 0x3C / 0x30 mux isolation check: unrouted (0x00) or dual-open must fail cleanly. */
+    /* Negative 0x15 / 0x3C mux isolation check: unrouted (0x00) or dual-open must fail cleanly. */
     const uint8_t cst_reg = 0x02u;
     const uint8_t ov5640_reg[2] = {0x30u, 0x0Au};
-    const uint8_t ov2640_reg = 0x0Au;
     uint8_t dummy_rx[7] = {0};
     assert(charm_i2c_mux_select(&ops, CHARM_I2C_MUX_CH_NONE) == ESP_OK);
     assert(ops.write_read(ops.ctx, CHARM_I2C_ADDR_TOUCH, &cst_reg, 1, dummy_rx, 1) == ESP_ERR_INVALID_STATE);
     assert(ops.write_read(ops.ctx, CHARM_I2C_ADDR_CAM_OV5640, ov5640_reg, 2, dummy_rx, 1) == ESP_ERR_INVALID_STATE);
-    assert(ops.write_read(ops.ctx, CHARM_I2C_ADDR_CAM_OV2640, &ov2640_reg, 1, dummy_rx, 1) == ESP_ERR_INVALID_STATE);
     assert(charm_i2c_mux_select(&ops, CHARM_I2C_MUX_CH_HAPTIC | CHARM_I2C_MUX_CH_TOUCH) == ESP_OK);
     assert(ops.write_read(ops.ctx, CHARM_I2C_ADDR_TOUCH, &cst_reg, 1, dummy_rx, 1) == ESP_ERR_INVALID_STATE);
     assert(charm_i2c_mux_select(&ops, CHARM_I2C_MUX_CH_CAM) == ESP_OK);
     assert(ops.write_read(ops.ctx, CHARM_I2C_ADDR_CAM_OV5640, ov5640_reg, 2, dummy_rx, 2) == ESP_OK);
     assert(dummy_rx[0] == 0x56u && dummy_rx[1] == 0x40u);
-    assert(ops.write_read(ops.ctx, CHARM_I2C_ADDR_CAM_OV2640, &ov2640_reg, 1, dummy_rx, 1) == ESP_OK);
-    assert(dummy_rx[0] == 0x26u);
     assert(charm_i2c_mux_select(&ops, CHARM_I2C_MUX_CH_TOUCH) == ESP_OK);
 
     /* CST820 auto-probe + 5-byte report from reg 0x02 for (x=320, y=245) selects Ch2 and restores default mask. */
@@ -728,9 +776,17 @@ static void test_i2c0_sensors_and_power(void)
                                     CHARM_EXP2_CAM_PWDN | CHARM_EXP2_CAM_RST_N |
                                     CHARM_EXP2_RF_SW_GNSS,
                                     0u) == ESP_OK);
-    /* Simulate slow no-QOD U24 +3V3_DISP passive bleed: TP_INT_N stays HIGH for 3 polls before falling LOW. */
+    /* F2 regression: active +3V3_DISP bleed drives GPIO8 (OLED_CS_N) LOW through R24 (tau ~203 ms)
+     * across up to 500 ms (50 x 10 ms) and restores GPIO_MODE_DISABLE before ext1 ANY_LOW sleep. */
+    charm_power_set_disp_bleed_hook(test_disp_bleed_hook, &bus);
+
+    /* Case A: settle after 30 polls (~300 ms, past old 200 ms cap) while GPIO8 stays LOW, then release. */
     bus.tp_int_bleed_sim = true;
-    bus.tp_int_high_reads_left = 3;
+    bus.tp_int_high_reads_left = 30;
+    bus.bleed_on_count = 0;
+    bus.bleed_off_count = 0;
+    bus.bleed_active_u15_reads = 0;
+    bus.bleed_inactive_u15_reads = 0;
     int u15_reads_before = bus.pca_input_reads;
     int u26_reads_before = bus.pca2_input_reads;
     assert(charm_power_prepare_deep_sleep2(&exp, &exp2, &ops, true, false) == ESP_OK);
@@ -738,10 +794,38 @@ static void test_i2c0_sensors_and_power(void)
     assert((charm_exp_get_output_shadow(&exp) & CHARM_EXP_GNSS_PWR_EN) == 0u);
     assert((charm_exp_get_output_mask(&exp2) & CHARM_EXP2_GNSS_RST_N) == 0u); /* Hi-Z open-drain in sleep */
     assert(charm_exp_get_output_shadow(&exp2) == CHARM_EXP2_I2C_MUX_RST_N);
-    /* NEW-FW-03b: Polled past the 3 HIGH reads until TP_INT_N settled LOW + final clearing read on U15 & U26. */
     assert(bus.tp_int_high_reads_left == 0);
-    assert(bus.pca_input_reads - u15_reads_before == 5); /* 3 HIGH + 1 LOW settle + 1 final clear */
+    assert(bus.pca_input_reads - u15_reads_before == 32); /* 30 HIGH + 1 LOW settle + 1 final clear */
     assert(bus.pca2_input_reads > u26_reads_before);
+    assert(bus.bleed_gpio_pin == CHARM_GPIO_OLED_CS_N);
+    assert(bus.bleed_on_count == 1 && bus.bleed_off_count == 1);
+    assert(!bus.bleed_gpio_low); /* Must NOT stay driven LOW into deep sleep */
+    assert(bus.bleed_active_u15_reads == 31 && bus.bleed_inactive_u15_reads == 1);
+
+    /* Case B: timeout bound (TP_INT_N never drops) stops at 500 ms (50 polls) AND still releases GPIO8. */
+    bus.tp_int_bleed_sim = true;
+    bus.tp_int_high_reads_left = 100;
+    bus.bleed_on_count = 0;
+    bus.bleed_off_count = 0;
+    bus.bleed_active_u15_reads = 0;
+    bus.bleed_inactive_u15_reads = 0;
+    u15_reads_before = bus.pca_input_reads;
+    assert(charm_power_prepare_deep_sleep2(&exp, &exp2, &ops, true, false) == ESP_OK);
+    bus.tp_int_bleed_sim = false;
+    assert(bus.pca_input_reads - u15_reads_before == (int)CHARM_DISP_BLEED_MAX_POLLS + 1); /* 50 polls + 1 clear */
+    assert(bus.bleed_on_count == 1 && bus.bleed_off_count == 1);
+    assert(!bus.bleed_gpio_low);
+    assert(bus.bleed_active_u15_reads == (int)CHARM_DISP_BLEED_MAX_POLLS && bus.bleed_inactive_u15_reads == 1);
+
+    /* Case C: keep_touch_wake=true keeps +3V3_DISP live and must NOT drive GPIO8 bleed LOW. */
+    bus.bleed_on_count = 0;
+    bus.bleed_off_count = 0;
+    bus.bleed_active_u15_reads = 0;
+    assert(charm_power_prepare_deep_sleep2(&exp, &exp2, &ops, true, true) == ESP_OK);
+    assert(bus.bleed_on_count == 0 && bus.bleed_off_count == 0 && !bus.bleed_gpio_low);
+    assert(bus.bleed_active_u15_reads == 0);
+
+    charm_power_set_disp_bleed_hook(NULL, NULL);
     charm_i2c0_set_default_mux_mask(CHARM_I2C_MUX_CH_NONE);
     charm_exp_deinit(&exp2);
     charm_exp_deinit(&exp);
