@@ -698,6 +698,7 @@ def gen_all_footprints():
         ("Package_TO_SOT_SMD.pretty", "SOT-23-5.kicad_mod"),
         ("Package_TO_SOT_SMD.pretty", "SOT-23-6.kicad_mod"),
         ("Package_TO_SOT_SMD.pretty", "SOT-353_SC-70-5.kicad_mod"),
+        ("Package_TO_SOT_SMD.pretty", "SOT-363_SC-70-6.kicad_mod"),
         ("Connector_Coaxial.pretty", "U.FL_Hirose_U.FL-R-SMT-1_Vertical.kicad_mod"),
         ("Resistor_SMD.pretty", "R_0402_1005Metric.kicad_mod"),
         ("Resistor_SMD.pretty", "R_0603_1608Metric.kicad_mod"),
@@ -1120,6 +1121,14 @@ def gen_symbol_lib():
         [("VCCB", "13", "power_in"), ("~{OE}", "7", "input"),
          ("B1", "12", "bidirectional"), ("B2", "11", "bidirectional"), ("B3", "10", "bidirectional"), ("B4", "9", "bidirectional")],
         width=25.4
+    ))
+    blocks.append(make_custom_sym(
+        "TXU0101DCKR", "U", "TXU0101DCKR", "charm:SOT-363_SC-70-6",
+        "https://www.ti.com/lit/ds/symlink/txu0101.pdf",
+        "TI TXU0101DCKR 1-Bit Unidirectional Level Translator w/ I_off SC-70-6 (C5217868)",
+        [("VCCA", "1", "power_in"), ("A", "3", "input"), ("OE", "5", "input"), ("GND", "2", "power_in")],
+        [("VCCB", "6", "power_in"), ("BY", "4", "output")],
+        width=20.32
     ))
     blocks.append(make_custom_sym(
         "TXU0102DCUR", "U", "TXU0102DCUR", "charm:VSSOP-8_2.3x2mm_P0.5mm",
