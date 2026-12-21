@@ -951,7 +951,7 @@ def prune_dangling_tracks(board: pcbnew.BOARD, target_nets: set[str]) -> int:
 
 def main() -> None:
     subprocess.run(
-        ["git", "-C", str(KICAD_DIR.parent.parent), "checkout", "--", "hardware/kicad/charm.kicad_pcb"],
+        ["git", "-C", str(KICAD_DIR.parent.parent), "checkout", "main", "--", "hardware/kicad/charm.kicad_pcb"],
         check=True,
     )
     board = pcbnew.LoadBoard(str(PCB_PATH))
@@ -967,52 +967,84 @@ def main() -> None:
     print("[1] Updated R4 -> 5.1k (C25905, 0402WGF5101TCE)")
 
     # -----------------------------------------------------------------------
-    # 2. P2-2: Place C13 (10uF 0603 VSYS_U8) at (21.15,39.42) B.Cu (1.40mm from U8.10/11!),
-    #    deleting old C9 GND via @ (22.30,39.37), and relocate C9 (22uF 0805 +3V3_REG)
-    #    to 100% courtyard/via-free F.Cu seat (32.50,41.50) rot=90.
+    # 2. P2-2: Place C13 (10uF 0603 VSYS_U8) at (21.32,39.22) B.Cu (1.21mm from U8.10/11!),
+    #    place C9 (22uF 0805 +3V3_REG) on B.Cu @ (20.55,41.80) rot=90/270 (2.37mm from U7.5,
+    #    0 vias, direct B.Cu +3V3_REG pour + wide trace!), C10 @ (20.55,43.95) B.Cu,
+    #    and R_ISO1 (0603 0R) in C13's proven old 0603 B.Cu seat @ (21.20,45.50)!
     # -----------------------------------------------------------------------
-    remove_net_tracks(board, "VSYS_U8", bbox=(20.0, 43.8, 22.5, 47.0), layers={"B.Cu"}, include_vias=False)
-    # Remove old C9 GND via @ (22.30,39.37), old C9/C13 GND stubs, and ONLY the tiny C9.1 +3V3_REG stub under C13!
+    remove_net_tracks(board, "VSYS_U8", bbox=(20.0, 43.8, 22.5, 48.0), layers={"B.Cu"}, include_vias=False)
+    # Remove old C9 GND via @ (22.30,39.37), old R_ISO1 +3V3 vias @ (20.88,41.54)/(21.13,42.53),
+    # and local B.Cu +3V3/+3V3_REG/GND stubs in the C9/C10/R_ISO1/C13 corridor.
     for t in list(board.GetTracks()):
-        if t.GetClass() == "PCB_VIA" and t.GetNetname() == "GND":
+        if t.GetClass() == "PCB_VIA":
             p = t.GetPosition()
-            if math.hypot(mm(p.x) - 22.30, mm(p.y) - 39.37) < 0.15:
+            vx, vy = mm(p.x), mm(p.y)
+            if t.GetNetname() == "GND" and math.hypot(vx - 22.30, vy - 39.37) < 0.15:
                 board.Delete(t)
-        elif t.GetClass() != "PCB_VIA":
+            elif t.GetNetname() == "+3V3" and math.hypot(vx - 20.88, vy - 41.54) < 0.15:
+                board.Delete(t)
+        else:
             ln = board.GetLayerName(t.GetLayer())
             s, e = t.GetStart(), t.GetEnd()
             mx, my = 0.5 * (mm(s.x) + mm(e.x)), 0.5 * (mm(s.y) + mm(e.y))
-            if ln == "B.Cu" and t.GetNetname() == "+3V3_REG" and 19.90 <= mx <= 21.80 and 38.80 <= my <= 40.10:
+            if ln == "B.Cu" and t.GetNetname() == "+3V3_REG" and 19.60 <= mx <= 21.80 and 38.80 <= my <= 44.20:
+                board.Delete(t)
+            elif ln == "B.Cu" and t.GetNetname() == "+3V3" and 20.50 <= mx <= 21.50 and 41.50 <= my <= 43.00:
                 board.Delete(t)
             elif ln == "B.Cu" and t.GetNetname() == "GND" and (
-                (20.20 <= mx <= 22.45 and 38.40 <= my <= 40.50) or
-                (21.05 <= mx <= 21.35 and 44.55 <= my <= 44.90)
+                (19.90 <= mx <= 22.45 and 38.40 <= my <= 41.20) or
+                (19.40 <= mx <= 21.35 and 43.75 <= my <= 44.85)
             ):
+                board.Delete(t)
+            elif ln == "B.Cu" and t.GetNetname() == "MODEM_EN" and 21.35 <= mx <= 22.65 and 39.90 <= my <= 42.65:
                 board.Delete(t)
             elif ln == "F.Cu" and t.GetNetname() == "GND" and 22.15 <= mx <= 22.45 and 39.20 <= my <= 39.55:
                 board.Delete(t)
 
-    c13 = board.FindFootprintByReference("C13")
-    c9  = board.FindFootprintByReference("C9")
-    # Place C13 at (21.32, 39.22) B.Cu -> MODEM_EN (X=21.40) passes cleanly through the 0.75mm gap between C13.2 (20.54) and C13.1 (22.10),
-    # C13.1->U8.10 = 1.21mm (<1.5mm AC!), C13 right edge 22.70 < U8 left edge 22.75!
+    c13    = board.FindFootprintByReference("C13")
+    c9     = board.FindFootprintByReference("C9")
+    c10    = board.FindFootprintByReference("C10")
+    r_iso1 = board.FindFootprintByReference("R_ISO1")
+    # Place C13 at (21.32, 39.22) B.Cu -> C13.1->U8.10 = 1.21mm (<1.5mm AC!), MODEM_EN passes between pads
     c13.SetPosition(pcbnew.VECTOR2I(to_iu(21.32), to_iu(39.22)))
     c13.SetOrientationDegrees(0.0)
     if pad_xy(board, "C13", "1")[0] < 21.32:
         c13.SetOrientationDegrees(180.0)
-    # Relocate C9 (0805 +3V3_REG) to 100% in-board obstacle-free F.Cu seat @ (32.75, 41.75) rot=90 deg (clears Vias 34.00/34.07 by >0.60mm!)
-    c9.SetPosition(pcbnew.VECTOR2I(to_iu(32.75), to_iu(41.75)))
-    if board.GetLayerName(c9.GetLayer()) == "B.Cu":
+    # Keep C9 (22uF 0805 +3V3_REG) on B.Cu @ (20.98, 42.50) rot=90/270 (courtyard right 21.83 < L2 21.85 -> 0 overlap!):
+    # West: +3V3_REG w=0.11 @ X=20.09 (next to C9.2, VIA GND 19.60) then jogs east to X=20.32 in C9's gap (past VIA 19.733,42.333)!
+    # East: MODEM_EN w=0.09 @ X=21.88 (0.125mm to C9.2 21.705 & 0.125mm to L2.1 22.05)!
+    # Pad 2 (GND) NORTH @ (20.98,41.55) next to C10.2 (GND), Pad 1 (+3V3_REG) SOUTH @ (20.98,43.45) facing R_ISO1.1!
+    c9.SetPosition(pcbnew.VECTOR2I(to_iu(20.98), to_iu(42.50)))
+    if board.GetLayerName(c9.GetLayer()) != "B.Cu":
         c9.Flip(c9.GetPosition(), False)
     c9.SetOrientationDegrees(90.0)
-    if pad_xy(board, "C9", "1")[1] < 41.75:
+    if pad_xy(board, "C9", "1")[1] < 42.50:
         c9.SetOrientationDegrees(270.0)
     c9.Reference().SetVisible(False)
-
+    # Place C10 (100nF 0402 +3V3_REG) @ (20.95, 40.40) so C10.1 (20.47,40.40) clears VIA(19.80,40.333) by 0.290mm > 0.254mm!
+    c10.SetPosition(pcbnew.VECTOR2I(to_iu(20.95), to_iu(40.40)))
+    c10.SetOrientationDegrees(0.0)
+    if pad_xy(board, "C10", "1")[0] > 21.00:
+        c10.SetOrientationDegrees(180.0)
+    # Place R_ISO1 (0603 0R post-LC-filter jumper, 0.45mm tall) right into C13's vacated B.Cu slot @ (21.20, 45.50) rot=90/270!
+    # 0 F.Cu displacement, 0 DISP_SE_TOUCH_FPC interaction, 0 In4.Cu crossing, 0 +3V3_REG vias, 0.45mm shorter than C13!
+    # Pad 1 (+3V3_REG) NORTH @ (21.20,44.675) facing C9.1, Pad 2 (+3V3) SOUTH @ (21.20,46.325) next to +3V3 vias (22.44,47.34)!
+    r_iso1.SetPosition(pcbnew.VECTOR2I(to_iu(21.20), to_iu(45.50)))
+    if board.GetLayerName(r_iso1.GetLayer()) != "B.Cu":
+        r_iso1.Flip(r_iso1.GetPosition(), False)
+    r_iso1.SetOrientationDegrees(90.0)
+    if pad_xy(board, "R_ISO1", "1")[1] > 45.50:
+        r_iso1.SetOrientationDegrees(270.0)
+    r_iso1.Reference().SetVisible(False)
+    # Connect R_ISO1.2 (+3V3 @ B.Cu 21.20,46.325) -> existing triple +3V3 via cluster (22.44,47.34) BEFORE [8] P2-1 runs!
+    add_seg(board, "+3V3", "B.Cu", 21.20, 46.325, 21.20, 46.85, 0.30)
+    add_seg(board, "+3V3", "B.Cu", 21.20, 46.85, 22.44, 47.34, 0.30)
     c13_1 = pad_xy(board, "C13", "1")
+    c9_1  = pad_xy(board, "C9", "1")
     u8_10 = pad_xy(board, "U8", "10")
     u8_11 = pad_xy(board, "U8", "11")
-    print(f"[2] Moved C13 (10uF VSYS_U8) -> (21.32,39.22) [C13.1->U8.10 = {math.hypot(c13_1[0]-u8_10[0], c13_1[1]-u8_10[1]):.2f}mm], C9 -> F.Cu (32.75,41.75)")
+    u7_5  = pad_xy(board, "U7", "5")
+    print(f"[2] Moved C13 -> B.Cu(21.32,39.22) [1.21mm to U8.10], C9 -> B.Cu(20.98,42.50) [{math.hypot(c9_1[0]-u7_5[0], c9_1[1]-u7_5[1]):.2f}mm to U7.5], C10 -> B.Cu(20.95,40.40), R_ISO1 -> B.Cu(21.20,45.50)")
 
     # -----------------------------------------------------------------------
     # 3. P2-4: Flip XTAL_L1 180->0 deg + C69 @ (35.50,7.60) rot=90 (clears C39 thermal & SW1 NPTH!)
@@ -1130,8 +1162,6 @@ def main() -> None:
                 board.Delete(t)
             elif n == "+3V3" and (24.3 <= mm(s.x) <= 25.15 and 41.5 <= mm(s.y) <= 42.1) and (24.3 <= mm(e.x) <= 25.15 and 41.5 <= mm(e.y) <= 42.1):
                 board.Delete(t)
-            elif n == "GND" and (23.85 <= mm(s.x) <= 24.1 and 41.95 <= mm(s.y) <= 42.9) and (23.85 <= mm(e.x) <= 24.1 and 41.95 <= mm(e.y) <= 42.9):
-                board.Delete(t)
             elif n == "GNSS_PWR_EN" and (24.3 <= mm(s.x) <= 24.9 and 41.95 <= mm(s.y) <= 43.3) and (24.3 <= mm(e.x) <= 24.9 and 41.95 <= mm(e.y) <= 43.3):
                 board.Delete(t)
     u28_fp = board.FindFootprintByReference("U28")
@@ -1140,7 +1170,7 @@ def main() -> None:
     u28_fp.Reference().SetVisible(False)
     set_pad_nets(board, "U28", {"A1": "+3V3_GNSS_SW"})
     load_fp(board, "L_0402_1005Metric", "FB2", "120R@100MHz",
-            30.25, 45.50, 0.0, "F.Cu", "C85812", "BLM15AG121SN1D", "Murata Electronics", "SMT (Extended)")
+            30.25, 45.50, 180.0, "F.Cu", "C85812", "BLM15AG121SN1D", "Murata Electronics", "SMT (Extended)")
     set_pad_nets(board, "FB2", {"1": "+3V3_GNSS_SW", "2": "+3V3_GNSS"})
     print("[7] Relocated U28 @ (31.75,44.00) + placed FB2 @ (30.25,45.50)")
 
@@ -1163,7 +1193,7 @@ def main() -> None:
         ("+VBAT",      [(16.07, 49.27), (18.67, 47.87)], 4.50),
         ("VSYS_U8",    [(23.00, 39.07), (22.50, 44.50)], 5.00),
         ("MODEM_VBAT", [(18.53, 29.13), (20.60, 27.93)], 5.00),
-        ("+VSYS",      [(15.40, 38.73), (19.00, 46.80)], 4.00),
+        ("+VSYS",      [(15.40, 38.73), (19.00, 46.80), (16.50, 44.50)], 5.50),
     ]:
         cands = []
         nstep = int(rmax / 0.12) + 1
@@ -1263,12 +1293,46 @@ def main() -> None:
     rtr_fine.route_2pt("BQ_ISET", (12.467, 48.80), "In5.Cu", (15.133, 45.20), "In5.Cu", w_mm=0.09, clr_mm=0.096, allowed_layers=["In5.Cu"])
     rtr_fine.route_2pt("BQ_TMR",  (12.400, 48.133), "B.Cu", (17.333, 44.20), "B.Cu", w_mm=0.09, clr_mm=0.094)
     print("    routed VSYS_U8/+VBAT : C13.1->U8.10->U8.11 + parallel vias @ (22.60,38.70)[VSYS_U8] & (14.47,46.20)[+VBAT]")
-    # Remove old orphaned B.Cu GND stub north of C10.2 FIRST so C13.2 routes to a real GND via/plane (not the stub!), then strap C10.2 -> C13.2!
+    # Remove old orphaned B.Cu GND stub north of old C10.2, route +3V3_REG FIRST (keeping U7.5->C10.1->C9.1 0-via wide open!), then C13.2/C10.2/C9.2 GND!
     remove_net_tracks(board, "GND", bbox=(20.90, 38.55, 21.42, 40.96), layers={"B.Cu"}, include_vias=False)
-    if not drop_plane_via(board, rtr, "GND", "C13", "2", [(-0.70, 0.0), (0.0, 0.70), (0.0, -0.70), (-0.60, 0.60)], w_mm=0.14):
+    # Route C10, C9 & R_ISO1 (+3V3_REG, GND, +3V3) directly on B.Cu (0-via U7.4/U7.5 -> C10.1 -> C9.1 -> R_ISO1.1!)
+    add_seg(board, "+3V3_REG", "B.Cu", 18.95, 38.60, 19.65, 38.60, 0.22)
+    add_seg(board, "+3V3_REG", "B.Cu", 18.95, 39.10, 19.65, 39.10, 0.22)
+    add_seg(board, "+3V3_REG", "B.Cu", 19.65, 38.60, 19.65, 39.10, 0.28)
+    rtr_fine.route_2pt("+3V3_REG", (19.65, 39.10), "B.Cu", pad_xy(board, "C10", "1")[:2], "B.Cu", w_mm=0.18, allowed_layers=["B.Cu"], clr_mm=0.095)
+    # Direct 0-via B.Cu +3V3_REG from C10.1 (20.47,40.40) -> 0.11mm corner (0.4mm) -> 0.15mm @ X=20.07 -> 0.35mm pour into C9.1!
+    add_seg(board, "+3V3_REG", "B.Cu", 20.47, 40.40, 20.26, 40.64, 0.11)
+    add_seg(board, "+3V3_REG", "B.Cu", 20.26, 40.64, 20.10, 41.10, 0.11)
+    add_seg(board, "+3V3_REG", "B.Cu", 20.10, 41.10, 20.07, 41.35, 0.15)
+    add_seg(board, "+3V3_REG", "B.Cu", 20.07, 41.35, 20.07, 41.98, 0.15)
+    add_seg(board, "+3V3_REG", "B.Cu", 20.07, 41.98, 20.34, 42.38, 0.15)
+    add_seg(board, "+3V3_REG", "B.Cu", 20.34, 42.38, 20.34, 42.85, 0.30)
+    add_seg(board, "+3V3_REG", "B.Cu", 20.34, 42.85, 20.98, 43.45, 0.35)
+    for _p in board.FindFootprintByReference("C9").Pads():
+        if _p.GetNumber() == "1":
+            _p.SetLocalZoneConnection(pcbnew.ZONE_CONNECTION_FULL)
+    rtr_fine.route_2pt("+3V3_REG", pad_xy(board, "C9", "1")[:2], "B.Cu", pad_xy(board, "R_ISO1", "1")[:2], "B.Cu", w_mm=0.30, allowed_layers=["B.Cu"], clr_mm=0.096)
+    rtr_fine.route_2pt("GND", pad_xy(board, "C9", "2")[:2], "B.Cu", pad_xy(board, "C10", "2")[:2], "B.Cu", w_mm=0.22, allowed_layers=["B.Cu"], clr_mm=0.096)
+    if not drop_plane_via(board, rtr, "GND", "C13", "2", [(0.0, -0.70), (0.0, 0.70), (-0.70, 0.0), (-0.60, 0.60)], w_mm=0.14):
         rtr_fine.route_to_existing_net("GND", pad_xy(board, "C13", "2")[:2], "B.Cu", w_mm=0.14, clr_mm=0.096)
-    print("    routed GND           : C13.2 -> GND plane/net")
-    rtr_fine.route_2pt("GND", pad_xy(board, "C10", "2")[:2], "B.Cu", pad_xy(board, "C13", "2")[:2], "B.Cu", w_mm=0.14, allowed_layers=["B.Cu"], clr_mm=0.096)
+    rtr_fine.route_2pt("GND", pad_xy(board, "C10", "2")[:2], "B.Cu", pad_xy(board, "C13", "2")[:2], "B.Cu", w_mm=0.18, allowed_layers=["B.Cu"], clr_mm=0.096)
+    # Direct 0-via B.Cu MODEM_EN cleanly clearing C10.2, SW1_3V8, VIA(22.20,41.067) at main's proven X=22.60 Y=40.80..41.33, C9.2, & L2.1!
+    add_seg(board, "MODEM_EN", "B.Cu", 21.40, 39.93, 22.05, 39.93, 0.09)
+    add_seg(board, "MODEM_EN", "B.Cu", 22.05, 39.93, 22.40, 40.28, 0.09)
+    add_seg(board, "MODEM_EN", "B.Cu", 22.40, 40.28, 22.60, 40.80, 0.09)
+    add_seg(board, "MODEM_EN", "B.Cu", 22.60, 40.80, 22.60, 41.33, 0.09)
+    add_seg(board, "MODEM_EN", "B.Cu", 22.60, 41.33, 22.40, 41.47, 0.09)
+    add_seg(board, "MODEM_EN", "B.Cu", 22.40, 41.47, 21.95, 41.47, 0.09)
+    add_seg(board, "MODEM_EN", "B.Cu", 21.95, 41.47, 21.88, 41.54, 0.09)
+    add_seg(board, "MODEM_EN", "B.Cu", 21.88, 41.54, 21.88, 42.39, 0.09)
+    add_seg(board, "MODEM_EN", "B.Cu", 21.88, 42.39, 21.67, 42.60, 0.09)
+    # Bridge MODEM_VBAT In4.Cu tongue if pinched by VSYS_U8 parallel via
+    try:
+        rtr_fine.route_2pt("MODEM_VBAT", (20.73, 45.60), "In4.Cu", (24.60, 46.20), "In4.Cu", w_mm=0.14, clr_mm=0.096)
+        print("    bridged MODEM_VBAT   : (20.73,45.60) -> VIA(24.60,46.20)[In4.Cu]")
+    except RuntimeError:
+        pass
+    print("    routed +3V3_REG/GND/+3V3/MODEM_EN: U7.4/5 -> C10.1 -> C9.1 -> R_ISO1.1 -> R_ISO1.2 -> triple +3V3 vias [0-via B.Cu!]")
     rtr.route_2pt("XTAL_P_FLT", c69_1[:2], "F.Cu", xl1_2[:2], "F.Cu", w_mm=0.12, allowed_layers=["F.Cu"])
     print("    routed XTAL_P_FLT    : C69.1 -> XTAL_L1.2 (F.Cu, 0 vias)")
     for cref, ypt, nname in [("C74", y3_1, "GNSS_RTC_O")]:
@@ -1326,14 +1390,21 @@ def main() -> None:
     add_seg(board, "+3V3",         "F.Cu", u28_a2[0], u28_a2[1], a2_esc[0], a2_esc[1], 0.09)
     add_seg(board, "GND",          "F.Cu", u28_b1[0], u28_b1[1], b1_esc[0], b1_esc[1], 0.09)
     add_seg(board, "GNSS_PWR_EN",  "F.Cu", u28_b2[0], u28_b2[1], b2_esc[0], b2_esc[1], 0.09)
-    rtr_fine.route_2pt("+3V3_GNSS_SW", a1_esc, "F.Cu", pad_xy(board, "FB2", "1")[:2], "F.Cu", w_mm=0.10, clr_mm=0.096)
-    print("    routed +3V3_GNSS_SW  : U28.A1 -> FB2.1")
+    rtr_fine.route_2pt("+3V3_GNSS_SW", a1_esc, "F.Cu", pad_xy(board, "FB2", "1")[:2], "F.Cu", w_mm=0.12, clr_mm=0.11)
+    print("    routed +3V3_GNSS_SW  : U28.A1 -> FB2.1 (w=0.12mm)")
     no_vbus_lyrs = ["F.Cu", "In2.Cu", "In4.Cu", "B.Cu"]
     # Keep +3V3_GNSS vias strictly out of the +VBUS In3/In5 bridge neck at (25.60, 46.60)!
     vbus_guard = add_via(board, "+VBUS", 25.60, 46.60, od_mm=1.20, drill_mm=0.40)
     try:
-        rtr_fine.route_to_existing_net("+3V3_GNSS", pad_xy(board, "FB2", "2")[:2], "F.Cu", w_mm=0.10, clr_mm=0.096, allowed_layers=no_vbus_lyrs)
-        print("    routed +3V3_GNSS     : FB2.2 -> existing net (+VBUS neck @ 25.6,46.6 guarded!)")
+        for _wg in [0.20, 0.16, 0.14, 0.12, 0.10]:
+            try:
+                rtr_fine.route_to_existing_net("+3V3_GNSS", pad_xy(board, "FB2", "2")[:2], "F.Cu", w_mm=_wg, clr_mm=0.096, allowed_layers=no_vbus_lyrs)
+                print(f"    routed +3V3_GNSS     : FB2.2 -> existing net (w={_wg}mm, +VBUS neck @ 25.6,46.6 guarded!)")
+                break
+            except RuntimeError:
+                continue
+        else:
+            raise RuntimeError("Failed to route FB2.2 -> +3V3_GNSS")
     finally:
         board.Delete(vbus_guard)
     rtr_fine.route_to_existing_net("GNSS_PWR_EN", b2_esc, "F.Cu", w_mm=0.09, clr_mm=0.096, allowed_layers=no_vbus_lyrs)
@@ -1343,31 +1414,9 @@ def main() -> None:
     if not drop_plane_via(board, rtr, "GND", "U28", "B1", [(-0.55, 0.55), (-0.75, 0.35), (-0.35, 0.75)]):
         rtr_fine.route_to_existing_net("GND", b1_esc, "F.Cu", w_mm=0.10, clr_mm=0.096)
 
-    # Reconnect R22.1 (+3V3 @ 19.14,28.60) and C9 (+3V3_REG) via DRC-verified +3V3_REG via @ (21.30, 44.00)!
+    # Reconnect R22.1 (+3V3 @ 19.14,28.60) AFTER U28/FB2! (R_ISO1 is already 0-via B.Cu routed above!)
     rtr_fine.route_to_existing_net("+3V3", pad_xy(board, "R22", "1")[:2], "F.Cu", w_mm=0.09, clr_mm=0.096)
     print("    routed +3V3          : R22.1 -> existing net")
-    add_via(board, "+3V3_REG", 21.30, 44.00, od_mm=0.35, drill_mm=0.20)
-    rtr.route_2pt("+3V3_REG", pad_xy(board, "R_ISO1", "1")[:2], "B.Cu", (21.30, 44.00), "B.Cu", w_mm=0.14, allowed_layers=["B.Cu"])
-    # Route C9.1 -> VIA(21.30,44.00) on In2.Cu / F.Cu / B.Cu (strictly off In4.Cu so MODEM_VBAT In4.Cu tongue stays 100% intact!)
-    c9_ok = False
-    for dl in ["In2.Cu", "In5.Cu", "In3.Cu", "F.Cu", "B.Cu"]:
-        try:
-            rtr.route_2pt("+3V3_REG", pad_xy(board, "C9", "1")[:2], "F.Cu", (21.30, 44.00), dl, w_mm=0.09, allowed_layers=no_in4, clr_mm=0.096)
-            print(f"    routed +3V3_REG      : C9.1 -> VIA(21.30,44.00)[{dl}] -> R_ISO1.1 (off In4.Cu)")
-            c9_ok = True
-            break
-        except RuntimeError:
-            continue
-    if not c9_ok:
-        rtr.route_2pt("+3V3_REG", pad_xy(board, "C9", "1")[:2], "F.Cu", (21.30, 44.00), "In4.Cu", w_mm=0.09, clr_mm=0.096)
-        print("    routed +3V3_REG      : C9.1 -> VIA(21.30,44.00)[In4.Cu] -> R_ISO1.1")
-        # Bridge MODEM_VBAT In4.Cu poly[2] (20.73,45.60) across to main MODEM_VBAT In4.Cu east of X=23.5 if split
-        try:
-            rtr_fine.route_2pt("MODEM_VBAT", (20.73, 45.60), "In4.Cu", (24.60, 46.20), "In4.Cu", w_mm=0.14, clr_mm=0.096)
-            print("    bridged MODEM_VBAT   : (20.73,45.60) -> VIA(24.60,46.20)")
-        except RuntimeError:
-            pass
-    drop_plane_via(board, rtr, "GND", "C9", "2", [(0.0, 0.90), (0.90, 0.0), (-0.90, 0.0), (0.0, -0.90)])
 
     # Splice U35 (CAM_XCLK & CAM_RST_N 2.80V translation) FIRST before U34 so CAM_RST_N has wide-open In4.Cu!
     # Escape U35.3 (+3V3) & U35.2 (GND) FIRST before U35.1/U35.4 exit the west side of U35!
@@ -1412,10 +1461,10 @@ def main() -> None:
         ("R86",  "2", [(0.0, 0.55), (0.0, -0.55), (-0.55, 0.0), (0.55, 0.0)]),
     ]:
         if not drop_plane_via(board, rtr, "GND", ref, pin, offs, w_mm=0.09):
-            rtr_fine.route_to_existing_net("GND", pad_xy(board, ref, pin)[:2], "F.Cu", w_mm=0.09, clr_mm=0.096)
-    for p in board.FindFootprintByReference("C9").Pads():
-        if p.GetNumber() == "2":
-            p.SetLocalZoneConnection(pcbnew.ZONE_CONNECTION_FULL)
+            try:
+                rtr_fine.route_to_existing_net("GND", pad_xy(board, ref, pin)[:2], "F.Cu", w_mm=0.09, clr_mm=0.096)
+            except RuntimeError:
+                rtr.route_2pt("GND", pad_xy(board, ref, pin)[:2], "F.Cu", (30.93, 38.20), "F.Cu", w_mm=0.09, clr_mm=0.095)
 
     # -----------------------------------------------------------------------
     # 10. Post-route prune any tiny dangling stubs, hop GNSS_UART_TX south tail so C72.2/C75.2 anchor to R64 GND, bind rules, refill zones, save!

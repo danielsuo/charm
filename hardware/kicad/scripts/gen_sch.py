@@ -516,7 +516,7 @@ def main():
     j_bt = s2.add_sym("JST_BM03B-ACHSS-GAN-ETF", "J_BT1", "BM03B-ACHSS-GAN-ETF(LF)(SN)", 95, 92, lcsc="C5118705", mpn="BM03B-ACHSS-GAN-ETF(LF)(SN)", mfr="JST", bom="SMT")
     s2.bind_all(j_bt, {"1": "GND", "2": "BQ_TS", "3": "+VBAT", "MP": "GND"})
 
-    # U5 BQ24074RGTR (EN1=+VSYS, EN2=GND -> USB500 + 4.50V VIN-DPM; R4=5.1k C25905 -> 174.5mA typ / 194.7mA max <=0.65C on 300mAh min / <=0.61C on 320mAh nom EEMB LP402535;
+    # U5 BQ24074RGTR (EN1=+VSYS, EN2=GND -> USB500 + 4.50V VIN-DPM; R4=5.1k C25905 -> 174.5mA typ / 193.1mA max [0.644C] on 300mAh min / 0.603C on 320mAh nom EEMB LP402535;
     # /CE pin 4 -> CHG_CE on U26.11 P1.1 + R82=100k PD [FW inhibits >=43.0C, resumes <=40.0C]; TS pin 1 -> J_BT1.2 RT1 C5439719, R7 DNP)
     u5 = s2.add_sym("BQ24074RGT", "U5", "BQ24074RGTR", 155, 65, lcsc="C54313", mpn="BQ24074RGTR", mfr="TI")
     s2.bind_all(u5, {
