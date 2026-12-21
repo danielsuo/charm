@@ -1093,6 +1093,7 @@ def main() -> None:
             _zn.SetAssignedPriority(6)
             _zn.SetMinThickness(_vbat_ref_z.GetMinThickness())
             _zn.SetLocalClearance(_vbat_ref_z.GetLocalClearance())
+            _zn.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)
             _zn.SetPadConnection(pcbnew.ZONE_CONNECTION_FULL)
             _ol = _zn.Outline()
             _ol.NewOutline()
@@ -1109,7 +1110,10 @@ def main() -> None:
     _zb3.SetAssignedPriority(4)
     _zb3.SetMinThickness(_ref3_z.GetMinThickness())
     _zb3.SetLocalClearance(_ref3_z.GetLocalClearance())
-    _zb3.SetPadConnection(pcbnew.ZONE_CONNECTION_FULL)
+    _zb3.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)
+    _zb3.SetPadConnection(pcbnew.ZONE_CONNECTION_THERMAL)
+    _zb3.SetThermalReliefSpokeWidth(to_iu(0.20))
+    _zb3.SetThermalReliefGap(to_iu(0.15))
     _olb = _zb3.Outline()
     _olb.NewOutline()
     for _zx, _zy in [
@@ -1125,13 +1129,16 @@ def main() -> None:
     _zf3.SetAssignedPriority(4)
     _zf3.SetMinThickness(_ref3_z.GetMinThickness())
     _zf3.SetLocalClearance(_ref3_z.GetLocalClearance())
-    _zf3.SetPadConnection(pcbnew.ZONE_CONNECTION_FULL)
+    _zf3.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)
+    _zf3.SetPadConnection(pcbnew.ZONE_CONNECTION_THERMAL)
+    _zf3.SetThermalReliefSpokeWidth(to_iu(0.20))
+    _zf3.SetThermalReliefGap(to_iu(0.15))
     _olf = _zf3.Outline()
     _olf.NewOutline()
     for _zx, _zy in [(7.00, 50.20), (15.00, 50.20), (15.00, 53.20), (7.00, 53.20)]:
         _olf.Append(to_iu(_zx), to_iu(_zy))
     board.Add(_zf3)
-    # Clean 1-oz (0.50 mOhm/sq) B.Cu +3V3 north collector plate directly behind U1/U9/U12 (X=10.0..27.1, Y=1.8..11.6):
+    # Clean 1-oz (0.50 mOhm/sq) B.Cu +3V3 north collector plate directly behind U1/U9/U12 (X=10.0..26.4, Y=1.8..11.4):
     # 0 B.Cu GND pads, >=0.3mm clear of J3/L5/RF (X>=27.43) & >=3.2mm clear of ANT2 keepout (X>=30.35)!
     _zbn3 = pcbnew.ZONE(board)
     _zbn3.SetNet(_net3)
@@ -1139,7 +1146,10 @@ def main() -> None:
     _zbn3.SetAssignedPriority(4)
     _zbn3.SetMinThickness(_ref3_z.GetMinThickness())
     _zbn3.SetLocalClearance(_ref3_z.GetLocalClearance())
-    _zbn3.SetPadConnection(pcbnew.ZONE_CONNECTION_FULL)
+    _zbn3.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)
+    _zbn3.SetPadConnection(pcbnew.ZONE_CONNECTION_THERMAL)
+    _zbn3.SetThermalReliefSpokeWidth(to_iu(0.20))
+    _zbn3.SetThermalReliefGap(to_iu(0.15))
     _olbn = _zbn3.Outline()
     _olbn.NewOutline()
     for _zx, _zy in [(10.00, 1.80), (26.40, 1.80), (26.40, 11.40), (10.00, 11.40)]:
