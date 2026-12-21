@@ -61,6 +61,7 @@ JLC_ROT_OFFSET = {
     "C28043":    270.0,  # U30 (MAX2659ELT+T UDFN-6: Pin 1 SW in EasyEDA 0 deg)
     "C3040877":  270.0,  # U_PSRAM1 (APS6404L-3SQR-ZR USON-8: Pin 1 SW in EasyEDA 0 deg)
     "C703691":   270.0,  # ESD_SIM1 (ESDALC6V1W5 SOT-353-5: Pin 1 SW in EasyEDA 0 deg)
+    "C5217868":  270.0,  # U34 (TXU0101DCKR SC-70-6: Pin 1 SW in EasyEDA 0 deg vs NW in KiCad 0 deg)
 }
 
 # Verified per-LCSC EasyEDA pick-origin offsets in JLCPCB Y-up board coords (dMidX_mm, dMidY_mm),
@@ -273,7 +274,7 @@ def main():
         w.writeheader()
         w.writerows(dnp_assy_rows)
 
-    # 6. Hard 1:1 parity gate against master hardware/bom.csv (239 SMT placements across 83 SKUs, 0 excluded leakage)
+    # 6. Hard 1:1 parity gate against master hardware/bom.csv (247 SMT placements across 83 SKUs, 0 excluded leakage)
     master_non_smt = {"M1", "SPK1", "RT1", "B2", "DISP1", "CAM1", "BT1", "ANT1"}
     master_smt = {}
     with MASTER_BOM_PATH.open() as f:
@@ -291,7 +292,7 @@ def main():
                 master_smt[d] = lc
     cpl_set = {r["Designator"] for r in cpl_rows}
     fab_lcsc = {ref: lcsc for (_, _, lcsc), refs in bom_groups.items() for ref in refs}
-    assert len(cpl_rows) == 239, f"Expected 239 SMT placements, got {len(cpl_rows)}"
+    assert len(cpl_rows) == 247, f"Expected 247 SMT placements, got {len(cpl_rows)}"
     assert len({k[2] for k in bom_groups}) == 83, f"Expected 83 unique LCSC SKUs, got {len({k[2] for k in bom_groups})}"
     assert cpl_set == set(master_smt), f"CPL vs hardware/bom.csv drift: {cpl_set ^ set(master_smt)}"
     assert fab_lcsc == master_smt, "Fab BOM LCSC mismatch against hardware/bom.csv"
