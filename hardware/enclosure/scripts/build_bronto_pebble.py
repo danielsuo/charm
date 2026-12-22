@@ -206,14 +206,14 @@ FRONT_PCB_DATUM_SHELVES = [
     ("ne_north", 34.75,  0.95, 36.05,  2.00, 1.65),
     ("w_upper",   0.95, 17.00,  2.05, 20.50, 1.65),
     ("w_lower",   0.95, 35.00,  2.05, 38.50, 1.65),
-    ("e_lower",  35.60, 38.00, 36.65, 43.75, 1.65),
+    ("e_lower",  35.60, 38.20, 36.65, 43.75, 1.65),
     ("sw_south",  0.95, 52.10,  2.20, 54.05, 1.20),
     ("s_mid",    14.20, 52.50, 15.30, 54.05, 1.20),
 ]
 REAR_PCB_HOLDDOWNS = [
     ("nw_north", 14.35,  0.95, 15.55,  1.75),
     ("ne_north", 34.75,  0.95, 36.05,  2.00),
-    ("e_lower",  35.60, 38.00, 36.65, 43.75),
+    ("e_lower",  35.60, 38.20, 36.65, 43.75),
     ("sw_south",  0.95, 52.10,  2.20, 54.05),
     ("s_mid",    14.20, 52.50, 15.30, 54.05),
 ]
@@ -1280,13 +1280,23 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
         "sw3_dropin_nub_gate",
         require_cut=True,
     )
+    # R1 P1-2: Internal stem-tip relief on ENC-02 lower slot cheek & ENC-01 closure-tongue outer lip
+    # clears full datasheet K3-1311S-F1 (C2911497) L=2.0 +/- 0.2 mm stem (X_max=37.05 nom / 37.25 WC,
+    # Z=[5.31..6.47]) across dy in [-1.70, +1.70] and PCBA -Z drop-in while keeping 0.50 mm local outer cheek
+    # [37.30..37.80] and full 6-DOF ENC-10 capture (keeper on [35.80..36.86], nub above Z=5.85).
+    rear_shell = cut_clean(
+        rear_shell,
+        box_at(36.98, sw3_y - 2.45, 5.26, 37.30, sw3_y + 2.45, 5.72),
+        "sw3_f1_stem_tip_relief_rear",
+        require_cut=True,
+    )
     sw3_closure_tongue = single_solid(
         box_at(36.66, sw3_y - 1.73, 3.80, CORE_X2, sw3_y + 1.73, 5.20).fuse(
-            box_at(37.00, sw3_y - 1.73, 5.15, CORE_X2, sw3_y + 1.73, 5.70)
+            box_at(37.30, sw3_y - 1.73, 5.15, CORE_X2, sw3_y + 1.73, 5.70)
         ),
         "sw3_closure_tongue",
     )
-    front_shell = fuse_connected(front_shell, sw3_closure_tongue, "sw3_closure_tongue", min_gain_mm3=4.0)
+    front_shell = fuse_connected(front_shell, sw3_closure_tongue, "sw3_closure_tongue", min_gain_mm3=3.0)
 
     # 5.4 Integral Bare-Perimeter Rigid PCB Datum Shelves (ENC-01) & Hold-Down Columns (ENC-02) — closes ME-09 + P2-2 + Rev A.1d P1-CAD-2!
     #     Opposing faces Z = [4.160, 5.310] -> 1.150 mm rigid seat gap (was 1.030 mm) clears JLCPCB 1.00 +/- 0.10 mm
@@ -2346,11 +2356,27 @@ def main() -> None:
     )
     sw3_cap_rear_clear = round(_local_distance(sw3_cap_s, rear_s, pad=1.0), 3)
     sw3_cap_front_clear = round(_local_distance(sw3_cap_s, front_s, pad=1.0), 3)
+    # Lossless local-zone shell clips for fast exact B-Rep sweeps (SW3 strictly inside X=[34..40],Y=[22..40],Z=[0..12];
+    # SW1/2/4 strictly inside X=[33..40],Y=[4..27],Z=[0..12]; J1 strictly inside X=[22..37],Y=[44..56],Z=[0..11]).
+    def _clip_zone(shell, zone):
+        res = shell.intersect(zone)
+        sols = list(res.solids()) if res is not None else []
+        return sols[0] if len(sols) == 1 else bd.Compound(children=sols)
+
+    sw3_zone = box_at(34.0, 22.0, 0.0, 40.0, 40.0, 12.0)
+    front_sw3 = _clip_zone(front_s, sw3_zone)
+    rear_sw3 = _clip_zone(rear_s, sw3_zone)
+    keys_zone = box_at(33.0, 4.0, 0.0, 40.0, 27.0, 12.0)
+    rear_keys = _clip_zone(rear_s, keys_zone)
+    j1_zone = box_at(22.0, 44.0, 0.0, 37.0, 56.0, 11.0)
+    front_j1 = _clip_zone(front_s, j1_zone)
+    rear_j1 = _clip_zone(rear_s, j1_zone)
+
     #   - R1 P1-1: Fail-closed multi-step rigid-body +Z drop-in insertion of ENC-10 into ENC-02 (center detent dy=0)
     sw3_insert_steps_dz = (-6.0, -5.0, -4.0, -3.0, -2.0, -1.5, -1.0, -0.5, -0.25, 0.0)
     sw3_insert_max_ov = round(
         max(
-            boolean_overlap_volume(sw3_cap_s.moved(bd.Location((0.0, 0.0, dz))), rear_s)
+            boolean_overlap_volume(sw3_cap_s.moved(bd.Location((0.0, 0.0, dz))), rear_sw3)
             for dz in sw3_insert_steps_dz
         ),
         6,
@@ -2364,8 +2390,8 @@ def main() -> None:
         ("plus_z",  (0.0, 0.0, 0.35)),
     ]:
         min_v = min(
-            boolean_overlap_volume(sw3_cap_s.moved(bd.Location((delta[0], dy + delta[1], delta[2]))), rear_s)
-            + boolean_overlap_volume(sw3_cap_s.moved(bd.Location((delta[0], dy + delta[1], delta[2]))), front_s)
+            boolean_overlap_volume(sw3_cap_s.moved(bd.Location((delta[0], dy + delta[1], delta[2]))), rear_sw3)
+            + boolean_overlap_volume(sw3_cap_s.moved(bd.Location((delta[0], dy + delta[1], delta[2]))), front_sw3)
             for dy in (-SW3_TRAVEL_WC, 0.0, SW3_TRAVEL_WC)
         )
         sw3_retain_min_vols[axis_name] = round(min_v, 4)
@@ -2389,47 +2415,77 @@ def main() -> None:
     #     (replaces S4-fouling fixed east-edge pivot SOP with verified lifted-dress + parallel -Z close/service stroke)
     #     Batch rigid sub-assemblies into bd.Compound per step so OpenCASCADE builds each shell's BOP BVH once
     #     per Z step — 100% exhaustive exact B-Rep intersection across all 252 STEP components + gauges in ~15 s!
-    def _compound_overlap_vol(comp_a: bd.Compound, shape_b) -> float:
-        inter = comp_a.intersect(shape_b)
+    def _compound_vs_solid_vol(comp: bd.Compound, solid_b, dz_comp: float = 0.0) -> float:
+        """Single-BVH exact OpenCASCADE B-Rep intersection of a Compound against one Solid."""
+        c = comp.moved(bd.Location((0.0, 0.0, dz_comp))) if dz_comp != 0.0 else comp
+        inter = c.intersect(solid_b)
         if inter is None:
             return 0.0
         return sum(abs(float(s.volume)) for s in inter.solids())
 
+    def _subassy_overlap_vol(solids_a: list, solids_b: list, dz_a: float = 0.0, dx_a: float = 0.0) -> float:
+        """Exact B-Rep intersection volume between small-AABB solid lists with lossless AABB pre-filter."""
+        loc = bd.Location((dx_a, 0.0, dz_a)) if (dz_a != 0.0 or dx_a != 0.0) else None
+        moved_a = [(s.moved(loc) if loc is not None else s) for s in solids_a]
+        boxes_a = [(sa, sa.bounding_box()) for sa in moved_a]
+        boxes_b = [(sb, sb.bounding_box()) for sb in solids_b]
+        tot = 0.0
+        for sa, ba in boxes_a:
+            for sb, bb in boxes_b:
+                if (
+                    ba.max.X <= bb.min.X + 1e-4
+                    or bb.max.X <= ba.min.X + 1e-4
+                    or ba.max.Y <= bb.min.Y + 1e-4
+                    or bb.max.Y <= ba.min.Y + 1e-4
+                    or ba.max.Z <= bb.min.Z + 1e-4
+                    or bb.max.Z <= ba.min.Z + 1e-4
+                ):
+                    continue
+                tot += boolean_overlap_volume(sa, sb)
+        return tot
+
+    id_loc = bd.Location((0.0, 0.0, 0.0))
     disp_comp = bd.Compound(children=[
-        offboard["disp1_cover_glass"][0],
-        offboard["disp1_oled_shield"][0],
-        offboard["disp1_rear_fpc_and_ft3168"][0],
+        offboard["disp1_cover_glass"][0].moved(id_loc),
+        offboard["disp1_oled_shield"][0].moved(id_loc),
+        offboard["disp1_rear_fpc_and_ft3168"][0].moved(id_loc),
     ])
     disp_drop_max_ov = 0.0
     for dz in (-3.0, -1.5, -0.5, -0.1, 0.0):
-        disp_drop_max_ov = max(disp_drop_max_ov, _compound_overlap_vol(disp_comp.moved(bd.Location((0.0, 0.0, dz))), front_s))
+        disp_drop_max_ov = max(disp_drop_max_ov, _compound_vs_solid_vol(disp_comp, front_s, dz_comp=dz))
     disp_drop_max_ov = round(disp_drop_max_ov, 6)
 
-    pcba_drop_steps = (7.0, 4.0, 2.0, 1.0, 0.5, 0.1, 0.0)
-    pcba_comp = bd.Compound(children=[pcb_gauge] + [ss for _, ss, _ in w2["comp_solids"]])
+    pcba_drop_steps = (7.0, 4.0, 2.0, 1.0, 0.5, 0.25, 0.1, 0.0)
+    # Keep pcb_gauge & synthetic gauges OUTSIDE bd.Compound(w2["comp_solids"]) so OpenCASCADE BOP
+    # never self-splits 252 coplanar PCB-surface contacts inside a Compound (0.3s/step vs minutes!).
+    pcba_comp = bd.Compound(children=[ss.moved(id_loc) for _, ss, _ in w2["comp_solids"]])
+    pcba_sw3_gauges = [verify["sw3_f1_stem_nom_2p0mm"], verify["sw3_f1_stem_wc_2p2mm"]]
     pcba_drop_max_ov = 0.0
     for dz in pcba_drop_steps:
+        loc_dz = bd.Location((0.0, 0.0, dz))
+        for gs in pcba_sw3_gauges:
+            gm = gs.moved(loc_dz) if dz != 0.0 else gs
+            pcba_drop_max_ov = max(pcba_drop_max_ov, boolean_overlap_volume(gm, front_sw3))
+        pg_m = pcb_gauge.moved(loc_dz) if dz != 0.0 else pcb_gauge
+        pcba_drop_max_ov = max(pcba_drop_max_ov, boolean_overlap_volume(pg_m, front_s))
         if dz == 0.0:
-            # dz=0.0 already checked exhaustively against all 253 STEP solids in Step 5a; check pcb_gauge too.
-            pcba_drop_max_ov = max(pcba_drop_max_ov, boolean_overlap_volume(pcb_gauge, front_s))
             continue
-        pcba_drop_max_ov = max(pcba_drop_max_ov, _compound_overlap_vol(pcba_comp.moved(bd.Location((0.0, 0.0, dz))), front_s))
+        pcba_drop_max_ov = max(pcba_drop_max_ov, _compound_vs_solid_vol(pcba_comp, front_s, dz_comp=dz))
     pcba_drop_max_ov = round(pcba_drop_max_ov, 6)
 
-    keys_comp = bd.Compound(children=[
+    keys_solids = [
         enclosure["07_btn_sw1_talk_cream"][0],
         enclosure["08_btn_sw2_snap_terracotta"][0],
         enclosure["09_btn_sw4_pwr_terracotta"][0],
-    ])
+    ]
     keys_drop_max_ov = 0.0
     for dz in (-4.0, -2.0, -1.0, 0.0):
-        keys_drop_max_ov = max(keys_drop_max_ov, _compound_overlap_vol(keys_comp.moved(bd.Location((-2.0, 0.0, dz))), rear_s))
+        keys_drop_max_ov = max(keys_drop_max_ov, _subassy_overlap_vol(keys_solids, [rear_keys], dz_a=dz, dx_a=-2.0))
     for dx in (-2.0, -1.0, -0.5, 0.0):
-        keys_drop_max_ov = max(keys_drop_max_ov, _compound_overlap_vol(keys_comp.moved(bd.Location((dx, 0.0, 0.0))), rear_s))
+        keys_drop_max_ov = max(keys_drop_max_ov, _subassy_overlap_vol(keys_solids, [rear_keys], dx_a=dx))
     keys_drop_max_ov = round(keys_drop_max_ov, 6)
 
-    rear_subassy_comp = bd.Compound(children=[
-        rear_s,
+    rear_other_solids = [
         enclosure["06_cam_inner_baffle_black"][0],
         enclosure["07_btn_sw1_talk_cream"][0],
         enclosure["08_btn_sw2_snap_terracotta"][0],
@@ -2438,51 +2494,102 @@ def main() -> None:
         offboard["mod_b2_lte_gnss_fpc"][0],
         offboard["mod_m1_ld0832_lra"][0],
         offboard["mod_spk1_1508"][0],
+    ]
+    # Pure STEP comp_solids in BOP Compound (0.3s/step!) + mutually-disjoint offboard compound (pcb, bt1, cam1)
+    # + fast local-zone checks for j1_nom and sw3_f1_stem_nom/wc:
+    front_step_boxes = [(ss, ss.bounding_box()) for _, ss, _ in w2["comp_solids"]]
+    front_disjoint_offboard = bd.Compound(children=[
+        pcb_gauge.moved(id_loc),
+        offboard["mod_bt1_lp402535"][0].moved(id_loc),
+        offboard["mod_cam1_ov5640"][0].moved(id_loc),
     ])
-    front_subassy_comp = bd.Compound(children=[
-        front_s,
+    front_extra_gauges = [
         pcb_gauge,
         offboard["mod_bt1_lp402535"][0],
         offboard["mod_cam1_ov5640"][0],
-        sw3_step_knob,
-        sw3_step_body,
-    ])
+        verify["j1_true_c22374573_nom"],
+        verify["sw3_f1_stem_nom_2p0mm"],
+        verify["sw3_f1_stem_wc_2p2mm"],
+    ]
+    front_subassy_solids = [front_s] + [ss for ss, _ in front_step_boxes] + front_extra_gauges
     parallel_close_steps = (7.0, 4.0, 2.5, 1.5, 0.5, 0.05, 0.0)
     parallel_close_max_ov = 0.0
     for dz in parallel_close_steps:
         if dz == 0.0:
             continue  # dz=0.0 already checked exhaustively in Steps 5a-5d (0 hits)
-        parallel_close_max_ov = max(
-            parallel_close_max_ov,
-            _compound_overlap_vol(rear_subassy_comp.moved(bd.Location((0.0, 0.0, dz))), front_subassy_comp),
+        loc_dz = bd.Location((0.0, 0.0, dz))
+        rear_m = rear_s.moved(loc_dz)
+        rb = rear_m.bounding_box()
+        ov_shells = boolean_overlap_volume(front_s, rear_m)
+        cand_step = [
+            s.moved(id_loc)
+            for (s, bb) in front_step_boxes
+            if bb.max.Z > rb.min.Z + 1e-4 and bb.min.Z < rb.max.Z - 1e-4
+        ]
+        ov_internals = (
+            _compound_vs_solid_vol(bd.Compound(children=cand_step), rear_m)
+            if cand_step
+            else 0.0
         )
+        ov_offb = _compound_vs_solid_vol(front_disjoint_offboard, rear_m)
+        ov_zone_gauges = (
+            boolean_overlap_volume(verify["j1_true_c22374573_nom"], rear_j1.moved(loc_dz))
+            + boolean_overlap_volume(verify["sw3_f1_stem_nom_2p0mm"], rear_sw3.moved(loc_dz))
+            + boolean_overlap_volume(verify["sw3_f1_stem_wc_2p2mm"], rear_sw3.moved(loc_dz))
+        )
+        ov_other = _subassy_overlap_vol(rear_other_solids, front_subassy_solids, dz_a=dz)
+        parallel_close_max_ov = max(parallel_close_max_ov, ov_shells + ov_internals + ov_offb + ov_zone_gauges + ov_other)
     parallel_close_max_ov = round(parallel_close_max_ov, 6)
     print(
         f"   5f2(v) pcb_thk={pcb_thickness_overlaps}, disp={disp_drop_max_ov}, "
         f"pcba={pcba_drop_max_ov}, keys={keys_drop_max_ov}, close={parallel_close_max_ov}"
     )
 
-    #   - Rev A.1d P2-CAD-2: Fail-closed independent WC drive check for ENC-10 (cap at +/-1.80 mm positively driving
-    #     1.30 mm knob to +/-1.70 mm WC with +0.130 mm remaining outer-slot/track travel!)
+    #   - Rev A.1d P2-CAD-2 & R1 P1-1/P1-2: Fail-closed exact B-Rep audits (using local SW3/J1 clips above):
+    #     (a) ENC-10 independent WC drive (cap at +/-1.80 mm positively driving 1.30 mm knob to +/-1.70 mm WC),
+    #     (b) ENC-10 full fused track travel at dy=+/-1.92 mm against front_s & rear_s (verifies e_lower y1=38.20!),
+    #     (c) Datasheet K3-1311S-F1 L=2.0 +/- 0.2 mm stem gauges (nom 2.0 & WC 2.2 mm) vs front_s & rear_s across [-1.70, +1.70].
     sw3_indep_drive_max_ov = 0.0
     for sign in (-1.0, +1.0):
         cap_drv = sw3_cap_s.moved(bd.Location((0.0, sign * 1.80, 0.0)))
         knob_wc = sw3_step_knob.moved(bd.Location((0.0, sign * 1.70, 0.0)))
         f1_nom_wc = verify["sw3_f1_stem_nom_2p0mm"].moved(bd.Location((0.0, sign * 1.70, 0.0)))
-        for ts in (front_s, rear_s, pcb_gauge, sw3_step_body, knob_wc, f1_nom_wc):
+        for ts in (front_sw3, rear_sw3, pcb_gauge, sw3_step_body, knob_wc, f1_nom_wc):
             sw3_indep_drive_max_ov = max(sw3_indep_drive_max_ov, boolean_overlap_volume(cap_drv, ts))
     sw3_indep_drive_max_ov = round(sw3_indep_drive_max_ov, 6)
 
-    #   - Rev A.1d P2-CAD-5: Fail-closed J1 WC 9.04x3.36 under simultaneous +/-0.15 mm X/Z PCB+shell shift
+    sw3_track_1p92_max_ov = 0.0
+    for dy_t in (-1.92, +1.92):
+        cap_t = sw3_cap_s.moved(bd.Location((0.0, dy_t, 0.0)))
+        sw3_track_1p92_max_ov = max(
+            sw3_track_1p92_max_ov,
+            boolean_overlap_volume(cap_t, front_sw3),
+            boolean_overlap_volume(cap_t, rear_sw3),
+        )
+    sw3_track_1p92_max_ov = round(sw3_track_1p92_max_ov, 6)
+
+    sw3_f1_stem_shell_max_ov = 0.0
+    for dy_s in (-1.70, -1.50, 0.0, 1.50, 1.70):
+        for gkey in ("sw3_f1_stem_nom_2p0mm", "sw3_f1_stem_wc_2p2mm"):
+            gm = verify[gkey].moved(bd.Location((0.0, dy_s, 0.0)))
+            sw3_f1_stem_shell_max_ov = max(
+                sw3_f1_stem_shell_max_ov,
+                boolean_overlap_volume(gm, front_sw3),
+                boolean_overlap_volume(gm, rear_sw3),
+            )
+    sw3_f1_stem_shell_max_ov = round(sw3_f1_stem_shell_max_ov, 6)
+
+    #   - Rev A.1d P2-CAD-5: Fail-closed J1 WC 9.04x3.36 under all 9 points of +/-0.15 mm X/Z PCB+shell shift
     j1_wc_shift_max_ov = 0.0
     j1_wc_s = verify["j1_true_c22374573_wc"]
-    for dx, dz in ((0.15, 0.0), (-0.15, 0.0), (0.0, 0.15), (0.0, -0.15), (0.15, 0.15), (-0.15, -0.15)):
-        jm = j1_wc_s.moved(bd.Location((dx, 0.0, dz)))
-        j1_wc_shift_max_ov = max(
-            j1_wc_shift_max_ov,
-            boolean_overlap_volume(jm, front_s),
-            boolean_overlap_volume(jm, rear_s),
-        )
+    for dx in (-0.15, 0.0, 0.15):
+        for dz in (-0.15, 0.0, 0.15):
+            jm = j1_wc_s.moved(bd.Location((dx, 0.0, dz)))
+            j1_wc_shift_max_ov = max(
+                j1_wc_shift_max_ov,
+                boolean_overlap_volume(jm, front_j1),
+                boolean_overlap_volume(jm, rear_j1),
+            )
     j1_wc_shift_max_ov = round(j1_wc_shift_max_ov, 6)
 
     if (
@@ -2504,6 +2611,8 @@ def main() -> None:
         or keys_drop_max_ov > 1e-5
         or parallel_close_max_ov > 1e-5
         or sw3_indep_drive_max_ov > 1e-5
+        or sw3_track_1p92_max_ov > 1e-5
+        or sw3_f1_stem_shell_max_ov > 1e-5
         or j1_wc_shift_max_ov > 1e-5
     ):
         raise RuntimeError(
@@ -2514,7 +2623,8 @@ def main() -> None:
             f"front_min_x={front_min_x}, corner45={dfm['corner_wall_45deg_pcb_z_mm']}, "
             f"mk1_web={dfm['mk1_poron_south_web_mm']}, pcb_thk={pcb_thickness_overlaps}, "
             f"disp_drop={disp_drop_max_ov}, pcba_drop={pcba_drop_max_ov}, keys_drop={keys_drop_max_ov}, "
-            f"parallel_close={parallel_close_max_ov}, sw3_drv={sw3_indep_drive_max_ov}, j1_shift={j1_wc_shift_max_ov}"
+            f"parallel_close={parallel_close_max_ov}, sw3_drv={sw3_indep_drive_max_ov}, "
+            f"sw3_trk192={sw3_track_1p92_max_ov}, sw3_f1_stem={sw3_f1_stem_shell_max_ov}, j1_shift={j1_wc_shift_max_ov}"
         )
     dfm["rev_a1c_clearance_audit"] = {
         "pcb_plus_0p20mm_360deg_overlap_mm3": pcb_0p20_ov,
@@ -2527,6 +2637,8 @@ def main() -> None:
         "sw3_cap_to_front_shell_min_clear_mm": sw3_cap_front_clear,
         "sw3_rigid_insertion_max_overlap_mm3": sw3_insert_max_ov,
         "sw3_independent_wc_drive_1p80mm_max_overlap_mm3": sw3_indep_drive_max_ov,
+        "sw3_track_free_travel_1p92mm_max_overlap_mm3": sw3_track_1p92_max_ov,
+        "sw3_f1_stem_2p0_2p2mm_shell_max_overlap_mm3": sw3_f1_stem_shell_max_ov,
         "sw3_closed_6dof_min_retain_mm3": sw3_retain_min_vols,
         "front_shell_min_x_mm": front_min_x,
         "corner_wall_45deg_pcb_z_mm": dfm["corner_wall_45deg_pcb_z_mm"],
@@ -2537,7 +2649,7 @@ def main() -> None:
     dfm["kinematic_assembly_audit"] = {
         "disp1_minus_z_front_load_steps_mm": [-3.0, -1.5, -0.5, -0.1, 0.0],
         "disp1_minus_z_front_load_max_overlap_mm3": disp_drop_max_ov,
-        "pcba_minus_z_dropin_steps_mm": [7.0, 4.0, 2.0, 1.0, 0.5, 0.1, 0.0],
+        "pcba_minus_z_dropin_steps_mm": list(pcba_drop_steps),
         "pcba_minus_z_dropin_max_overlap_mm3": pcba_drop_max_ov,
         "enc07_09_inboard_then_plus_x_max_overlap_mm3": keys_drop_max_ov,
         "enc10_plus_z_dropin_max_overlap_mm3": sw3_insert_max_ov,
@@ -2669,11 +2781,11 @@ def main() -> None:
 
     # 9. Write comprehensive machine-verifiable assembly_manifest.json
     manifest = {
-        "concept": "Concept A — Bronto Pebble (Rev A.1c Slim Option B DFM Rebuild, 0 NFC)",
+        "concept": "Concept A — Bronto Pebble (Rev A.1d Slim Option B DFM Rebuild, 0 NFC)",
         "contract_schema": CONTRACT_SCHEMA,
         "pcb_source_commit": WAVE2_BASE_COMMIT,
         "pcb_stackup": "JLC08101H-3313 8-layer 1.00 mm ENIG (35.10 x 52.50 mm, R=1.00 mm corners)",
-        "architecture": "Rev A.1c Slim Option B Zero-NFC (38.00 x 55.40 x 14.00 mm, 0.25 mm 360-deg PCB pocket clearance, 14/14 full linear WC Z-stackup, EEMB LP402535-PCM 320/300mAh UL1642/62133-2 + 1.00 mm lateral HW-05 + 1.50 mm south HW-05b + RT1 pouch NTC + JST ACH 3P, rear-lid M1 LD0832AA-0099F LRA @ (32.275,23.50), straight 40.1mm west B2 C496569 + 3x east coax guides, J4 @ (18.80,13.67), 4x McMaster 92000A004 M1.6x6 Phillips + 92120A150 M1.6x3 brass heat-sets)",
+        "architecture": "Rev A.1d Slim Option B Zero-NFC (38.00 x 55.40 x 14.00 mm, 0.25 mm 360-deg PCB pocket clearance, 1.15 mm PCB Z-seat, 14/14 full linear WC Z-stackup, EEMB LP402535-PCM 320/300mAh UL1642/62133-2 + 1.00 mm lateral HW-05 + 1.50 mm south HW-05b + RT1 pouch NTC + JST ACH 3P, rear-lid M1 LD0832AA-0099F LRA @ (32.275,23.50), straight 40.1mm west B2 C496569 + 3x east coax guides, J4 @ (18.80,13.67), 4x McMaster 92000A004 M1.6x6 Phillips + 92120A150 M1.6x3 brass heat-sets)",
         "kicad_pcb_datums": {
             "pcb_path": datums["pcb_path"],
             "pcb_sha256": datums["pcb_sha256"],

@@ -318,11 +318,14 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
         self.assertEqual(kaa["enc07_09_inboard_then_plus_x_max_overlap_mm3"], 0.0)
         self.assertEqual(kaa["enc10_plus_z_dropin_max_overlap_mm3"], 0.0)
         self.assertEqual(kaa["guided_parallel_minus_z_close_max_overlap_mm3"], 0.0)
-        # P2-CAD-2: ENC-10 +-1.93 mm matched outer-slot/track travel + rounded-rect nub >= 0.80 mm + +-1.80 mm drive
+        # P2-CAD-2 & R1 P1-1/P1-2: ENC-10 +-1.93 mm matched outer-slot/track travel (exact B-Rep at +-1.92 mm!),
+        # rounded-rect nub >= 0.80 mm, +-1.80 mm drive, and datasheet K3-1311S-F1 2.0/2.2 mm stem clearance vs shells
         self.assertGreaterEqual(dfm["sw3_outer_slot_free_travel_mm"], 1.90)
         self.assertGreaterEqual(dfm["sw3_track_free_travel_mm"], 1.90)
         self.assertGreaterEqual(dfm["sw3_nub_min_wall_mm"], 0.80)
         self.assertEqual(rca["sw3_independent_wc_drive_1p80mm_max_overlap_mm3"], 0.0)
+        self.assertEqual(rca["sw3_track_free_travel_1p92mm_max_overlap_mm3"], 0.0)
+        self.assertEqual(rca["sw3_f1_stem_2p0_2p2mm_shell_max_overlap_mm3"], 0.0)
         # P2-CAD-3: HW-04 uses 0.114 mm 1-mil Kapton + 2-mil 3M 467MP
         self.assertAlmostEqual(dfm["hw04_thickness_mm"], 0.114, places=3)
         self.assertIn("467MP", dfm["hw04_spec"])
@@ -593,9 +596,13 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
         shop_md = (REPO_ROOT / "docs" / "SHOPPING_LIST.md").read_text()
         for iid in ("ENC-01", "ENC-10", "HW-01", "HW-08"):
             self.assertIn(iid, bom_md)
-        for phrase in ("38.00 × 55.40 × 14.00", "M1.6", "$3.95", "$2.65", "$7.59", "8.85 g"):
+        expected_mass_str = f"{self.manifest['total_printed_mass_asa_g']:.2f} g"
+        for phrase in ("38.00 × 55.40 × 14.00", "M1.6", "$3.95", "$2.65", "$7.59", expected_mass_str):
             self.assertIn(phrase, bom_md)
             self.assertIn(phrase, docs_bom)
+        self.assertNotIn("9.74", assy_md)
+        self.assertNotIn("9.74", bom_md)
+        self.assertNotIn("9.74", bom_csv_txt)
         self.assertIn("38.00 × 55.40 × 14.00", spec_md)
         self.assertIn("38.00 × 55.40 × 14.00", assy_md)
         self.assertIn("Guided Parallel `-Z` Clam-Close", assy_md)
@@ -714,6 +721,23 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
             inter = ins & rear_sw3
             vol = 0.0 if inter is None else sum(abs(x.volume) for x in inter.solids())
             self.assertLess(vol, 1e-4, f"ENC-10 rigid +Z insertion blocked at dz={dz}: {vol:.5f} mm^3")
+        # R1 P1-1: Verify actual fused ENC-02 track allows full +-1.92 mm ENC-10 travel (zero e_lower intrusion)
+        for dy_trk in (-1.92, +1.92):
+            trk_m = Pos(0, dy_trk, 0) * sw3_solid
+            for lbl, sh in (("rear", rear_sw3), ("front", front_sw3)):
+                hit = trk_m & sh
+                v = 0.0 if hit is None else sum(abs(x.volume) for x in hit.solids())
+                self.assertLess(v, 1e-4, f"ENC-10 track fouled {lbl} at dy={dy_trk}: {v:.5f} mm^3")
+        # R1 P1-2: Verify datasheet K3-1311S-F1 L=2.0/2.2 mm stems clear ENC-01 & ENC-02 across [-1.70, +1.70]
+        f1_nom = Pos(35.05, 30.85 - 0.65, 5.89 - 0.55) * Box(2.00, 1.30, 1.10, align=(Align.MIN, Align.MIN, Align.MIN))
+        f1_wc = Pos(35.05, 30.85 - 0.70, 5.89 - 0.58) * Box(2.20, 1.40, 1.16, align=(Align.MIN, Align.MIN, Align.MIN))
+        for dy_s in (-1.70, -1.50, 0.0, +1.50, +1.70):
+            for glbl, gbox in (("f1_2p0", f1_nom), ("f1_2p2", f1_wc)):
+                gm = Pos(0, dy_s, 0) * gbox
+                for lbl, sh in (("rear", rear_sw3), ("front", front_sw3)):
+                    hit = gm & sh
+                    v = 0.0 if hit is None else sum(abs(x.volume) for x in hit.solids())
+                    self.assertLess(v, 1e-4, f"SW3 {glbl} hit {lbl} at dy={dy_s}: {v:.5f} mm^3")
         for dy in (-1.70, 0.0, +1.70):
             for dx, dz in ((-0.30, 0.0), (+0.30, 0.0), (0.0, -0.35), (0.0, +0.35)):
                 pushed = Pos(dx, dy, dz) * sw3_solid

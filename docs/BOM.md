@@ -138,7 +138,7 @@ Full DFM, CIE $L^*a^*b^*$ filament palette, and unit economics: [`hardware/enclo
 
 | ID | Category | Part | Qty | Material / Spec | AMS Slot / US Vendor SKU | Mass (g) |
 |---|---|---|---:|---|---|---:|
-| `ENC-01` | Printed_Shell | 01_front_shell_terracotta | 1 | Neat ASA (0% CF, RF-safe) Terracotta #DE7036 (alt JLCPCB 9000R SLA / MJF PA12) | AMS Slot 1 (Polymaker PolyLite ASA Orange PM70838) | 2.88 |
+| `ENC-01` | Printed_Shell | 01_front_shell_terracotta | 1 | Neat ASA (0% CF, RF-safe) Terracotta #DE7036 (alt JLCPCB 9000R SLA / MJF PA12) | AMS Slot 1 (Polymaker PolyLite ASA Orange PM70838) | 2.87 |
 | `ENC-02` | Printed_Shell | 02_rear_shell_terracotta | 1 | Neat ASA (0% CF, RF-safe) Terracotta #DE7036 (alt JLCPCB 9000R SLA / MJF PA12) | AMS Slot 1 (Polymaker PolyLite ASA Orange PM70838) | 5.77 |
 | `ENC-03` | Printed_Inlay | 03_rear_belly_inlay_cream | 1 | Neat ASA Apricot Cream #F5CBA0 (0.24 mm 2-layer flush bronto belly inlay) | AMS Slot 2 (West3D Ambrosia AMB3767SKI / Polymaker PF01006) | 0.03 |
 | `ENC-04` | Printed_Inlay | 04_rear_dorsal_spots_sienna | 1 | Neat ASA Burnt Sienna #A6481D (5x 0.24 mm 2-layer flush dorsal spots) | AMS Slot 3 (Bambu Lab ASA Red 45102 / Flashforge Burnt Titanium) | 0.01 |
@@ -157,4 +157,4 @@ Full DFM, CIE $L^*a^*b^*$ filament palette, and unit economics: [`hardware/enclo
 | `HW-07` | Adhesive_Foam | DISP1 Bezel PSA + J4 Pad + CAM1 Back-Preload Cushion | 1 | 3M 467MP 0.05 mm bezel & HW-03 PSA + 0.35 mm J4 B2B Poron (9.0 x 3.7 mm) + 4.76 mm (3/16 in) extra-soft polyurethane foam CAM1 cushion (5.2 x 5.2 mm, 12.4% to 4.17 mm) | Amazon B007Y7CU6E (3M 467MP) + McMaster-Carr 86375K151 ($15.62/sq-ft, 3/16 in extra-soft) | 0.20 |
 | `HW-08` | Lanyard | Braided Wrist / Bag Charm Cord | 1 | D1.8 mm nylon charm lanyard + clasp (fits D2.20 mm SW lanyard eyelet) | Amazon B0GXWN8C3M / SURPHY B0CMLSM2Q5 | 2.20 |
 
-_Enclosure roll-up (`hardware/enclosure/BOM-enclosure.csv` / `BOM-enclosure.md`, `38.00 × 55.40 × 14.00 mm` core Bronto Pebble Slim Option B [`47.45 × 65.90 × 14.00 mm` w/ lugs], `8.85 g` printed ASA + `1.20 g` `HW-01..HW-07` = `10.05 g` excl. `HW-08` lanyard; `0` NFC, `0` IP54/55 seals): **`$3.95`** (`$4.70` w/ lanyard; `~$6.47` JLCPCB SLA) @ `N=1` · **`$2.65`** (`$3.10` w/ lanyard) @ `N=10` · **`$7.59`** (`$7.84` w/ lanyard, commercial MJF PA12) @ `N=100`._
+_Enclosure roll-up (`hardware/enclosure/BOM-enclosure.csv` / `BOM-enclosure.md`, `38.00 × 55.40 × 14.00 mm` core Bronto Pebble Slim Option B [`47.45 × 65.90 × 14.00 mm` w/ lugs], `8.84 g` printed ASA + `1.20 g` `HW-01..HW-07` = `10.04 g` excl. `HW-08` lanyard; `0` NFC, `0` IP54/55 seals): **`$3.95`** (`$4.70` w/ lanyard; `~$6.47` JLCPCB SLA) @ `N=1` · **`$2.65`** (`$3.10` w/ lanyard) @ `N=10` · **`$7.59`** (`$7.84` w/ lanyard, commercial MJF PA12) @ `N=100`._

@@ -787,14 +787,14 @@
     },
     "combined_dryfit_x1c_ams": {
       "file": "hardware/enclosure/exports/charm_rev_a_dryfit_x1c_ams.3mf",
-      "size_bytes": 1250220,
+      "size_bytes": 1250587,
       "mesh_count": 13,
       "all_watertight": true,
       "max_abs_z_min_mm": 0.0,
       "meshes": [
         {
           "name": "02_rear_shell_terracotta",
-          "triangles": 58004,
+          "triangles": 58018,
           "z_min_mm": 0.0,
           "z_max_mm": 9.83,
           "bed_contact_area_mm2": 1656.78,
