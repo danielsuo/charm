@@ -1485,6 +1485,63 @@ static void test_rev_a1d_p1_fw2_to_fw5(charm_exp_t *exp)
                                  a1d_raw_tx_sink, &io) == ESP_ERR_INVALID_STATE);
     assert(io.bytes_written == 0u && io.write_calls == 0 && senv.i2c_calls == i2c_before);
 
+    /* R1 P1-B regression (exact counterexample): Back-to-back 10 x 1500 B PPP frames 1 ms apart
+     * MUST serialize payload airtime (rf_tx_air_until_ms) while sharing a single 250 ms PA tail,
+     * keeping 60 s cumulative PPP bytes strictly <= 120,000 B (<= 15,000 ms @ 64 kbps), NEVER
+     * admitting 495 KB! And oversized single writes (> 120 KB) must reject rather than clamp at 2000 ms. */
+    charm_power_lte_duty_boot_ex(&duty, &duty_noinit, CHARM_BOOT_COLD_OR_POR, 0);
+    cell.has_uplink_tx = false;
+    cell.rf_tx_air_until_ms = 0;
+    cell.rf_tx_active_until_ms = 0;
+    uint8_t pkt1500[1500] = {0x7Eu};
+    io.bytes_written = 0u;
+    io.write_calls = 0;
+    ctrl.cached_safety_ms = 300000;
+    ctrl.cached_safety_valid = true;
+    /* Burst 0: 10 x 1500 B 1 ms apart -> 10 * 188 ms airtime + 1 * 250 ms tail = 2,130 ms (NOT 447 ms!). */
+    for (int f = 0; f < 10; f++) {
+        assert(charm_cellular_ppp_tx(&cell, 300000 + f, pkt1500, sizeof(pkt1500),
+                                     a1d_raw_tx_sink, &io) == ESP_OK);
+    }
+    assert(io.write_calls == 10 && io.bytes_written == 15000u);
+    assert(charm_power_lte_duty_active_ms(&duty, 300010) == 2130u);
+    /* Small 8 B frame 1 ms behind the 1500 B burst is charged its 1 ms airtime (NOT 0 ms uncharged!). */
+    uint8_t pkt8[8] = {0x7Eu};
+    assert(charm_cellular_ppp_tx(&cell, 300010, pkt8, sizeof(pkt8),
+                                 a1d_raw_tx_sink, &io) == ESP_OK);
+    assert(charm_power_lte_duty_active_ms(&duty, 300011) == 2131u);
+    /* Full 60 once-per-second 10 x 1500 B bursts: total admitted bytes <= 120,000 B (<= 15,000 ms @ 64 kbps). */
+    charm_power_lte_duty_boot_ex(&duty, &duty_noinit, CHARM_BOOT_COLD_OR_POR, 0);
+    cell.has_uplink_tx = false;
+    cell.rf_tx_air_until_ms = 0;
+    cell.rf_tx_active_until_ms = 0;
+    io.bytes_written = 0u;
+    io.write_calls = 0;
+    for (int s = 0; s < 60; s++) {
+        int64_t t_base = 400000 + (int64_t)s * 1000;
+        ctrl.cached_safety_ms = t_base;
+        for (int f = 0; f < 10; f++) {
+            (void)charm_cellular_ppp_tx(&cell, t_base + f, pkt1500, sizeof(pkt1500),
+                                        a1d_raw_tx_sink, &io);
+        }
+        assert(charm_power_lte_duty_active_ms(&duty, t_base + 10) <= CHARM_LTE_TX_MAX_ACTIVE_MS);
+    }
+    assert(io.bytes_written > 0u && io.bytes_written <= 120000u);
+    assert(io.write_calls <= 80);
+    /* Single oversized write (128 KB > 15,000 ms @ 64 kbps) MUST be rejected before write_fn fires! */
+    charm_power_lte_duty_boot_ex(&duty, &duty_noinit, CHARM_BOOT_COLD_OR_POR, 0);
+    cell.has_uplink_tx = false;
+    cell.rf_tx_air_until_ms = 0;
+    cell.rf_tx_active_until_ms = 0;
+    ctrl.cached_safety_ms = 500000;
+    io.bytes_written = 0u;
+    io.write_calls = 0;
+    static uint8_t pkt_huge[128000];
+    pkt_huge[0] = 0x7Eu;
+    assert(charm_cellular_ppp_tx(&cell, 500000, pkt_huge, sizeof(pkt_huge),
+                                 a1d_raw_tx_sink, &io) == ESP_ERR_INVALID_STATE);
+    assert(io.bytes_written == 0u && io.write_calls == 0 && !cell.has_uplink_tx);
+
     /* Standalone tx_allowed veto (without tx_reserve) also gates BEFORE UART write. */
     charm_cellular_set_tx_reserve_hook(&cell, NULL, NULL);
     bool allow_flag = false;
@@ -1678,6 +1735,47 @@ static void test_rev_a1d_p1_fw2_to_fw5(charm_exp_t *exp)
     assert(charm_radio_hysteresis_tick(&rh5, false, t_rec, &fcell) == CHARM_RADIO_WIFI_OUTAGE_PENDING);
     assert(rh5.cellular_shutdown_requested && fcell.state == CHARM_MODEM_STATE_OFF);
     assert(!charm_radio_has_connectivity(&rh5, &fcell));
+
+    /* R1 P2 regressions:
+     * (a) PPP_UP that never receives IP_EVENT_PPP_GOT_IP within 30 s triggers bounded reconnect.
+     * (b) charm_cellular_hard_reset gates on tx_allowed & U31 pre_power_on and clears rf_quiesced.
+     * (c) charm_cellular_connect_at re-checks tx_allowed immediately before ATD*99#. */
+    mf.dial_no_carrier = false;
+    mf.dial_calls = 0;
+    charm_radio_hysteresis_init(&rh5);
+    assert(charm_radio_hysteresis_tick(&rh5, false, 1000, &fcell) == CHARM_RADIO_WIFI_OUTAGE_PENDING);
+    assert(charm_radio_hysteresis_tick(&rh5, false, 121000, &fcell) == CHARM_RADIO_CELLULAR_ACTIVE);
+    assert(mf.dial_calls == 1 && !charm_radio_has_connectivity(&rh5, &fcell));
+    assert(charm_radio_hysteresis_tick(&rh5, false, 150999, &fcell) == CHARM_RADIO_CELLULAR_ACTIVE);
+    assert(mf.dial_calls == 1);
+    assert(charm_radio_hysteresis_tick(&rh5, false, 151000, &fcell) == CHARM_RADIO_CELLULAR_ACTIVE);
+    assert(mf.dial_calls == 2); /* 30 s GOT_IP timeout fired bounded reconnect! */
+
+    /* hard_reset clears rf_quiesced and respects U31 RF1 NACK / tx_allowed veto. */
+    assert(charm_cellular_power_off(&fcell) == ESP_OK);
+    assert(charm_cellular_power_on(&fcell) == ESP_OK);
+    assert(charm_cellular_set_rf_quiesced(&fcell, true) == ESP_OK);
+    assert(fcell.rf_quiesced);
+    ub.nack_rf_sw_writes = 1;
+    /* Flip U31 to GNSS so pre_power_on attempts an RF1 write that NACKs. */
+    ub.pca2_regs[PCA9535_REG_OUTPUT0] |= CHARM_EXP2_RF_SW_GNSS;
+    uexp2.out_shadow |= CHARM_EXP2_RF_SW_GNSS;
+    assert(charm_cellular_hard_reset(&fcell) == ESP_FAIL);
+    assert(fcell.rf_quiesced); /* Still quiesced when U31 RF1 NACKed */
+    assert(ub.nack_rf_sw_writes == 0);
+    assert(charm_cellular_hard_reset(&fcell) == ESP_OK);
+    assert(!fcell.rf_quiesced && fcell.state == CHARM_MODEM_STATE_AT_READY);
+
+    /* connect_at re-checks tx_allowed immediately before ATD*99#. */
+    bool gate_mid_attach = true;
+    charm_cellular_set_tx_gate(&fcell, test_tx_gate_cb, &gate_mid_attach);
+    assert(charm_cellular_power_off(&fcell) == ESP_OK);
+    assert(charm_cellular_power_on(&fcell) == ESP_OK);
+    gate_mid_attach = false;
+    mf.dial_calls = 0;
+    assert(charm_cellular_connect_at(&fcell, true) == ESP_ERR_INVALID_STATE);
+    assert(mf.dial_calls == 0);
+    charm_cellular_set_tx_gate(&fcell, NULL, NULL);
 
     charm_gnss_deinit(&gnss);
     charm_exp_deinit(&uexp2);

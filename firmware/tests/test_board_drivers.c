@@ -1238,6 +1238,101 @@ static void test_rev_a1d_p1_fw1_and_fw2(void)
         assert(charm_power_lte_duty_active_ms(&dp, phases[i] + 60000) == 15000u);
         assert(charm_power_lte_duty_active_ms(&dp, phases[i] + 60001) == 14999u);
     }
+
+    /* R1 P1-A regression: Future-booked reservation horizon (duty->last_sec > wake_ms/1000)
+     * MUST NOT be treated as an RTC clock reset on deep-sleep wake or SW/WDT reboot!
+     * Exact counterexample: TX at 187,237 ms books through 189,988 ms (last_sec=189),
+     * wake/reset at 187,671 ms (sec=187 < 189) must preserve last_sec=189 and <= 15,000 ms cap. */
+    charm_lte_duty_t fd = {0};
+    charm_lte_duty_t fd_noinit = {0};
+    charm_power_lte_duty_boot_ex(&fd, &fd_noinit, CHARM_BOOT_COLD_OR_POR, 100000);
+    assert(charm_power_lte_duty_try_reserve_tx_ms(&fd, 130000, 12249u, 142249, &out_ms));
+    assert(out_ms == 12249u);
+    assert(charm_power_lte_duty_try_reserve_tx_ms(&fd, 187237, 2751u, 187237, &out_ms));
+    assert(out_ms == 15000u);
+    assert(fd.last_sec == 189 && fd.last_obs_sec == 187);
+    charm_power_lte_duty_sync_backup(&fd, &fd_noinit);
+
+    /* Case A1: charm_power_lte_duty_boot(true, 187671) keeps last_sec=189, rejects +1 ms. */
+    charm_lte_duty_t fd_wake = fd;
+    charm_power_lte_duty_boot(&fd_wake, true, 187671);
+    assert(fd_wake.last_sec == 189);
+    assert(charm_power_lte_duty_active_ms(&fd_wake, 187671) == 15000u);
+    assert(!charm_power_lte_duty_try_reserve_tx_ms(&fd_wake, 189988, 1u, 187671, &out_ms));
+
+    /* Case A2: charm_power_lte_duty_boot_ex(DEEP_SLEEP & SW_OR_WDT, 187671) keeps last_sec=189, rejects +1 ms. */
+    charm_lte_duty_t fd_ds = fd;
+    charm_lte_duty_t fd_ds_ni = fd_noinit;
+    charm_power_lte_duty_boot_ex(&fd_ds, &fd_ds_ni, CHARM_BOOT_DEEP_SLEEP, 187671);
+    assert(fd_ds.last_sec == 189);
+    assert(charm_power_lte_duty_active_ms(&fd_ds, 187671) == 15000u);
+    assert(!charm_power_lte_duty_try_reserve_tx_ms(&fd_ds, 189988, 1u, 187671, &out_ms));
+
+    charm_lte_duty_t fd_sw = {0};
+    charm_lte_duty_t fd_sw_ni = fd_noinit;
+    charm_power_lte_duty_boot_ex(&fd_sw, &fd_sw_ni, CHARM_BOOT_SW_OR_WDT, 187671);
+    assert(fd_sw.last_sec == 189);
+    assert(charm_power_lte_duty_active_ms(&fd_sw, 187671) == 15000u);
+    assert(!charm_power_lte_duty_try_reserve_tx_ms(&fd_sw, 189988, 1u, 187671, &out_ms));
+
+    /* Case A3: True high-uptime RTC_RWDT_RST clock reset (187s -> 0s) with future_lead=2 s
+     * preserves pre-reset bucket ages (last_sec = 0 + 2 = 2, NOT 0) so no bucket evicts early! */
+    charm_lte_duty_t fd_rst = {0};
+    charm_lte_duty_t fd_rst_ni = fd_noinit;
+    charm_power_lte_duty_boot_ex(&fd_rst, &fd_rst_ni, CHARM_BOOT_SW_OR_WDT, 200);
+    assert(fd_rst.last_obs_sec == 0 && fd_rst.last_sec == 2);
+    assert(charm_power_lte_duty_active_ms(&fd_rst, 200) == 15000u);
+    assert(!charm_power_lte_duty_try_reserve_tx_ms(&fd_rst, 200, 1u, 200, &out_ms));
+    /* Pre-reset bucket 130 (age 57 s at reset) must STILL be inside 60 s window at t=2500 ms (age 59.5 s)! */
+    assert(charm_power_lte_duty_active_ms(&fd_rst, 2500) == 15000u);
+
+    /* Case A4: Repeated interleaved future-booked reservations + wakes/SW-reboots NEVER exceed 15,000 ms
+     * in any exact 1-ms rolling 60,000 ms window! */
+    charm_lte_duty_t fz = {0};
+    charm_lte_duty_t fz_ni = {0};
+    charm_power_lte_duty_boot_ex(&fz, &fz_ni, CHARM_BOOT_COLD_OR_POR, 100000);
+    int64_t fz_starts[256];
+    int64_t fz_ends[256];
+    size_t fz_n = 0u;
+    uint32_t rng = 0xC0FFEE1Du;
+    int64_t t_cur = 120000;
+    for (int step = 0; step < 120 && fz_n < 256u; step++) {
+        rng = rng * 1664525u + 1013904223u;
+        int64_t dt = (int64_t)(rng % 1800u) + 50;
+        t_cur += dt;
+        rng = rng * 1664525u + 1013904223u;
+        uint32_t dur = (rng % 2600u) + 250u;
+        int64_t s_ms = t_cur;
+        if (fz_n > 0u && fz_ends[fz_n - 1u] > s_ms) {
+            s_ms = fz_ends[fz_n - 1u];
+        }
+        if (charm_power_lte_duty_try_reserve_tx_ms(&fz, s_ms, dur, t_cur, NULL)) {
+            fz_starts[fz_n] = s_ms;
+            fz_ends[fz_n] = s_ms + (int64_t)dur;
+            fz_n++;
+            charm_power_lte_duty_sync_backup(&fz, &fz_ni);
+            /* Verify exact rolling 60,000 ms sum at interval end <= 15,000 ms. */
+            int64_t win_end = fz_ends[fz_n - 1u];
+            int64_t win_start = win_end - 60000;
+            int64_t exact_sum = 0;
+            for (size_t k = 0; k < fz_n; k++) {
+                int64_t lo = (fz_starts[k] > win_start) ? fz_starts[k] : win_start;
+                int64_t hi = (fz_ends[k] < win_end) ? fz_ends[k] : win_end;
+                if (hi > lo) {
+                    exact_sum += (hi - lo);
+                }
+            }
+            assert(exact_sum <= (int64_t)CHARM_LTE_TX_MAX_ACTIVE_MS);
+        }
+        if ((step % 3) == 0) {
+            charm_power_lte_duty_boot(&fz, true, t_cur + 100);
+        } else if ((step % 3) == 1) {
+            memset(&fz, 0, sizeof(fz));
+            charm_power_lte_duty_boot_ex(&fz, &fz_ni, CHARM_BOOT_SW_OR_WDT, t_cur + 100);
+        } else {
+            charm_power_lte_duty_boot_ex(&fz, &fz_ni, CHARM_BOOT_DEEP_SLEEP, t_cur + 100);
+        }
+    }
 }
 
 int main(void)

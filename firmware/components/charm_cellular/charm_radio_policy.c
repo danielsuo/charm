@@ -24,8 +24,9 @@ static void radio_teardown_cellular(charm_radio_hysteresis_t *h, charm_cellular_
     h->cellular_shutdown_requested = true;
     __atomic_store_n(&h->ppp_connected, false, __ATOMIC_RELEASE);
     __atomic_store_n(&h->ppp_reconnect_pending, false, __ATOMIC_RELEASE);
+    h->ppp_dial_ms = 0;
     h->ppp_lost_ip_ms = 0;
-    h->ppp_reconnect_attempts = 0u;
+    __atomic_store_n(&h->ppp_reconnect_attempts, 0u, __ATOMIC_RELEASE);
     h->gate_quiesced = false;
     if (cell && cell->initialized) {
         /* Rev A.1c (P2-2): Flush any pending uplink TX buckets into RTC duty before teardown. */
@@ -40,17 +41,9 @@ static bool radio_uplink_overlapped_recovery(const charm_cellular_t *cell,
                                              int64_t recovery_rtc_start_ms,
                                              int64_t rtc_now_ms)
 {
-    if (!cell || !cell->initialized) {
-        return false;
-    }
-    if (charm_cellular_is_uplink_tx_active(cell, rtc_now_ms)) {
-        return true;
-    }
-    /* Catch short uplink TX bursts whose PA tail started or ended between 500 ms ticks
-     * while Wi-Fi recovery was already active. */
-    return cell->has_uplink_tx &&
-           (cell->rf_tx_active_until_ms > recovery_rtc_start_ms) &&
-           (cell->last_uplink_tx_ms <= rtc_now_ms);
+    /* Thread-safe s_uplink_mux-guarded check covering both currently active TX and
+     * short bursts whose PA tail started/ended between 500 ms ticks during recovery. */
+    return charm_cellular_uplink_overlapped_since(cell, recovery_rtc_start_ms, rtc_now_ms);
 }
 
 charm_radio_state_t charm_radio_hysteresis_tick_ex(charm_radio_hysteresis_t *h,
@@ -96,8 +89,9 @@ charm_radio_state_t charm_radio_hysteresis_tick_ex(charm_radio_hysteresis_t *h,
             }
             h->gate_quiesced = false;
             __atomic_store_n(&h->ppp_reconnect_pending, false, __ATOMIC_RELEASE);
+            h->ppp_dial_ms = now_ms;
             h->ppp_lost_ip_ms = 0;
-            h->ppp_reconnect_attempts = 0u;
+            __atomic_store_n(&h->ppp_reconnect_attempts, 0u, __ATOMIC_RELEASE);
             h->recovery_rtc_start_ms = 0;
             h->state = CHARM_RADIO_CELLULAR_ACTIVE;
             h->transition_start_ms = now_ms;
@@ -124,15 +118,17 @@ charm_radio_state_t charm_radio_hysteresis_tick_ex(charm_radio_hysteresis_t *h,
             if (charm_cellular_set_rf_quiesced(cell, true) == ESP_OK) {
                 __atomic_store_n(&h->ppp_connected, false, __ATOMIC_RELEASE);
                 __atomic_store_n(&h->ppp_reconnect_pending, false, __ATOMIC_RELEASE);
+                h->ppp_dial_ms = 0;
                 h->ppp_lost_ip_ms = 0;
-                h->ppp_reconnect_attempts = 0u;
+                __atomic_store_n(&h->ppp_reconnect_attempts, 0u, __ATOMIC_RELEASE);
                 h->gate_quiesced = true;
             } else {
                 (void)charm_cellular_power_off(cell);
                 __atomic_store_n(&h->ppp_connected, false, __ATOMIC_RELEASE);
                 __atomic_store_n(&h->ppp_reconnect_pending, false, __ATOMIC_RELEASE);
+                h->ppp_dial_ms = 0;
                 h->ppp_lost_ip_ms = 0;
-                h->ppp_reconnect_attempts = 0u;
+                __atomic_store_n(&h->ppp_reconnect_attempts, 0u, __ATOMIC_RELEASE);
                 h->gate_quiesced = false;
                 h->cellular_shutdown_requested = true;
                 h->state = CHARM_RADIO_WIFI_OUTAGE_PENDING;
@@ -147,33 +143,51 @@ charm_radio_state_t charm_radio_hysteresis_tick_ex(charm_radio_hysteresis_t *h,
                     h->gate_quiesced = false;
                 }
             }
-        } else if (cell && cell->initialized &&
-                   __atomic_load_n(&h->ppp_reconnect_pending, __ATOMIC_ACQUIRE)) {
-            /* Rev A.1d (P1-FW-5): Bounded reconnect after IP_EVENT_PPP_LOST_IP. */
-            if (h->ppp_lost_ip_ms == 0) {
-                h->ppp_lost_ip_ms = now_ms;
-            } else if ((now_ms - h->ppp_lost_ip_ms) >= (int64_t)CHARM_PPP_RECONNECT_BACKOFF_MS) {
-                if (h->ppp_reconnect_attempts >= CHARM_PPP_MAX_RECONNECT_ATTEMPTS) {
-                    (void)charm_cellular_power_off(cell);
-                    __atomic_store_n(&h->ppp_reconnect_pending, false, __ATOMIC_RELEASE);
-                    h->ppp_lost_ip_ms = 0;
-                    h->ppp_reconnect_attempts = 0u;
-                    h->cellular_shutdown_requested = true;
-                    h->state = CHARM_RADIO_WIFI_OUTAGE_PENDING;
-                    h->transition_start_ms = now_ms;
-                } else if (!cell->tx_allowed || cell->tx_allowed(cell->tx_allowed_ctx)) {
-                    h->ppp_reconnect_attempts++;
-                    (void)charm_cellular_power_off(cell);
-                    esp_err_t rec_err = charm_cellular_connect_at(cell, true);
-                    if (rec_err == ESP_OK) {
+        } else if (cell && cell->initialized) {
+            /* Rev A.1d (R1 P2): If a dialed PPP_UP session never receives IP_EVENT_PPP_GOT_IP
+             * within CHARM_PPP_GOT_IP_TIMEOUT_MS (30 s), arm bounded reconnect (LOST_IP never
+             * fires if GOT_IP was never reached). */
+            if (!__atomic_load_n(&h->ppp_reconnect_pending, __ATOMIC_ACQUIRE) &&
+                !__atomic_load_n(&h->ppp_connected, __ATOMIC_ACQUIRE) &&
+                __atomic_load_n(&cell->state, __ATOMIC_ACQUIRE) == CHARM_MODEM_STATE_PPP_UP &&
+                !__atomic_load_n(&cell->rf_quiesced, __ATOMIC_ACQUIRE)) {
+                if (h->ppp_dial_ms == 0) {
+                    h->ppp_dial_ms = now_ms;
+                } else if ((now_ms - h->ppp_dial_ms) >= (int64_t)CHARM_PPP_GOT_IP_TIMEOUT_MS) {
+                    __atomic_store_n(&h->ppp_reconnect_pending, true, __ATOMIC_RELEASE);
+                    h->ppp_lost_ip_ms = now_ms - (int64_t)CHARM_PPP_RECONNECT_BACKOFF_MS;
+                }
+            }
+            if (__atomic_load_n(&h->ppp_reconnect_pending, __ATOMIC_ACQUIRE)) {
+                /* Rev A.1d (P1-FW-5): Bounded reconnect after LOST_IP or GOT_IP timeout. */
+                if (h->ppp_lost_ip_ms == 0) {
+                    h->ppp_lost_ip_ms = now_ms;
+                } else if ((now_ms - h->ppp_lost_ip_ms) >= (int64_t)CHARM_PPP_RECONNECT_BACKOFF_MS) {
+                    uint8_t attempts = __atomic_load_n(&h->ppp_reconnect_attempts, __ATOMIC_ACQUIRE);
+                    if (attempts >= CHARM_PPP_MAX_RECONNECT_ATTEMPTS) {
+                        (void)charm_cellular_power_off(cell);
                         __atomic_store_n(&h->ppp_reconnect_pending, false, __ATOMIC_RELEASE);
+                        h->ppp_dial_ms = 0;
                         h->ppp_lost_ip_ms = 0;
-                        h->cellular_wake_requested = true;
-                    } else {
-                        if (cell->state != CHARM_MODEM_STATE_OFF) {
-                            (void)charm_cellular_power_off(cell);
+                        __atomic_store_n(&h->ppp_reconnect_attempts, 0u, __ATOMIC_RELEASE);
+                        h->cellular_shutdown_requested = true;
+                        h->state = CHARM_RADIO_WIFI_OUTAGE_PENDING;
+                        h->transition_start_ms = now_ms;
+                    } else if (!cell->tx_allowed || cell->tx_allowed(cell->tx_allowed_ctx)) {
+                        (void)__atomic_fetch_add(&h->ppp_reconnect_attempts, 1u, __ATOMIC_ACQ_REL);
+                        (void)charm_cellular_power_off(cell);
+                        esp_err_t rec_err = charm_cellular_connect_at(cell, true);
+                        if (rec_err == ESP_OK) {
+                            __atomic_store_n(&h->ppp_reconnect_pending, false, __ATOMIC_RELEASE);
+                            h->ppp_dial_ms = now_ms;
+                            h->ppp_lost_ip_ms = 0;
+                            h->cellular_wake_requested = true;
+                        } else {
+                            if (cell->state != CHARM_MODEM_STATE_OFF) {
+                                (void)charm_cellular_power_off(cell);
+                            }
+                            h->ppp_lost_ip_ms = now_ms;
                         }
-                        h->ppp_lost_ip_ms = now_ms;
                     }
                 }
             }
@@ -215,7 +229,7 @@ void charm_radio_set_ppp_connected(charm_radio_hysteresis_t *h, bool up)
     bool was_up = __atomic_exchange_n(&h->ppp_connected, up, __ATOMIC_ACQ_REL);
     if (up) {
         __atomic_store_n(&h->ppp_reconnect_pending, false, __ATOMIC_RELEASE);
-        h->ppp_reconnect_attempts = 0u;
+        __atomic_store_n(&h->ppp_reconnect_attempts, 0u, __ATOMIC_RELEASE);
     } else if (was_up) {
         /* Rev A.1d (P1-FW-5): Schedule bounded reconnect on LOST_IP transition. */
         __atomic_store_n(&h->ppp_reconnect_pending, true, __ATOMIC_RELEASE);

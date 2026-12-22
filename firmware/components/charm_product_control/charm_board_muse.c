@@ -199,7 +199,8 @@ bool charm_board_radio_ctrl_tx_reserve(void *ctx, int64_t start_ms,
     }
     /* Non-blocking pre-TX admission gate for lwIP PPP output: zero I2C transactions. */
     bool wifi_up = charm_board_radio_ctrl_wifi_connected(ctrl);
-    bool audio_up = (ctrl->audio && ctrl->audio->initialized && ctrl->audio->amp_enabled);
+    bool audio_up = (ctrl->audio && ctrl->audio->initialized &&
+                     __atomic_load_n(&ctrl->audio->amp_enabled, __ATOMIC_ACQUIRE));
     if (wifi_up || audio_up) {
         return false;
     }
@@ -229,7 +230,8 @@ bool charm_board_radio_ctrl_lte_tx_allowed(void *ctx)
         return false;
     }
     bool wifi_up = charm_board_radio_ctrl_wifi_connected(ctrl);
-    bool audio_up = (ctrl->audio && ctrl->audio->initialized && ctrl->audio->amp_enabled);
+    bool audio_up = (ctrl->audio && ctrl->audio->initialized &&
+                     __atomic_load_n(&ctrl->audio->amp_enabled, __ATOMIC_ACQUIRE));
     bool wifi_or_audio = wifi_up || audio_up;
     int64_t rtc_now_ms = ctrl->rtc_now_ms ? ctrl->rtc_now_ms(ctrl->rtc_now_ms_ctx) : 0;
     uint32_t active_ms = charm_board_radio_ctrl_sample_duty_ms(ctrl);

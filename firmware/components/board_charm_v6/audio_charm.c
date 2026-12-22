@@ -161,7 +161,7 @@ esp_err_t charm_audio_set_amp_enabled(charm_audio_t *audio, bool enabled)
     if (!audio || !audio->initialized || !audio->exp) {
         return ESP_ERR_INVALID_STATE;
     }
-    if (audio->amp_enabled == enabled) {
+    if (__atomic_load_n(&audio->amp_enabled, __ATOMIC_ACQUIRE) == enabled) {
         return ESP_OK;
     }
 #if defined(ESP_PLATFORM)
@@ -175,7 +175,7 @@ esp_err_t charm_audio_set_amp_enabled(charm_audio_t *audio, bool enabled)
 #endif
     esp_err_t err = charm_exp_set_pin(audio->exp, CHARM_EXP_AMP_SD_N, enabled);
     if (err == ESP_OK) {
-        audio->amp_enabled = enabled;
+        __atomic_store_n(&audio->amp_enabled, enabled, __ATOMIC_RELEASE);
     }
 #if defined(ESP_PLATFORM)
     if (!enabled) {
@@ -318,7 +318,7 @@ esp_err_t charm_audio_write(charm_audio_t *audio, const int16_t *pcm, size_t sam
         return ESP_ERR_INVALID_ARG;
     }
 #if defined(ESP_PLATFORM)
-    if (!audio->amp_enabled) {
+    if (!__atomic_load_n(&audio->amp_enabled, __ATOMIC_ACQUIRE)) {
         esp_err_t err = charm_audio_set_amp_enabled(audio, true);
         if (err != ESP_OK) {
             return err;

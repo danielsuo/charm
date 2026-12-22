@@ -92,12 +92,14 @@ typedef enum {
 } charm_radio_state_t;
 
 #define CHARM_PPP_RECONNECT_BACKOFF_MS    15000u /* Bounded backoff before PPP re-dial after LOST_IP */
+#define CHARM_PPP_GOT_IP_TIMEOUT_MS       30000u /* Arm bounded reconnect if PPP_UP never reaches GOT_IP */
 #define CHARM_PPP_MAX_RECONNECT_ATTEMPTS  3u     /* Max bounded PPP re-dials before full outage backoff */
 
 typedef struct {
     charm_radio_state_t state;
     int64_t transition_start_ms;
     int64_t recovery_rtc_start_ms; /* Retained-RTC timestamp when WIFI_RECOVERING started */
+    int64_t ppp_dial_ms;           /* Timestamp when PPP_UP dial completed (for GOT_IP timeout) */
     int64_t ppp_lost_ip_ms;        /* Timestamp when LOST_IP reconnect backoff started */
     uint8_t ppp_reconnect_attempts;
     bool cellular_wake_requested;
@@ -137,6 +139,7 @@ typedef struct {
     void (*on_tx_flush)(void *ctx); /* Invoked before clearing pending uplink TX state on teardown/quiesce */
     void *on_tx_flush_ctx;
     int64_t last_uplink_tx_ms;     /* Retained-RTC timestamp (ms) of most recent real PPP uplink write */
+    int64_t rf_tx_air_until_ms;    /* Retained-RTC ms until which queued PPP payload airtime drains @ 64 kbps */
     int64_t rf_tx_active_until_ms; /* Retained-RTC ms until which modem RF PA is considered active (incl. tail) */
     int64_t uplink_mask_last_sec;  /* Second anchor for un-drained uplink_pending_{mask,ms,end_off}_60s */
     uint64_t uplink_pending_mask_60s; /* Un-drained 1 s uplink TX buckets (bits [60:0]) */
@@ -195,6 +198,9 @@ void charm_cellular_note_uplink_tx(charm_cellular_t *ctx, int64_t now_ms);
 void charm_cellular_note_uplink_tx_duration(charm_cellular_t *ctx, int64_t now_ms, uint32_t duration_ms);
 void charm_cellular_note_uplink_tx_bytes(charm_cellular_t *ctx, int64_t now_ms, size_t byte_len);
 bool charm_cellular_is_uplink_tx_active(const charm_cellular_t *ctx, int64_t now_ms);
+/* Thread-safe check (s_uplink_mux) whether uplink TX is active at now_ms or overlapped (since_ms, now_ms]. */
+bool charm_cellular_uplink_overlapped_since(const charm_cellular_t *ctx,
+                                            int64_t since_ms, int64_t now_ms);
 /* Drain accumulated 1 s uplink TX bitmask aligned to now_ms (bit i = second now_ms/1000 - i). */
 uint64_t charm_cellular_drain_uplink_tx_mask(charm_cellular_t *ctx, int64_t now_ms);
 /* Drain accumulated per-second RF TX millisecond buckets aligned to max(now_ms, pending tail).

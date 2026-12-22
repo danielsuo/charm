@@ -110,8 +110,9 @@ bool charm_power_lte_tx_allowed_ex(uint16_t vcell_mv, bool vcell_under_tx_load,
     return vcell_mv >= min_v;
 }
 
-#define CHARM_LTE_DUTY_WINDOW_MASK   ((UINT64_C(1) << CHARM_LTE_DUTY_BUCKETS) - UINT64_C(1))
-#define CHARM_LTE_DUTY_MASK60        ((UINT64_C(1) << 60) - UINT64_C(1))
+#define CHARM_LTE_DUTY_WINDOW_MASK          ((UINT64_C(1) << CHARM_LTE_DUTY_BUCKETS) - UINT64_C(1))
+#define CHARM_LTE_DUTY_MASK60               ((UINT64_C(1) << 60) - UINT64_C(1))
+#define CHARM_LTE_DUTY_MAX_FUTURE_LEAD_SEC  ((CHARM_LTE_TX_MAX_ACTIVE_MS / 1000u) + 1u)
 
 static uint32_t fnv1a_mix(uint32_t h, const void *data, size_t len)
 {
@@ -137,6 +138,7 @@ static uint32_t duty_compute_checksum(const charm_lte_duty_t *d)
     uint8_t init_b = (duty_raw_init_byte(d) == 1u) ? 1u : 0u;
     h = fnv1a_mix(h, &d->rtc_magic, sizeof(d->rtc_magic));
     h = fnv1a_mix(h, &d->last_sec, sizeof(d->last_sec));
+    h = fnv1a_mix(h, &d->last_obs_sec, sizeof(d->last_obs_sec));
     h = fnv1a_mix(h, &d->cooldown_until_ms, sizeof(d->cooldown_until_ms));
     h = fnv1a_mix(h, &d->active_mask_60s, sizeof(d->active_mask_60s));
     h = fnv1a_mix(h, d->bucket_ms, sizeof(d->bucket_ms));
@@ -150,6 +152,8 @@ static bool duty_is_valid_strict(const charm_lte_duty_t *d)
     return d &&
            d->rtc_magic == CHARM_LTE_DUTY_RTC_MAGIC &&
            duty_raw_init_byte(d) == 1u &&
+           d->last_obs_sec >= 0 &&
+           d->last_sec >= d->last_obs_sec &&
            d->rtc_checksum == duty_compute_checksum(d);
 }
 
@@ -229,6 +233,7 @@ static void duty_reset_clean(charm_lte_duty_t *duty, int64_t sec, int64_t cooldo
     memset(duty, 0, sizeof(*duty));
     duty->rtc_magic = CHARM_LTE_DUTY_RTC_MAGIC;
     duty->last_sec = sec;
+    duty->last_obs_sec = sec;
     duty->cooldown_until_ms = cooldown_until_ms;
     duty->initialized = true;
     duty->rtc_checksum = duty_compute_checksum(duty);
@@ -312,55 +317,83 @@ bool charm_power_lte_duty_in_cooldown(const charm_lte_duty_t *duty, int64_t now_
     return now_ms < duty->cooldown_until_ms;
 }
 
-void charm_power_lte_duty_boot(charm_lte_duty_t *duty, bool deep_sleep_wake, int64_t rtc_now_ms)
-{
-    if (!duty) {
-        return;
-    }
-    int64_t sec = (rtc_now_ms >= 0) ? (rtc_now_ms / 1000) : 0;
-    if (!deep_sleep_wake || !duty->initialized || duty->rtc_magic != CHARM_LTE_DUTY_RTC_MAGIC) {
-        duty_reset_clean(duty, sec, 0);
-        return;
-    }
-    if (sec < duty->last_sec) {
-        /* RTC counter reset unexpectedly: keep active buckets fail-safe and re-anchor last_sec. */
-        duty->last_sec = sec;
-        (void)duty_recompute_and_seal(duty);
-        return;
-    }
-    (void)charm_power_lte_duty_merge_mask(duty, rtc_now_ms, 0u);
-}
-
 static void duty_rebase_on_clock_reset(charm_lte_duty_t *duty, int64_t now_clamped, int64_t sec)
 {
     /* On ESP32-S3 (TRM Table 3-2), RTC_BROWN_OUT_RST and RTC_RWDT_RST reset RTC_CNTL_TIME
      * toward 0 while preserving RTC slow SRAM. Rebase any unexpired cooldown relative to
-     * old last_sec onto now_clamped (clamped to [0, BROWNOUT_COOLDOWN]) so a stale high-uptime
-     * cooldown_until_ms can never lock out LTE TX for hours/days after a clock reset. */
-    int64_t old_last_ms =
-        (duty->last_sec <= (INT64_MAX / 1000)) ? (duty->last_sec * 1000) : INT64_MAX;
-    if (duty->cooldown_until_ms <= old_last_ms) {
+     * old observed time (last_obs_sec) onto now_clamped (clamped to [0, BROWNOUT_COOLDOWN])
+     * so a stale high-uptime cooldown_until_ms can never lock out LTE TX for hours/days,
+     * AND preserve pre-reset future reservation lead (last_sec - last_obs_sec) so pre-reset
+     * buckets never shift backward and evict early. */
+    int64_t obs_ref_sec = (duty->last_obs_sec >= 0 && duty->last_obs_sec <= duty->last_sec)
+                              ? duty->last_obs_sec
+                              : duty->last_sec;
+    int64_t old_obs_ms =
+        (obs_ref_sec <= (INT64_MAX / 1000)) ? (obs_ref_sec * 1000) : INT64_MAX;
+    if (duty->cooldown_until_ms <= old_obs_ms) {
         duty->cooldown_until_ms = 0;
     } else {
-        uint64_t rem_ms = (uint64_t)(duty->cooldown_until_ms - old_last_ms);
+        uint64_t rem_ms = (uint64_t)(duty->cooldown_until_ms - old_obs_ms);
         if (rem_ms > (uint64_t)CHARM_LTE_BROWNOUT_COOLDOWN_MS) {
             rem_ms = (uint64_t)CHARM_LTE_BROWNOUT_COOLDOWN_MS;
         }
         duty->cooldown_until_ms = saturating_add_ms(now_clamped, (uint32_t)rem_ms);
     }
-    duty->last_sec = sec;
+    uint64_t future_lead = (duty->last_sec > obs_ref_sec)
+                               ? (uint64_t)(duty->last_sec - obs_ref_sec)
+                               : 0u;
+    if (future_lead > CHARM_LTE_DUTY_MAX_FUTURE_LEAD_SEC) {
+        future_lead = CHARM_LTE_DUTY_MAX_FUTURE_LEAD_SEC;
+    }
+    duty->last_obs_sec = sec;
+    duty->last_sec = (sec <= INT64_MAX - (int64_t)future_lead)
+                         ? (sec + (int64_t)future_lead)
+                         : INT64_MAX;
 }
 
 static void duty_advance_or_rebase(charm_lte_duty_t *duty, int64_t now_clamped, int64_t sec)
 {
     if (sec < duty->last_sec) {
-        duty_rebase_on_clock_reset(duty, now_clamped, sec);
+        uint64_t diff = (uint64_t)duty->last_sec - (uint64_t)sec;
+        if (sec >= duty->last_obs_sec || diff <= CHARM_LTE_DUTY_MAX_FUTURE_LEAD_SEC) {
+            /* Monotonic wake/reset while a future-booked reservation horizon is ahead of now,
+             * OR a genuine low-uptime (<= 16 s) RTC reset: keep duty->last_sec intact so no
+             * bucket ever back-shifts or evicts early (exact on monotonic RTC, fail-closed on
+             * low-uptime reset). */
+            duty->last_obs_sec = sec;
+            if (duty->cooldown_until_ms <= now_clamped) {
+                duty->cooldown_until_ms = 0;
+            } else {
+                int64_t max_cd = saturating_add_ms(now_clamped, CHARM_LTE_BROWNOUT_COOLDOWN_MS);
+                if (duty->cooldown_until_ms > max_cd) {
+                    duty->cooldown_until_ms = max_cd;
+                }
+            }
+        } else {
+            duty_rebase_on_clock_reset(duty, now_clamped, sec);
+        }
     } else {
         duty_advance_to_sec(duty, sec);
+        duty->last_obs_sec = sec;
         if (duty->cooldown_until_ms <= now_clamped) {
             duty->cooldown_until_ms = 0;
         }
     }
+}
+
+void charm_power_lte_duty_boot(charm_lte_duty_t *duty, bool deep_sleep_wake, int64_t rtc_now_ms)
+{
+    if (!duty) {
+        return;
+    }
+    int64_t now_clamped = (rtc_now_ms >= 0) ? rtc_now_ms : 0;
+    int64_t sec = now_clamped / 1000;
+    if (!deep_sleep_wake || !duty->initialized || duty->rtc_magic != CHARM_LTE_DUTY_RTC_MAGIC) {
+        duty_reset_clean(duty, sec, 0);
+        return;
+    }
+    duty_advance_or_rebase(duty, now_clamped, sec);
+    (void)duty_recompute_and_seal_at(duty, now_clamped);
 }
 
 void charm_power_lte_duty_boot_ex(charm_lte_duty_t *duty, charm_lte_duty_t *noinit_backup,
@@ -438,11 +471,16 @@ uint32_t charm_power_lte_duty_record_tx_ms(charm_lte_duty_t *duty, int64_t start
     if (end_ms > 0 && (end_ms - 1) > anchor_ms) {
         anchor_ms = end_ms - 1;
     }
+    int64_t obs_sec = now_clamped / 1000;
     int64_t anchor_sec = anchor_ms / 1000;
     if (!duty->initialized || duty->rtc_magic != CHARM_LTE_DUTY_RTC_MAGIC) {
         duty_reset_clean(duty, anchor_sec, 0);
+        duty->last_obs_sec = obs_sec;
     } else {
         duty_advance_to_sec(duty, anchor_sec);
+        if (obs_sec > duty->last_obs_sec) {
+            duty->last_obs_sec = obs_sec;
+        }
     }
 
     int64_t cur = start_ms;
@@ -530,18 +568,23 @@ uint32_t charm_power_lte_duty_merge_buckets_ex(charm_lte_duty_t *duty, int64_t n
         duty_reset_clean(duty, sec, 0);
     } else {
         duty_advance_to_sec(duty, sec);
+        if (sec > duty->last_obs_sec) {
+            duty->last_obs_sec = sec;
+        }
     }
+    uint64_t offset = (duty->last_sec > sec) ? ((uint64_t)duty->last_sec - (uint64_t)sec) : 0u;
     if (buckets_ms) {
         for (unsigned i = 0u; i < CHARM_LTE_DUTY_BUCKETS; i++) {
-            if (buckets_ms[i] > 0u) {
-                uint32_t sum = (uint32_t)duty->bucket_ms[i] + (uint32_t)buckets_ms[i];
-                duty->bucket_ms[i] = (sum > 1000u) ? 1000u : (uint16_t)sum;
+            uint64_t dst = (uint64_t)i + offset;
+            if (buckets_ms[i] > 0u && dst < CHARM_LTE_DUTY_BUCKETS) {
+                uint32_t sum = (uint32_t)duty->bucket_ms[dst] + (uint32_t)buckets_ms[i];
+                duty->bucket_ms[dst] = (sum > 1000u) ? 1000u : (uint16_t)sum;
                 uint16_t eo = buckets_end_off ? buckets_end_off[i] : 1000u;
                 if (eo == 0u || eo > 1000u) {
                     eo = 1000u;
                 }
-                if (eo > duty->bucket_end_off[i]) {
-                    duty->bucket_end_off[i] = eo;
+                if (eo > duty->bucket_end_off[dst]) {
+                    duty->bucket_end_off[dst] = eo;
                 }
             }
         }
@@ -578,12 +621,17 @@ uint8_t charm_power_lte_duty_merge_mask(charm_lte_duty_t *duty, int64_t now_ms,
         duty_reset_clean(duty, sec, 0);
     } else {
         duty_advance_to_sec(duty, sec);
+        if (sec > duty->last_obs_sec) {
+            duty->last_obs_sec = sec;
+        }
     }
+    uint64_t offset = (duty->last_sec > sec) ? ((uint64_t)duty->last_sec - (uint64_t)sec) : 0u;
     uint64_t m = active_mask_60s & CHARM_LTE_DUTY_MASK60;
     for (unsigned i = 0u; i < 60u; i++) {
-        if ((m & (UINT64_C(1) << i)) != 0u) {
-            duty->bucket_ms[i] = 1000u;
-            duty->bucket_end_off[i] = 1000u;
+        uint64_t dst = (uint64_t)i + offset;
+        if ((m & (UINT64_C(1) << i)) != 0u && dst < CHARM_LTE_DUTY_BUCKETS) {
+            duty->bucket_ms[dst] = 1000u;
+            duty->bucket_end_off[dst] = 1000u;
         }
     }
     uint32_t total_ms = duty_recompute_and_seal_at(duty, now_clamped);

@@ -41,7 +41,7 @@ typedef struct {
     uint8_t soc_pct;
 } charm_power_status_t;
 
-#define CHARM_LTE_DUTY_RTC_MAGIC   0x43484C55u /* "CHLU" (61-bucket + end_off layout) */
+#define CHARM_LTE_DUTY_RTC_MAGIC   0x43484C56u /* "CHLV" (61-bucket + end_off + last_obs_sec layout) */
 #define CHARM_LTE_DUTY_BUCKETS     61u         /* 60 full seconds + partially overlapping oldest second */
 
 /* Active +3V3_DISP bleed wait parameters: R24 (10 kOhm) to GPIO8 (OLED_CS_N) driven LOW
@@ -64,7 +64,8 @@ typedef enum {
 typedef struct {
     uint32_t rtc_magic;        /* CHARM_LTE_DUTY_RTC_MAGIC when valid across deep sleep / NOINIT */
     uint32_t rtc_checksum;     /* FNV-1a integrity check over state fields (rejects corrupt NOINIT RAM) */
-    int64_t last_sec;          /* Monotonic RTC second of the most recent update */
+    int64_t last_sec;          /* Monotonic RTC second anchor of bucket 0 (may include future-booked PA tail) */
+    int64_t last_obs_sec;      /* Latest observed monotonic RTC now_ms/1000 (separates future horizon from reset) */
     int64_t cooldown_until_ms; /* Monotonic RTC ms until which LTE TX is held off (brown-out / POR guard) */
     uint64_t active_mask_60s;  /* bits [60:0]: 1 if bucket_ms[i] > 0 in second (last_sec - i) */
     uint16_t bucket_ms[CHARM_LTE_DUTY_BUCKETS];      /* Active LTE RF TX duration (0..1000 ms) for (last_sec - i) */
