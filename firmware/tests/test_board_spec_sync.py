@@ -1240,6 +1240,43 @@ for _ep_ref, _ep_num, _ep_min in (
     _ep_cnt = _epad_gnd_via_count(_ep_ref, _ep_num)
     assert _ep_cnt >= _ep_min, f"{_ep_ref} EPAD direct GND POFV vias = {_ep_cnt} < required {_ep_min}"
 
+# [Rev A.1c P2-1] Switching-regulator (U7/U8) & modem/PA bulk decoupling cap local GND POFV via gate:
+# Prevents B.Cu/F.Cu GND-island return paths (such as the Rev A.1b C9.2/C10.2/C13.2 3.53 mm single-trace island).
+def _cap_gnd_pad_nearest_via_mm(ref: str) -> tuple[float, tuple[float, float]]:
+    _fx, _fy, _frot, _fly = _fp_at(ref)
+    _blk = _fp_block(ref)
+    _th = -_math.radians(_frot)
+    _found: list[tuple[float, tuple[float, float]]] = []
+    for _pm in re.finditer(
+        r'\(pad\s+"([^"]*)"\s+smd\s+\w+\s*\n\s*\(at\s+([0-9.-]+)\s+([0-9.-]+)(?:\s+[0-9.-]+)?\)(?:(?!\n\t\t\(pad\s).)*?\n\t\t\)',
+        _blk, re.S,
+    ):
+        _nm = re.search(r'\(net\s+(?:\d+\s+)?"([^"]*)"\)', _pm.group(0))
+        if not _nm or _nm.group(1) != "GND":
+            continue
+        _lx, _ly = float(_pm.group(2)), float(_pm.group(3))
+        _wx = _fx + _lx * _math.cos(_th) - _ly * _math.sin(_th)
+        _wy = _fy + _lx * _math.sin(_th) + _ly * _math.cos(_th)
+        _d = min(_math.hypot(_vx - _wx, _vy - _wy) for _vx, _vy in _gnd_vias_xy)
+        _found.append((_d, (_wx, _wy)))
+    assert _found, f"{ref} has no GND SMD pad in charm.kicad_pcb"
+    return max(_found, key=lambda t: t[0])
+
+for _cap_ref, _cap_max_mm in (
+    ("C8", 1.20), ("C9", 1.00), ("C10", 1.00), ("C12", 1.20),
+    ("C13", 1.00), ("C14", 1.00), ("C15", 1.00),
+    ("CBULK1", 1.20), ("CBULK2", 1.20), ("CBULK3", 1.00), ("CBULK4", 1.20), ("CBULK5", 1.20),
+    ("C45", 1.00),
+):
+    _cd, _cxy = _cap_gnd_pad_nearest_via_mm(_cap_ref)
+    assert _cd <= _cap_max_mm, (
+        f"{_cap_ref} GND pad @ ({_cxy[0]:.2f},{_cxy[1]:.2f}) nearest GND POFV via = {_cd:.3f} mm > {_cap_max_mm:.2f} mm"
+    )
+_c9_10_13_box_vias = [(_vx, _vy) for _vx, _vy in _gnd_vias_xy if 19.8 <= _vx <= 22.0 and 38.0 <= _vy <= 42.2]
+assert len(_c9_10_13_box_vias) >= 2, (
+    f"C9.2/C10.2/C13.2 B.Cu GND island regression: only {len(_c9_10_13_box_vias)} GND vias in [19.8..22.0]x[38.0..42.2]"
+)
+
 # [P1-2] Real hybrid 2D finite-volume sheet-resistance (h=0.10mm over filled zone polygons + SMD pads) + exact 1D track
 # (R_sq * L / w) + 8-layer 0.20mm plated-via-barrel Kirchhoff Laplace PDN solver (zero 0-mOhm polygon super-nodes!)
 import array as _array, ctypes as _ctypes, subprocess as _sp, tempfile as _tf
