@@ -17,9 +17,10 @@ Outputs under hardware/enclosure/exports/:
   - charm_rev_a_dummy_pcb.stl           (full 2-sided 1:1 populated Dummy PCB, Z_min=0.000 mm)
   - charm_rev_a_dummy_pcb_bcu_flat.stl  (support-free flat-F.Cu B.Cu dry-fit PCB, Z_min=0.000 mm)
   - charm_rev_a_dummy_pcb_bare_shim.stl (support-free 1.00 mm bare outline/hole shim, Z_min=0.000 mm)
-  - charm_rev_a_dummy_pcb_x1c.3mf       (standalone Bambu X1C single-spool plate w/ all 3 prints)
-  - charm_rev_a_dryfit_x1c_ams.3mf      (combined Bambu X1C + 4-slot AMS plate: Concept A + Dummy PCB)
-  - dummy_pcb_manifest.json             (dimensional, watertight, Z_min & B-Rep collision receipts)
+  - charm_rev_a_all_in_one_x1c_ams.3mf  (canonical single-plate Bambu X1C + 4-slot AMS plate: all 13 parts)
+  - charm_rev_a_dryfit_x1c_ams.3mf      (aligned alias of the single-plate 13-part AMS dry-fit plate)
+  - charm_rev_a_dummy_pcb_x1c.3mf       (standalone Bambu X1C single-spool plate w/ 3 PCB gauges only)
+  - dummy_pcb_manifest.json             (dimensional, watertight, Z_min, XY-gap & B-Rep collision receipts)
 """
 
 import json
@@ -746,7 +747,20 @@ def build_standalone_dummy_3mf(meshes_by_name: dict, out_path: pathlib.Path):
 
 
 def build_combined_dryfit_3mf(meshes_by_name: dict, out_path: pathlib.Path):
-    """Build combined Bambu X1C + 4-slot AMS .3mf: Concept A 10-part shell + Dummy PCB + B.Cu flat + bare shim."""
+    """Build canonical single-plate Bambu X1C + 4-slot AMS .3mf containing ALL 13 printable Charm Rev A.1d parts.
+
+    Layout on 256 x 256 mm Bambu X1C Textured/Smooth PEI bed (Plate 1):
+      - Row 1 (Y ~ 74 mm, clear of Y < 28 mm front cutter/lidar strip):
+          Rear 4-part face-down AMS Assembly (ENC-02..05) + Front Bezel Shell (ENC-01)
+      - Row 2 (Y = 128 mm):
+          Camera inner baffle (ENC-06) + 4 flange-flat buttons/privacy slider (ENC-07..10)
+      - Row 3 (Y = 178 mm):
+          Full 2-sided Dummy PCB + B.Cu-flat Dummy PCB + 1.00 mm bare outline shim (Slot 4 ASA)
+      - Rear-right prime tower zone (20 x 20 mm @ (222, 222) + 5 mm brim = [207, 237]^2) stays 100% clear.
+      - All 4 AMS slots use uniform neat ASA (260 C nozzle, 100 C bed, 50 C chamber) so Bambu Studio
+        slices cleanly with zero multi-material bed/chamber temperature conflict; all pairwise build-item
+        XY gaps exceed 15 mm (clearing 2 x 5 mm outer brims with > 5 mm margin).
+    """
     manifest = json.loads((CAD_DIR / "assembly_manifest.json").read_text())
     parts = manifest["printed_parts"]
 
@@ -774,13 +788,15 @@ def build_combined_dryfit_3mf(meshes_by_name: dict, out_path: pathlib.Path):
 
     model = ET.Element(f"{{{ns_core}}}model", {"unit": "millimeter", "xml:lang": "en-US"})
     ET.SubElement(model, "metadata", {"name": "Title"}).text = (
-        "Charm Rev A Concept A + 1:1 Dry-Fit Dummy PCB (Bambu X1C 4-Slot AMS)"
+        "Charm Rev A.1d Slim Option B - All-in-One Single-Plate Kit (Bambu X1C 4-Slot AMS)"
     )
-    ET.SubElement(model, "metadata", {"name": "Designer"}).text = "Charm Hardware Team (W1-ZS-290 8L 1.00mm)"
+    ET.SubElement(model, "metadata", {"name": "Designer"}).text = "Charm Hardware Team (Rev A.1d Slim Option B, 8L 1.00mm)"
     ET.SubElement(model, "metadata", {"name": "Application"}).text = "BambuStudio-01.10"
     ET.SubElement(model, "metadata", {"name": "Description"}).text = (
-        "Complete dry-fit kit on one X1C plate: 10-part Concept A Bronto Pebble enclosure (4-slot neat ASA, 0% CF) "
-        "+ 1:1 populated Dummy PCB + support-free B.Cu-up Dummy PCB + 1.00mm bare shim (Slot 4 Matte Black)."
+        "All 13 printable Charm Rev A.1d Slim Option B parts on Plate 1 (256x256 mm X1C bed, Z_min=0.000 mm, "
+        ">=15 mm brim-safe XY spacing, clear of front cutter/lidar and rear-right prime tower): "
+        "10-part Bronto Pebble enclosure (ENC-01..ENC-10, 4-slot neat RF-safe ASA 0% CF) + "
+        "3 dry-fit Dummy PCB gauges (full 2-sided, support-free B.Cu-flat, 1.00 mm bare shim in Slot 4 ASA)."
     )
 
     resources = ET.SubElement(model, "resources")
@@ -792,7 +808,7 @@ def build_combined_dryfit_3mf(meshes_by_name: dict, out_path: pathlib.Path):
     ms_objects = []
     next_id = 10
 
-    # --- 1. Concept A Rear Multi-Color Face-Down Assembly (Y ~ 100 mm) ---
+    # --- 1. Row 1 (Y ~ 74 mm): Concept A Rear Multi-Color Face-Down Assembly (ENC-02..05) ---
     rear_group = [
         "02_rear_shell_terracotta",
         "03_rear_belly_inlay_cream",
@@ -801,7 +817,7 @@ def build_combined_dryfit_3mf(meshes_by_name: dict, out_path: pathlib.Path):
     ]
     rear_base = load_enc_mesh("02_rear_shell_terracotta", flip_x_180=True, zero_z=False)
     rear_z_shift = -float(rear_base.bounds[0][2])
-    rear_xy_shift = (72.0 - float(rear_base.bounds[0][0]), 102.0 - float(rear_base.centroid[1]))
+    rear_xy_shift = (66.0 - float(rear_base.bounds[0][0]), 74.0 - float(rear_base.centroid[1]))
 
     rear_comp_entries = []
     for pname in rear_group:
@@ -825,22 +841,22 @@ def build_combined_dryfit_3mf(meshes_by_name: dict, out_path: pathlib.Path):
     ET.SubElement(build_el, "item", {"objectid": str(rear_asm_id)})
     ms_objects.append((rear_asm_id, "Bronto_Pebble_Rear_Shell_AMS_Assembly", 1, rear_comp_entries))
 
-    # --- 2. Concept A Front Bezel Shell (Y ~ 102 mm, right of Rear Shell) ---
+    # --- 2. Row 1 (Y ~ 74 mm): Concept A Front Bezel Shell (ENC-01, 22.55 mm right of Rear Shell) ---
     front_m = load_enc_mesh("01_front_shell_terracotta", flip_x_180=False, zero_z=True)
-    front_m.apply_translation([128.0 - float(front_m.bounds[0][0]), 102.0 - float(front_m.centroid[1]), 0.0])
+    front_m.apply_translation([136.0 - float(front_m.bounds[0][0]), 74.0 - float(front_m.centroid[1]), 0.0])
     front_id = next_id
     next_id += 1
     resources.append(mesh_to_xml_element(front_id, "01_front_shell_terracotta", front_m, pid=1, pindex=0))
     ET.SubElement(build_el, "item", {"objectid": str(front_id)})
     ms_objects.append((front_id, "01_front_shell_terracotta", 1, [(front_id, "01_front_shell_terracotta", 1)]))
 
-    # --- 3. Concept A Small Parts Row (Y = 148 mm — clear of 63.7 mm Rev A.1 shells) ---
+    # --- 3. Row 2 (Y = 128 mm): Concept A Small Parts Row (ENC-06..10, >= 16 mm XY spacing) ---
     small_parts = [
-        ("06_cam_inner_baffle_black",     90.0, 148.0,   0.0),
-        ("07_btn_sw1_talk_cream",        104.0, 148.0, -90.0),
-        ("08_btn_sw2_snap_terracotta",   116.0, 148.0, -90.0),
-        ("09_btn_sw4_pwr_terracotta",    128.0, 148.0, -90.0),
-        ("10_slider_sw3_privacy_sienna", 140.0, 148.0, -90.0),
+        ("06_cam_inner_baffle_black",     76.0, 128.0,   0.0),
+        ("07_btn_sw1_talk_cream",         98.0, 128.0, -90.0),
+        ("08_btn_sw2_snap_terracotta",   118.0, 128.0, -90.0),
+        ("09_btn_sw4_pwr_terracotta",    138.0, 128.0, -90.0),
+        ("10_slider_sw3_privacy_sienna", 158.0, 128.0, -90.0),
     ]
     for pname, tx, ty, ry in small_parts:
         slot = int(parts[pname]["ams_slot"])
@@ -852,11 +868,11 @@ def build_combined_dryfit_3mf(meshes_by_name: dict, out_path: pathlib.Path):
         ET.SubElement(build_el, "item", {"objectid": str(oid)})
         ms_objects.append((oid, pname, slot, [(oid, pname, slot)]))
 
-    # --- 4. Dummy PCB Dry-Fit Kit (Slot 4 Matte Black ASA, north row Y = 186 mm, zero overlap!) ---
+    # --- 4. Row 3 (Y = 178 mm): Dummy PCB Dry-Fit Kit (Slot 4 Matte Black ASA, >= 16 mm XY spacing, clear of prime tower!) ---
     dummy_placements = [
-        ("charm_rev_a_dummy_pcb",            82.0, 186.0),
-        ("charm_rev_a_dummy_pcb_bcu_flat",  130.0, 186.0),
-        ("charm_rev_a_dummy_pcb_bare_shim", 178.0, 186.0),
+        ("charm_rev_a_dummy_pcb",            68.0, 178.0),
+        ("charm_rev_a_dummy_pcb_bcu_flat",  120.0, 178.0),
+        ("charm_rev_a_dummy_pcb_bare_shim", 172.0, 178.0),
     ]
     for dname, cx, cy in dummy_placements:
         m = meshes_by_name[dname].copy()
@@ -866,7 +882,7 @@ def build_combined_dryfit_3mf(meshes_by_name: dict, out_path: pathlib.Path):
         m.apply_translation([cx - bx, cy - by, -bz])
         oid = next_id
         next_id += 1
-        resources.append(mesh_to_xml_element(oid, dname, m, pid=1, pindex=3))  # Slot 4 Matte Black
+        resources.append(mesh_to_xml_element(oid, dname, m, pid=1, pindex=3))  # Slot 4 Matte Black ASA
         ET.SubElement(build_el, "item", {"objectid": str(oid)})
         ms_objects.append((oid, dname, 4, [(oid, dname, 4)]))
 
@@ -882,7 +898,7 @@ def build_combined_dryfit_3mf(meshes_by_name: dict, out_path: pathlib.Path):
 
     plate_el = ET.SubElement(ms_root, "plate")
     ET.SubElement(plate_el, "metadata", {"key": "plater_id", "value": "1"})
-    ET.SubElement(plate_el, "metadata", {"key": "plater_name", "value": "Bronto_Pebble_DryFit_X1C_4Slot_AMS"})
+    ET.SubElement(plate_el, "metadata", {"key": "plater_name", "value": "Charm_RevA1d_All_In_One_X1C_4Slot_AMS"})
     for oid, _, _, _ in ms_objects:
         mi = ET.SubElement(plate_el, "model_instance")
         ET.SubElement(mi, "metadata", {"key": "object_id", "value": str(oid)})
@@ -910,6 +926,8 @@ def build_combined_dryfit_3mf(meshes_by_name: dict, out_path: pathlib.Path):
         "auxiliary_fan_speed": ["0", "0", "0", "0"],
         "enable_prime_tower": "1",
         "prime_tower_width": "20",
+        "prime_tower_position_x": "222",
+        "prime_tower_position_y": "222",
         "flush_into_infill": "0",
         "flush_volumes_matrix": [
             "0", "550", "350", "300",
@@ -928,31 +946,54 @@ def build_combined_dryfit_3mf(meshes_by_name: dict, out_path: pathlib.Path):
         "brim_type": "outer_only",
         "brim_width": "5",
         "notes": (
-            "Combined Bronto Pebble + Dummy PCB dry-fit plate (0.12mm first layer for 2-layer 0.24mm inlays). "
-            "All 13 meshes flush at Z=0.000mm. Build-plate-only snug supports support exterior elevated S1..S4 "
-            "bosses (Z_bed=1.45 mm front / 1.55 mm rear), SW lanyard lug (Z_bed=3.63 mm), and 2-sided "
-            "charm_rev_a_dummy_pcb (Z_bed=2.40 mm) while keeping all internal enclosure cavities 100% "
-            "support-free; ENC-05 co-prints flush (ID 8.24 mm > D8.16 mm) for top-in +Z HW-03."
+            "Charm Rev A.1d Slim Option B all-in-one single-plate kit (13 meshes / 10 build items on Plate 1, "
+            "0.12mm layer & 0.12mm first layer for 2-layer 0.24mm inlays, >=15mm brim-safe XY spacing). "
+            "All 4 AMS slots use uniform neat RF-safe ASA (260C nozzle / 100C bed / 50C chamber; zero PLA/PETG "
+            "bed-temp conflict; Dummy PCB gauges share Slot 4 Black ASA for matched 99.5% shrink). "
+            "Prime tower positioned at rear-right (222, 222) completely clear of all parts; front cutter/lidar "
+            "strip (Y<28) clear. Build-plate-only snug supports support exterior S1..S4 bosses (Z_bed=1.45/1.55 mm), "
+            "SW lanyard lug (Z_bed=3.63 mm), and 2-sided charm_rev_a_dummy_pcb (Z_bed=2.40 mm) while keeping all "
+            "internal enclosure cavities 100% support-free; ENC-05 co-prints flush (ID 8.24 mm > D8.16 mm) for top-in +Z HW-03."
         ),
     }
     write_3mf_package(out_path, model, ms_root, project_cfg)
     print(f"  3MF {out_path.name}: {out_path.stat().st_size // 1024} KiB ({len(ms_objects)} build items, 13 meshes)")
 
 
-def validate_3mf(path: pathlib.Path, expected_mesh_count: int):
-    """Verify 3MF ZIP integrity, mesh count, Z_min == 0.000 mm, watertightness, and non-overlapping XY footprints."""
+def validate_3mf(path: pathlib.Path, expected_mesh_count: int, min_xy_gap_mm: float = 10.0, check_ams_plate: bool = False):
+    """Verify 3MF ZIP integrity, mesh count, Z_min == 0.000 mm, watertightness, XY spacing, exclusions & AMS material compatibility."""
     ns = {
         "c": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02",
         "m": "http://schemas.microsoft.com/3dmanufacturing/material/2015/02",
     }
     with zipfile.ZipFile(path, "r") as zf:
         assert zf.testzip() is None, f"Corrupt ZIP in {path.name}"
+        proj = json.loads(zf.read("Metadata/project_settings.config"))
+        assert proj.get("layer_height") == "0.12", f"{path.name}: layer_height={proj.get('layer_height')}"
+        assert proj.get("initial_layer_print_height") == "0.12", (
+            f"{path.name}: initial_layer_print_height={proj.get('initial_layer_print_height')}"
+        )
+        if check_ams_plate:
+            ftypes = proj.get("filament_type", [])
+            assert len(ftypes) == 4 and len(set(ftypes)) == 1 and ftypes[0] == "ASA", (
+                f"{path.name}: single-plate AMS slots must be uniform ASA, got {ftypes}"
+            )
+            for key in ("nozzle_temperature", "hot_plate_temp", "chamber_temperature"):
+                vals = proj.get(key, [])
+                assert len(vals) == 4 and len(set(vals)) == 1, (
+                    f"{path.name}: single-plate temperature mismatch in {key}: {vals}"
+                )
+
         root = ET.fromstring(zf.read("3D/3dmodel.model"))
-        objs = [o for o in root.findall(".//c:resources/c:object", ns) if o.find("c:mesh", ns) is not None]
+        obj_map = {o.attrib["id"]: o for o in root.findall(".//c:resources/c:object", ns)}
+        objs = [o for o in obj_map.values() if o.find("c:mesh", ns) is not None]
         assert len(objs) == expected_mesh_count, f"{path.name}: expected {expected_mesh_count} meshes, got {len(objs)}"
+
+        mesh_bounds = {}
         mesh_reports = []
         for o in objs:
-            name = o.attrib.get("name", o.attrib.get("id"))
+            oid = o.attrib["id"]
+            name = o.attrib.get("name", oid)
             verts = np.array([
                 [float(v.attrib["x"]), float(v.attrib["y"]), float(v.attrib["z"])]
                 for v in o.findall("./c:mesh/c:vertices/c:vertex", ns)
@@ -968,8 +1009,11 @@ def validate_3mf(path: pathlib.Path, expected_mesh_count: int):
             wt = bool(tm.is_watertight and non_man == 0)
             assert abs(z_min) < 1e-3, f"{path.name}:{name} floats at Z_min={z_min:.4f}"
             assert wt and non_man == 0, f"{path.name}:{name} not watertight (wt={wt}, non_man={non_man})"
-            assert verts[:, 0].min() >= 5.0 and verts[:, 0].max() <= 251.0, f"{path.name}:{name} out of X1C X bounds"
-            assert verts[:, 1].min() >= 5.0 and verts[:, 1].max() <= 251.0, f"{path.name}:{name} out of X1C Y bounds"
+            x_min, x_max = float(verts[:, 0].min()), float(verts[:, 0].max())
+            y_min, y_max = float(verts[:, 1].min()), float(verts[:, 1].max())
+            assert x_min >= 18.0 and x_max <= 246.0, f"{path.name}:{name} out of X1C X safe bounds [{x_min:.2f},{x_max:.2f}]"
+            assert y_min >= 30.0 and y_max <= 246.0, f"{path.name}:{name} enters X1C front cutter/lidar or rear edge [{y_min:.2f},{y_max:.2f}]"
+            mesh_bounds[oid] = (x_min, y_min, x_max, y_max)
             tri_z_max = verts[faces][:, :, 2].max(axis=1)
             bed_mask = (tri_z_max <= 0.02) & (tm.face_normals[:, 2] < -0.95)
             bed_area = round(float(tm.area_faces[bed_mask].sum()), 2)
@@ -982,17 +1026,115 @@ def validate_3mf(path: pathlib.Path, expected_mesh_count: int):
                 "is_watertight": wt,
                 "non_manifold_edges": non_man,
             })
+
+        def item_xy_bbox(oid: str):
+            if oid in mesh_bounds:
+                return mesh_bounds[oid]
+            comps = [item_xy_bbox(c.attrib["objectid"]) for c in obj_map[oid].findall("./c:components/c:component", ns)]
+            return (
+                min(b[0] for b in comps),
+                min(b[1] for b in comps),
+                max(b[2] for b in comps),
+                max(b[3] for b in comps),
+            )
+
+        build_items = []
+        for it in root.findall("./c:build/c:item", ns):
+            oid = it.attrib["objectid"]
+            name = obj_map[oid].attrib.get("name", oid)
+            build_items.append((name, item_xy_bbox(oid)))
+
+        min_gap = float("inf")
+        for i in range(len(build_items)):
+            n1, (x1a, y1a, x1b, y1b) = build_items[i]
+            # Check front-left cutter exclusion (X < 18, Y < 28) with 5 mm brim margin
+            assert not (x1a - 5.0 < 18.0 and y1a - 5.0 < 28.0), f"{path.name}:{n1} intrudes on X1C cutter exclusion zone"
+            if check_ams_plate:
+                # Check rear-right prime tower (20x20 mm @ (222, 222) + 5 mm brim -> [207, 237]^2)
+                pt_x1, pt_y1, pt_x2, pt_y2 = 207.0, 207.0, 237.0, 237.0
+                brim = float(proj.get("brim_width", "0"))
+                assert (x1b + brim <= pt_x1) or (x1a - brim >= pt_x2) or (y1b + brim <= pt_y1) or (y1a - brim >= pt_y2), (
+                    f"{path.name}:{n1} + brim collides with prime tower zone [{pt_x1},{pt_x2}]x[{pt_y1},{pt_y2}]"
+                )
+            for j in range(i + 1, len(build_items)):
+                n2, (x2a, y2a, x2b, y2b) = build_items[j]
+                dx = max(0.0, max(x1a - x2b, x2a - x1b))
+                dy = max(0.0, max(y1a - y2b, y2a - y1b))
+                gap = float(math.hypot(dx, dy))
+                min_gap = min(min_gap, gap)
+                assert gap >= min_xy_gap_mm, (
+                    f"{path.name}: {n1} and {n2} XY gap={gap:.2f} mm < {min_xy_gap_mm:.1f} mm"
+                )
+
+        plate_env = {
+            "x_mm": [round(min(b[1][0] for b in build_items), 2), round(max(b[1][2] for b in build_items), 2)],
+            "y_mm": [round(min(b[1][1] for b in build_items), 2), round(max(b[1][3] for b in build_items), 2)],
+        }
         return {
             "file": str(path.relative_to(REPO_DIR)),
             "size_bytes": path.stat().st_size,
+            "build_item_count": len(build_items),
             "mesh_count": len(mesh_reports),
             "all_watertight": all(r["is_watertight"] for r in mesh_reports),
             "max_abs_z_min_mm": max(abs(r["z_min_mm"]) for r in mesh_reports),
+            "min_pairwise_xy_gap_mm": round(min_gap, 2),
+            "plate_envelope_mm": plate_env,
             "meshes": mesh_reports,
         }
 
 
+def export_and_validate_all_3mfs(meshes: dict) -> dict:
+    """Export standalone dummy-PCB .3mf + canonical single-plate all-in-one AMS .3mf (and aligned dryfit alias)."""
+    standalone_3mf = EXPORTS_DIR / "charm_rev_a_dummy_pcb_x1c.3mf"
+    all_in_one_3mf = EXPORTS_DIR / "charm_rev_a_all_in_one_x1c_ams.3mf"
+    combined_3mf = EXPORTS_DIR / "charm_rev_a_dryfit_x1c_ams.3mf"
+    build_standalone_dummy_3mf(meshes, standalone_3mf)
+    build_combined_dryfit_3mf(meshes, all_in_one_3mf)
+    build_combined_dryfit_3mf(meshes, combined_3mf)
+    v_standalone = validate_3mf(standalone_3mf, expected_mesh_count=3, min_xy_gap_mm=10.0, check_ams_plate=False)
+    v_all_in_one = validate_3mf(all_in_one_3mf, expected_mesh_count=13, min_xy_gap_mm=12.0, check_ams_plate=True)
+    v_combined = validate_3mf(combined_3mf, expected_mesh_count=13, min_xy_gap_mm=12.0, check_ams_plate=True)
+    print(
+        f"   Validated {standalone_3mf.name}: {v_standalone['mesh_count']} meshes, "
+        f"all_wt={v_standalone['all_watertight']}, max_|Z_min|={v_standalone['max_abs_z_min_mm']}, "
+        f"min_xy_gap={v_standalone['min_pairwise_xy_gap_mm']} mm"
+    )
+    print(
+        f"   Validated {all_in_one_3mf.name}: {v_all_in_one['mesh_count']} meshes, "
+        f"all_wt={v_all_in_one['all_watertight']}, max_|Z_min|={v_all_in_one['max_abs_z_min_mm']}, "
+        f"min_xy_gap={v_all_in_one['min_pairwise_xy_gap_mm']} mm, env={v_all_in_one['plate_envelope_mm']}"
+    )
+    print(
+        f"   Validated {combined_3mf.name}: {v_combined['mesh_count']} meshes, "
+        f"all_wt={v_combined['all_watertight']}, max_|Z_min|={v_combined['max_abs_z_min_mm']}, "
+        f"min_xy_gap={v_combined['min_pairwise_xy_gap_mm']} mm"
+    )
+    return {
+        "standalone_x1c": v_standalone,
+        "all_in_one_x1c_ams": v_all_in_one,
+        "combined_dryfit_x1c_ams": v_combined,
+    }
+
+
 def main():
+    if "--3mf-only" in sys.argv[1:]:
+        print("Rebuilding Bambu X1C .3mf plates from existing untouched STLs (--3mf-only)...")
+        meshes = {
+            name: trimesh.load_mesh(str(EXPORTS_DIR / f"{name}.stl"), force="mesh")
+            for name in (
+                "charm_rev_a_dummy_pcb",
+                "charm_rev_a_dummy_pcb_bcu_flat",
+                "charm_rev_a_dummy_pcb_bare_shim",
+            )
+        }
+        projects_3mf = export_and_validate_all_3mfs(meshes)
+        manifest_path = EXPORTS_DIR / "dummy_pcb_manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        manifest["projects_3mf"] = projects_3mf
+        manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
+        print(f"Updated {manifest_path} projects_3mf — ALL CHECKS PASSED!")
+        return
+
     print("1. Parsing canonical KiCad board:", PCB_KICAD_PATH)
     edge_bbox, footprints, all_holes = parse_kicad_pcb(PCB_KICAD_PATH)
     edge_w = edge_bbox[2] - edge_bbox[0]
@@ -1068,14 +1210,7 @@ def main():
     bd.export_step(dummy_full, str(EXPORTS_DIR / "charm_rev_a_dummy_pcb.step"))
 
     print("6. Exporting & validating Bambu X1C .3mf projects...")
-    standalone_3mf = EXPORTS_DIR / "charm_rev_a_dummy_pcb_x1c.3mf"
-    combined_3mf = EXPORTS_DIR / "charm_rev_a_dryfit_x1c_ams.3mf"
-    build_standalone_dummy_3mf(meshes, standalone_3mf)
-    build_combined_dryfit_3mf(meshes, combined_3mf)
-    v_standalone = validate_3mf(standalone_3mf, expected_mesh_count=3)
-    v_combined = validate_3mf(combined_3mf, expected_mesh_count=13)
-    print(f"   Validated {standalone_3mf.name}: {v_standalone['mesh_count']} meshes, all_wt={v_standalone['all_watertight']}, max_|Z_min|={v_standalone['max_abs_z_min_mm']}")
-    print(f"   Validated {combined_3mf.name}: {v_combined['mesh_count']} meshes, all_wt={v_combined['all_watertight']}, max_|Z_min|={v_combined['max_abs_z_min_mm']}")
+    projects_3mf = export_and_validate_all_3mfs(meshes)
 
     manifest = {
         "pcb_source": "hardware/kicad/charm.kicad_pcb + hardware/kicad/fab/charm-rev-a1.step",
@@ -1095,10 +1230,7 @@ def main():
             "max_offboard_overlap_mm3": round(max_offboard_overlap, 6),
         },
         "stls": stl_stats,
-        "projects_3mf": {
-            "standalone_x1c": v_standalone,
-            "combined_dryfit_x1c_ams": v_combined,
-        },
+        "projects_3mf": projects_3mf,
     }
     manifest_path = EXPORTS_DIR / "dummy_pcb_manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")

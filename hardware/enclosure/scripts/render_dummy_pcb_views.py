@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Render 4-panel studio verification sheet for Charm Rev A 1:1 Dummy PCB & Bambu X1C Dry-Fit Plate.
+"""Render studio verification sheets for Charm Rev A.1d 1:1 Dummy PCB & All-in-One Bambu X1C AMS Plate.
 
 Reuses the exact Z-buffered Phong 3D software rasterizer from render_enclosure_views.py directly on
 the exported binary STLs, Concept A GLB shell, and Bambu X1C .3mf XML geometry (zero fabricated art).
 
-Output: hardware/enclosure/renders/05_dummy_pcb_and_dryfit_plate.png
+Outputs:
+  - hardware/enclosure/renders/05_dummy_pcb_and_dryfit_plate.png
+  - hardware/enclosure/renders/06_all_in_one_x1c_ams_plate_preview.png
 """
 
 import json
@@ -104,12 +106,248 @@ def verify_plate_no_xy_overlap(path: pathlib.Path, min_gap_mm: float = 4.0):
     print(f"  Plate XY spacing OK ({path.name}): {len(items)} build items, all pairwise gaps >= {min_gap_mm:.1f} mm")
 
 
+def load_3mf_build_items(path: pathlib.Path):
+    """Return list of (item_name, ams_slot, (x1, y1, x2, y2), [(mesh_name, mesh, rgba), ...]) from a .3mf file."""
+    ns = {
+        "c": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02",
+        "m": "http://schemas.microsoft.com/3dmanufacturing/material/2015/02",
+    }
+    with zipfile.ZipFile(path, "r") as zf:
+        root = ET.fromstring(zf.read("3D/3dmodel.model"))
+        colors = [el.attrib["color"] for el in root.findall(".//m:colorgroup/m:color", ns)]
+        obj_map = {o.attrib["id"]: o for o in root.findall(".//c:resources/c:object", ns)}
+
+        def collect_meshes(oid):
+            o = obj_map[oid]
+            mesh_el = o.find("c:mesh", ns)
+            if mesh_el is not None:
+                name = o.attrib.get("name", oid)
+                pindex = int(o.attrib.get("pindex", "0"))
+                hexcol = colors[pindex] if pindex < len(colors) else "#226244FF"
+                r, g, b = int(hexcol[1:3], 16), int(hexcol[3:5], 16), int(hexcol[5:7], 16)
+                if r < 40 and g < 40 and b < 40:
+                    r, g, b = 46, 52, 60
+                verts = np.array([
+                    [float(v.attrib["x"]), float(v.attrib["y"]), float(v.attrib["z"])]
+                    for v in mesh_el.findall("./c:vertices/c:vertex", ns)
+                ], dtype=np.float64)
+                faces = np.array([
+                    [int(t.attrib["v1"]), int(t.attrib["v2"]), int(t.attrib["v3"])]
+                    for t in mesh_el.findall("./c:triangles/c:triangle", ns)
+                ], dtype=np.int64)
+                return [(name, pindex + 1, trimesh.Trimesh(vertices=verts, faces=faces, process=False), (r, g, b, 255))]
+            out = []
+            for comp in o.findall("./c:components/c:component", ns):
+                out.extend(collect_meshes(comp.attrib["objectid"]))
+            return out
+
+        items = []
+        for it in root.findall("./c:build/c:item", ns):
+            oid = it.attrib["objectid"]
+            iname = obj_map[oid].attrib.get("name", oid)
+            mlist = collect_meshes(oid)
+            x1 = min(float(m.bounds[0][0]) for _, _, m, _ in mlist)
+            y1 = min(float(m.bounds[0][1]) for _, _, m, _ in mlist)
+            x2 = max(float(m.bounds[1][0]) for _, _, m, _ in mlist)
+            y2 = max(float(m.bounds[1][1]) for _, _, m, _ in mlist)
+            slots = sorted({s for _, s, _, _ in mlist})
+            items.append((iname, slots, (x1, y1, x2, y2), mlist))
+        return items
+
+
+def render_all_in_one_plate_sheet(all_in_one_3mf: pathlib.Path, manifest: dict):
+    """Render 06_all_in_one_x1c_ams_plate_preview.png: labeled 256x256 top-down bed map + 3/4 3D preview."""
+    items = load_3mf_build_items(all_in_one_3mf)
+    plate_meshes = load_3mf_meshes(all_in_one_3mf)
+    v_info = manifest["projects_3mf"]["all_in_one_x1c_ams"]
+    min_gap = v_info["min_pairwise_xy_gap_mm"]
+
+    W, H = 1920, 1020
+    canvas = Image.new("RGB", (W, H), (244, 242, 238))
+    draw = ImageDraw.Draw(canvas)
+
+    # Dark header banner with AMS Slot 1-4 color legend
+    draw.rectangle([0, 0, W, 92], fill=(28, 32, 38))
+    f_title = get_font(26, bold=True)
+    f_sub = get_font(15, bold=False)
+    f_hdr = get_font(16, bold=True)
+    f_lbl = get_font(13, bold=True)
+    f_sm = get_font(12, bold=False)
+    f_xs = get_font(11, bold=False)
+
+    draw.text(
+        (24, 14),
+        "CHARM REV A.1d SLIM B — ALL-IN-ONE SINGLE-PLATE BAMBU X1C + 4-SLOT AMS (.3mf)",
+        fill=(248, 246, 242), font=f_title,
+    )
+    draw.text(
+        (24, 52),
+        f"charm_rev_a_all_in_one_x1c_ams.3mf  |  13/13 Printable STLs (10 Build Items) on Plate 1  |  "
+        f"Z_min = 0.000 mm  |  Min XY Gap = {min_gap:.2f} mm (5 mm Brim-Safe)  |  0.12 / 0.12 mm  |  4x Neat ASA (260/100/50 C)  |  17.52 g",
+        fill=(198, 204, 214), font=f_sub,
+    )
+
+    # Legend swatches in top-right of banner
+    legend = [
+        ("S1 Terracotta", (222, 112, 54)),
+        ("S2 Cream", (245, 203, 160)),
+        ("S3 Sienna", (166, 72, 29)),
+        ("S4 Black", (46, 52, 60)),
+    ]
+    lx = W - 540
+    for txt, rgb in legend:
+        draw.rounded_rectangle([lx, 18, lx + 18, 36], radius=4, fill=rgb, outline=(220, 224, 230), width=1)
+        draw.text((lx + 24, 19), txt, fill=(238, 240, 244), font=f_sm)
+        lx += 132
+
+    # --- Left Panel: Labeled 1:1 Top-Down 256 x 256 mm X1C Bed Map ---
+    lp_x, lp_y, lp_w, lp_h = 24, 112, 916, 876
+    draw.rectangle([lp_x, lp_y, lp_x + lp_w, lp_y + lp_h], fill=(252, 251, 248), outline=(188, 184, 178), width=2)
+    draw.rectangle([lp_x, lp_y, lp_x + lp_w, lp_y + 38], fill=(38, 43, 52))
+    draw.text(
+        (lp_x + 14, lp_y + 10),
+        "1. Top-Down 256 x 256 mm X1C Bed Map (.3mf Meshes + 5 mm Brim & Exclusions)",
+        fill=(246, 244, 240), font=f_hdr,
+    )
+
+    # Map bed [0, 256] x [0, 256] into a square inside the left panel (Y=0 at bottom/front, Y=256 at top/rear)
+    bed_px = 744
+    bx0 = lp_x + (lp_w - bed_px) // 2 + 12
+    by0 = lp_y + 62
+    scale = bed_px / 256.0
+
+    def b2p(xm, ym):
+        return (bx0 + xm * scale, by0 + (256.0 - ym) * scale)
+
+    # Light-slate engineering bed surface so all 4 AMS colors (incl. Slot 4 Black & Slot 2 Cream) read crisply
+    draw.rectangle([bx0, by0, bx0 + bed_px, by0 + bed_px], fill=(224, 227, 232), outline=(110, 116, 128), width=2)
+
+    # 32 mm grid lines (0, 32, 64, 96, 128, 160, 192, 224, 256)
+    for mm in range(0, 257, 32):
+        gx, _ = b2p(mm, 0)
+        _, gy = b2p(0, mm)
+        col = (200, 205, 214) if mm != 128 else (164, 172, 184)
+        draw.line([(gx, by0), (gx, by0 + bed_px)], fill=col, width=1)
+        draw.line([(bx0, gy), (bx0 + bed_px, gy)], fill=col, width=1)
+        draw.text((gx - 10, by0 + bed_px + 6), f"{mm}", fill=(80, 84, 94), font=f_xs)
+        draw.text((bx0 - 30, gy - 6), f"{mm}", fill=(80, 84, 94), font=f_xs)
+    draw.text((bx0 + bed_px // 2 - 64, by0 + bed_px + 24), "X (mm) — Left to Right", fill=(60, 64, 74), font=f_sm)
+    draw.text((lp_x + 12, by0 + 10), "Y=256\n(Rear)", fill=(60, 64, 74), font=f_xs)
+    draw.text((lp_x + 12, by0 + bed_px - 32), "Y=0\n(Front)", fill=(60, 64, 74), font=f_xs)
+
+    # Front lidar/purge exclusion strip (Y = 0..28) & front-left cutter keepout (X=0..18, Y=0..28)
+    p_strip_tl, p_strip_br = b2p(0, 28), b2p(256, 0)
+    draw.rectangle([p_strip_tl, p_strip_br], fill=(242, 212, 212), outline=(196, 98, 98), width=1)
+    p_cut_tl, p_cut_br = b2p(0, 28), b2p(18, 0)
+    draw.rectangle([p_cut_tl, p_cut_br], fill=(224, 152, 152), outline=(186, 56, 56), width=2)
+    draw.text((bx0 + 62, p_strip_tl[1] + 28), "X1C Front Cutter (X<18,Y<28) & Lidar / Purge Strip (Y<28) — CLEAR", fill=(132, 34, 34), font=f_sm)
+
+    # Rear-right Prime Tower (20 x 20 mm @ (222, 222)) + 5 mm brim ([207, 237]^2)
+    ptb_tl, ptb_br = b2p(207, 237), b2p(237, 207)
+    draw.rectangle([ptb_tl, ptb_br], fill=(208, 224, 246), outline=(88, 136, 204), width=1)
+    pt_tl, pt_br = b2p(212, 232), b2p(232, 212)
+    draw.rectangle([pt_tl, pt_br], fill=(74, 122, 188), outline=(36, 72, 132), width=2)
+    draw.text((ptb_tl[0] - 28, ptb_br[1] + 6), "Prime Tower (222,222)\n20x20 + 5mm brim", fill=(36, 72, 132), font=f_xs)
+
+    # Draw 5 mm brim envelopes around each build item first
+    for _, _, (x1, y1, x2, y2), _ in items:
+        btl, bbr = b2p(x1 - 5.0, y2 + 5.0), b2p(x2 + 5.0, y1 - 5.0)
+        draw.rectangle([btl, bbr], outline=(130, 140, 154), width=1)
+
+    # Rasterize top-down exact .3mf triangles directly onto bed map (sorted by Z so top faces show cleanly)
+    for _, _, _, mlist in items:
+        all_tris = []
+        for _, _, m, rgba in mlist:
+            v = m.vertices
+            f = m.faces
+            z_mean = v[f, 2].mean(axis=1)
+            normals = m.face_normals
+            mask = normals[:, 2] >= -0.05
+            idxs = np.nonzero(mask)[0]
+            col_rgb = (rgba[0], rgba[1], rgba[2])
+            for idx in idxs:
+                all_tris.append((float(z_mean[idx]), v[f[idx]], col_rgb, float(normals[idx, 2])))
+        all_tris.sort(key=lambda t: t[0])
+        for _, tri_v, col_rgb, nz in all_tris:
+            shade = 0.72 + 0.28 * max(0.0, nz)
+            fill_c = (
+                min(255, int(col_rgb[0] * shade)),
+                min(255, int(col_rgb[1] * shade)),
+                min(255, int(col_rgb[2] * shade)),
+            )
+            pts = [b2p(float(tri_v[k, 0]), float(tri_v[k, 1])) for k in range(3)]
+            draw.polygon(pts, fill=fill_c)
+
+    # Crisp non-overlapping callout labels for all 10 build items
+    label_specs = {
+        "Bronto_Pebble_Rear_Shell_AMS_Assembly": ("ENC-02..05 Rear AMS (S1/2/3)", (89.0, 34.0)),
+        "01_front_shell_terracotta": ("ENC-01 Front Shell (S1)", (158.0, 34.0)),
+        "06_cam_inner_baffle_black": ("ENC-06 (S4)", (76.0, 114.5)),
+        "07_btn_sw1_talk_cream": ("ENC-07 (S2)", (98.0, 141.5)),
+        "08_btn_sw2_snap_terracotta": ("ENC-08 (S1)", (118.0, 114.5)),
+        "09_btn_sw4_pwr_terracotta": ("ENC-09 (S1)", (138.0, 141.5)),
+        "10_slider_sw3_privacy_sienna": ("ENC-10 (S3)", (168.0, 114.5)),
+        "charm_rev_a_dummy_pcb": ("Dummy PCB 2-Sided (S4)", (68.0, 217.5)),
+        "charm_rev_a_dummy_pcb_bcu_flat": ("B.Cu Flat (S4)", (120.0, 217.5)),
+        "charm_rev_a_dummy_pcb_bare_shim": ("1.0mm Shim (S4)", (172.0, 217.5)),
+    }
+    for iname, _, (x1, y1, x2, y2), _ in items:
+        if iname not in label_specs:
+            continue
+        txt, (lx_mm, ly_mm) = label_specs[iname]
+        px, py = b2p(lx_mm, ly_mm)
+        tb = draw.textbbox((0, 0), txt, font=f_xs)
+        tw, th = tb[2] - tb[0], tb[3] - tb[1]
+        rx1, ry1 = px - tw / 2 - 4, py - th / 2 - 2
+        draw.rounded_rectangle([rx1, ry1, rx1 + tw + 8, ry1 + th + 4], radius=3, fill=(28, 32, 40), outline=(92, 100, 114), width=1)
+        draw.text((rx1 + 4, ry1 + 2), txt, fill=(246, 248, 252), font=f_xs)
+
+    # --- Right Panel: 3/4 Isometric 3D Preview of Exact .3mf Plate ---
+    rp_x, rp_y, rp_w, rp_h = 964, 112, 932, 876
+    draw.rectangle([rp_x, rp_y, rp_x + rp_w, rp_y + rp_h], fill=(252, 251, 248), outline=(188, 184, 178), width=2)
+    draw.rectangle([rp_x, rp_y, rp_x + rp_w, rp_y + 38], fill=(38, 43, 52))
+    draw.text(
+        (rp_x + 14, rp_y + 10),
+        "2. 3/4 Isometric 3D Preview (.3mf Meshes on 256 x 256 mm PEI Bed, Z_min = 0)",
+        fill=(246, 244, 240), font=f_hdr,
+    )
+
+    bed_3d = trimesh.creation.box(extents=[256.0, 256.0, 1.4])
+    bed_3d.apply_translation([128.0, 128.0, -0.72])
+    iso_scene = [(bed_3d, (214, 212, 206, 255))] + [(m, rgba) for _, m, rgba in plate_meshes]
+    im_iso = render_meshes(
+        iso_scene,
+        width=rp_w - 24, height=rp_h - 140,
+        eye=(258.0, -58.0, 195.0),
+        target=(124.0, 124.0, 2.0),
+        up=(0.0, 0.0, 1.0),
+        ssaa=2, pad=0.05,
+    )
+    canvas.paste(im_iso, (rp_x + 12, rp_y + 48))
+
+    # Footer summary inside right panel
+    draw.text(
+        (rp_x + 16, rp_y + rp_h - 76),
+        "AMS Material Compatibility: 4/4 slots uniform Neat RF-Safe ASA (0% CF/GF) — 260 C nozzle / 100 C bed / 50 C chamber\n"
+        "Zero PLA/PETG bed-temp mismatch | Dummy PCB gauges use Slot 4 Black ASA (matched 99.5% XY shrink for true dry-fit)\n"
+        "Supports: snug build-plate-only (exterior S1..S4 bosses, SW lanyard lug, full 2-sided Dummy PCB slab; 0 internal supports)",
+        fill=(56, 62, 74), font=f_sm,
+    )
+
+    out_png = RENDER_DIR / "06_all_in_one_x1c_ams_plate_preview.png"
+    canvas.save(out_png, optimize=True)
+    print(f"Saved {out_png} ({W}x{H}, {out_png.stat().st_size // 1024} KiB)")
+
+
 def main():
     manifest = json.loads((EXPORTS_DIR / "dummy_pcb_manifest.json").read_text())
     standalone_3mf = EXPORTS_DIR / "charm_rev_a_dummy_pcb_x1c.3mf"
+    all_in_one_3mf = EXPORTS_DIR / "charm_rev_a_all_in_one_x1c_ams.3mf"
     combined_3mf = EXPORTS_DIR / "charm_rev_a_dryfit_x1c_ams.3mf"
-    verify_plate_no_xy_overlap(standalone_3mf, min_gap_mm=8.0)
-    verify_plate_no_xy_overlap(combined_3mf, min_gap_mm=4.0)
+    verify_plate_no_xy_overlap(standalone_3mf, min_gap_mm=10.0)
+    verify_plate_no_xy_overlap(all_in_one_3mf, min_gap_mm=12.0)
+    verify_plate_no_xy_overlap(combined_3mf, min_gap_mm=12.0)
+    render_all_in_one_plate_sheet(all_in_one_3mf, manifest)
 
     dummy_mesh = trimesh.load_mesh(str(EXPORTS_DIR / "charm_rev_a_dummy_pcb.stl"), force="mesh")
     dc = 0.5 * (dummy_mesh.bounds[0] + dummy_mesh.bounds[1])
@@ -158,16 +396,16 @@ def main():
         ssaa=2, pad=0.08,
     )
 
-    # Panel 4: Combined Bambu X1C + 4-Slot AMS Dry-Fit Build Plate (.3mf)
-    plate_meshes = load_3mf_meshes(combined_3mf)
-    bed_box = trimesh.creation.box(extents=[220.0, 190.0, 1.2])
-    bed_box.apply_translation([128.0, 144.0, -0.65])
+    # Panel 4: All-in-One Single-Plate Bambu X1C + 4-Slot AMS Build Plate (.3mf)
+    plate_meshes = load_3mf_meshes(all_in_one_3mf)
+    bed_box = trimesh.creation.box(extents=[256.0, 256.0, 1.2])
+    bed_box.apply_translation([128.0, 128.0, -0.65])
     plate_scene = [(bed_box, (226, 224, 218, 255))] + [(m, rgba) for _, m, rgba in plate_meshes]
     p4 = render_meshes(
         plate_scene,
         width=820, height=620,
-        eye=(128.0, 300.0, 185.0),
-        target=(128.0, 144.0, 4.0),
+        eye=(124.0, 315.0, 210.0),
+        target=(124.0, 124.0, 4.0),
         up=(0.0, 0.0, 1.0),
         ssaa=2, pad=0.05,
     )
@@ -207,7 +445,7 @@ def main():
         (p1, "A. Dummy PCB B.Cu — J1 USB-C, U3 EG800Q, C9/R_ISO1/C13, J6/J8, J_BT1, SPK1/M1 Lands, SW1-4"),
         (p2, "B. Dummy PCB F.Cu — J4 AMOLED B2B, U1, U_EMMC1, U5, U34/U35/FB2, ANT2 W3008, MK1 Port"),
         (p3, "C. Rev A.1d Slim B Dry-Fit — Dummy PCB in 38.0x55.4x14.0 Shell (0.000 mm^3 Overlap)"),
-        (p4, "D. Bambu X1C 4-Slot AMS Dry-Fit Plate (.3mf, 13 Meshes @ Z=0.000 mm, Broad-Face Flat!)"),
+        (p4, "D. All-in-One X1C 4-Slot AMS Plate (.3mf, 13 Meshes @ Z=0, >=15.8 mm Gap)"),
     ]
     for idx, (im, label) in enumerate(panels):
         col_i = idx % 2
@@ -220,8 +458,8 @@ def main():
 
     draw.text(
         (PAD, H - FTR + 14),
-        "Exports: hardware/enclosure/exports/{charm_rev_a_dummy_pcb.stl, _bcu_flat.stl, _bare_shim.stl, "
-        "charm_rev_a_dummy_pcb_x1c.3mf, charm_rev_a_dryfit_x1c_ams.3mf}  |  Mass: ~4.3g PLA / 3.7g ASA",
+        "Exports: hardware/enclosure/exports/{charm_rev_a_all_in_one_x1c_ams.3mf, charm_rev_a_dryfit_x1c_ams.3mf, "
+        "charm_rev_a_dummy_pcb_x1c.3mf, charm_rev_a_dummy_pcb*.stl}  |  All-in-One ASA: 17.52 g",
         fill=(84, 92, 104), font=f_ftr,
     )
 

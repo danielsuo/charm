@@ -538,6 +538,7 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
             "03_cross_sections_and_dfm_2d.png",
             "04_bambu_x1c_ams_plate_preview.png",
             "05_dummy_pcb_and_dryfit_plate.png",
+            "06_all_in_one_x1c_ams_plate_preview.png",
         ):
             rp = RENDERS_DIR / rname
             self.assertTrue(rp.is_file(), rname)

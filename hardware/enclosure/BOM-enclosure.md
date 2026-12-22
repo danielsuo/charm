@@ -43,11 +43,13 @@ All McMaster-Carr catalog numbers below were verified against live `mcmaster.com
 - **Total Enclosure Cost (excl. optional `HW-08` lanyard):** **`$3.95`** (`N=1` in-house X1C ASA; **`$4.70`** incl. `HW-08`) · **`$6.47`** (`N=1` JLCPCB SLA) · **`$2.65`** (`N=10` X1C ASA) · **`$7.59`** (`N=100` commercial MJF PA12).
 - **Total Assembled Device Mass (excl. optional `2.20 g` lanyard):** **`31.4 g`** (`8.84 g` printed ASA + `1.20 g` `HW-01..HW-07` + **`7.1 g` `BT1` `EEMB LP402535-PCM` `320 mAh`** + `5.8 g` `DISP1` `DO0180FMST08` + `6.3 g` populated 8L Rev A.1d PCBA + `0.7 g` `SPK1` + `0.6 g` `M1` `LD0832AA-0099F` + `0.5 g` `CAM1` `OV5640-FF` + `0.3 g` `B2` `BW4GFNX39-15B1` + `RT1`/leads) — `-2.1 g` lighter and `-1.80 mm` slimmer than Rev A.1 baseline.
 
-## 4. 4-Slot AMS RF-Safe Neat-ASA Filament Palette
+## 4. 4-Slot AMS RF-Safe Neat-ASA Filament Palette & Single-Plate `.3mf` Assignment
 
-| Slot | Color | Hex | Primary In-Stock SKU | Alternate In-Stock SKU | Print Settings |
+Drag [**`exports/charm_rev_a_all_in_one_x1c_ams.3mf`**](exports/charm_rev_a_all_in_one_x1c_ams.3mf) (identically mirrored as `exports/charm_rev_a_dryfit_x1c_ams.3mf`) directly into Bambu Studio to print **all 13 printable Charm Rev A.1d STLs** (`ENC-01..ENC-10` + 3 Dummy PCB dry-fit gauges = `17.52 g` neat ASA) on **Plate 1** (`Z_min = 0.000 mm`, `≥ 15.8 mm` brim-safe XY spacing, `0.12 mm` layer & first layer, rear-right prime tower at `(222, 222)`). All 4 slots share identical neat-ASA thermal settings so there is **zero** single-plate bed/chamber temperature conflict (never mix PLA on a `100 °C` bed / `50 °C` ASA chamber plate).
+
+| Slot | Color | Hex | Primary In-Stock SKU | Alternate In-Stock SKU | All-in-One Plate Parts & Print Settings |
 |---:|---|---|---|---|---|
-| 1 | Terracotta Orange | `#DE7036` | Polymaker PolyLite ASA Orange (`PM70838`) | West3D Ambrosia ASA Terracotta (`AMB1498`) | `260 °C` nozzle, `100 °C` bed, `50 °C` chamber, `0%` aux fan, `99.5%` XY shrink |
-| 2 | Apricot Cream | `#F5CBA0` | West3D Ambrosia ASA Peach-Cream (`AMB3767SKI`) | Polymaker PolyLite ASA Natural (`PF01006`) | Same (`first_layer_filament_sequence = 2,1,3,4` light-before-dark; `0.12 mm` first layer, `0.24 mm` = 2 layers) |
-| 3 | Burnt Sienna | `#A6481D` | Bambu Lab ASA Red (`45102`) | Flashforge Burnt Titanium ASA | Same |
-| 4 | Obsidian Black | `#1E1E22` | Bambu Lab ASA Black (`45101`) | Polymaker PolyLite ASA Black (`PF01001`) | Internal `ENC-06` `CAM1` optical baffle only (`0` black near `ANT2`/`B2`) |
+| 1 | Terracotta Orange | `#DE7036` | Polymaker PolyLite ASA Orange (`PM70838`) | West3D Ambrosia ASA Terracotta (`AMB1498`) | `ENC-01`, `ENC-02`, `ENC-08`, `ENC-09` (`260 °C` nozzle, `100 °C` bed, `50 °C` chamber, `0%` aux fan, `99.5%` XY shrink) |
+| 2 | Apricot Cream | `#F5CBA0` | West3D Ambrosia ASA Peach-Cream (`AMB3767SKI`) | Polymaker PolyLite ASA Natural (`PF01006`) | `ENC-03`, `ENC-05`, `ENC-07` (`first_layer_filament_sequence = 2,1,3,4` light-before-dark; `0.12 mm` first layer, `0.24 mm` = 2 layers) |
+| 3 | Burnt Sienna | `#A6481D` | Bambu Lab ASA Red (`45102`) | Flashforge Burnt Titanium ASA | `ENC-04`, `ENC-10` (same `260 °C / 100 °C / 50 °C` neat ASA profile) |
+| 4 | Obsidian Black | `#1E1E22` | Bambu Lab ASA Black (`45101`) | Polymaker PolyLite ASA Black (`PF01001`) | `ENC-06` internal `CAM1` optical baffle (`0` black near `ANT2`/`B2`) + all `3` dry-fit Dummy PCB gauges (`charm_rev_a_dummy_pcb`, `_bcu_flat`, `_bare_shim`) in matched `99.5%`-shrink ASA |

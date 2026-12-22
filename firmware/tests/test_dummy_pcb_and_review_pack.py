@@ -1,14 +1,15 @@
 """Automated verification for Charm Rev A 1:1 Dummy PCB (STLs + Bambu X1C .3mf) and docs/review/ pack.
 
 Pure-stdlib checks (no OpenCASCADE/trimesh required at test time) validating:
-  - Exact 35.10 x 44.80 x 1.00 mm substrate & 0 B-Rep collisions in dummy_pcb_manifest.json
+  - Exact 35.10 x 52.50 x 1.00 mm substrate & 0 B-Rep collisions in dummy_pcb_manifest.json
   - Binary STL watertightness (0 non-manifold/open edges) & flush Z_min == 0.000 mm on all 3 STLs
-  - Bambu X1C .3mf ZIP integrity, exact mesh counts (3 & 13), and Z_min == 0.000 mm on every mesh
+  - Bambu X1C .3mf ZIP integrity, full 13/13 STL coverage on Plate 1, Z_min == 0.000 mm, >= 10 mm brim-safe XY spacing, exclusion/prime-tower clearance, 0.12 mm first layer, and single-plate ASA material compatibility
   - 7-sheet Schematic PDF, 10-page 8-Layer PCB PDF, Top/Bottom Assembly PDFs, and 10 layer PNGs
   - GitHub size ceiling (< 50 MB), zero board-internal URI/path leaks, and zero broken relative links
 """
 
 import json
+import math
 import pathlib
 import re
 import struct
@@ -18,6 +19,7 @@ import zipfile
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 ENC_DIR = REPO_ROOT / "hardware" / "enclosure"
+CAD_STL_DIR = ENC_DIR / "cad" / "stl"
 EXPORTS_DIR = ENC_DIR / "exports"
 RENDER_DIR = ENC_DIR / "renders"
 REVIEW_DIR = REPO_ROOT / "docs" / "review"
@@ -103,9 +105,16 @@ class TestDummyPcbAndReviewPack(unittest.TestCase):
 
     def test_bambu_x1c_3mf_projects_valid_and_flush_z0(self):
         ns = {"c": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
-        for fname, expected_meshes in [
-            ("charm_rev_a_dummy_pcb_x1c.3mf", 3),
-            ("charm_rev_a_dryfit_x1c_ams.3mf", 13),
+        all_repo_stl_stems = sorted(
+            [p.stem for p in CAD_STL_DIR.glob("*.stl")]
+            + [p.stem for p in EXPORTS_DIR.glob("*.stl")]
+        )
+        self.assertEqual(len(all_repo_stl_stems), 13, f"Unexpected printable STL count: {all_repo_stl_stems}")
+
+        for fname, expected_meshes, is_all_in_one in [
+            ("charm_rev_a_dummy_pcb_x1c.3mf", 3, False),
+            ("charm_rev_a_all_in_one_x1c_ams.3mf", 13, True),
+            ("charm_rev_a_dryfit_x1c_ams.3mf", 13, True),
         ]:
             mf_path = EXPORTS_DIR / fname
             self.assertTrue(mf_path.exists(), f"Missing {mf_path}")
@@ -124,17 +133,110 @@ class TestDummyPcbAndReviewPack(unittest.TestCase):
                     proj["initial_layer_print_height"], "0.12", f"{fname} initial_layer_print_height"
                 )
                 root = ET.fromstring(zf.read("3D/3dmodel.model"))
-                mesh_objs = [
-                    o for o in root.findall(".//c:resources/c:object", ns)
-                    if o.find("c:mesh", ns) is not None
-                ]
+                obj_map = {o.attrib["id"]: o for o in root.findall(".//c:resources/c:object", ns)}
+                mesh_objs = [o for o in obj_map.values() if o.find("c:mesh", ns) is not None]
                 self.assertEqual(len(mesh_objs), expected_meshes, f"{fname} mesh count mismatch")
+
+                mesh_bboxes: dict[str, tuple[float, float, float, float, float, float]] = {}
                 for obj in mesh_objs:
-                    zs = [float(v.attrib["z"]) for v in obj.findall("./c:mesh/c:vertices/c:vertex", ns)]
-                    self.assertAlmostEqual(min(zs), 0.0, places=3, msg=f"{fname}:{obj.attrib.get('name')} Z_min={min(zs)}")
+                    xs, ys, zs = [], [], []
+                    for v in obj.findall("./c:mesh/c:vertices/c:vertex", ns):
+                        xs.append(float(v.attrib["x"]))
+                        ys.append(float(v.attrib["y"]))
+                        zs.append(float(v.attrib["z"]))
+                    self.assertAlmostEqual(
+                        min(zs), 0.0, places=3, msg=f"{fname}:{obj.attrib.get('name')} Z_min={min(zs)}"
+                    )
+                    mesh_bboxes[obj.attrib["id"]] = (min(xs), min(ys), min(zs), max(xs), max(ys), max(zs))
+
+                def item_bbox(oid: str) -> tuple[float, float, float, float, float, float]:
+                    if oid in mesh_bboxes:
+                        return mesh_bboxes[oid]
+                    bbs = [item_bbox(c.attrib["objectid"]) for c in obj_map[oid].findall("./c:components/c:component", ns)]
+                    return (
+                        min(b[0] for b in bbs), min(b[1] for b in bbs), min(b[2] for b in bbs),
+                        max(b[3] for b in bbs), max(b[4] for b in bbs), max(b[5] for b in bbs),
+                    )
+
+                build_boxes = []
+                for it in root.findall("./c:build/c:item", ns):
+                    oid = it.attrib["objectid"]
+                    name = obj_map[oid].attrib.get("name", oid)
+                    tf = [float(x) for x in it.attrib.get("transform", "1 0 0 0 1 0 0 0 1 0 0 0").split()]
+                    tx, ty, tz = tf[9], tf[10], tf[11]
+                    x1, y1, z1, x2, y2, z2 = item_bbox(oid)
+                    x1, y1, z1, x2, y2, z2 = x1 + tx, y1 + ty, z1 + tz, x2 + tx, y2 + ty, z2 + tz
+                    self.assertAlmostEqual(z1, 0.0, places=3, msg=f"{fname}:{name} item Z_min={z1}")
+                    self.assertGreaterEqual(x1, 18.0, f"{fname}:{name} X_min={x1} < 18 mm safe margin")
+                    self.assertLessEqual(x2, 246.0, f"{fname}:{name} X_max={x2} > 246 mm safe margin")
+                    self.assertGreaterEqual(y1, 30.0, f"{fname}:{name} Y_min={y1} intrudes on front cutter/lidar")
+                    self.assertLessEqual(y2, 246.0, f"{fname}:{name} Y_max={y2} > 246 mm safe margin")
+                    build_boxes.append((name, x1, y1, x2, y2))
+
+                # Pairwise XY clearance (>= 10 mm clears 2 x 5 mm outer brims and >= 6 mm spec)
+                for i in range(len(build_boxes)):
+                    n1, x1a, y1a, x1b, y1b = build_boxes[i]
+                    for j in range(i + 1, len(build_boxes)):
+                        n2, x2a, y2a, x2b, y2b = build_boxes[j]
+                        dx = max(0.0, max(x1a - x2b, x2a - x1b))
+                        dy = max(0.0, max(y1a - y2b, y2a - y1b))
+                        gap = math.hypot(dx, dy)
+                        self.assertGreaterEqual(
+                            gap, 10.0, f"{fname}: {n1} and {n2} XY gap={gap:.2f} mm < 10.0 mm"
+                        )
+
+                if is_all_in_one:
+                    # Every printable STL in the repo must be present on Plate 1 with zero omissions/dups
+                    mesh_names = sorted(o.attrib.get("name", "") for o in mesh_objs)
+                    self.assertEqual(mesh_names, all_repo_stl_stems, f"{fname} missing/extra printable STLs")
+
+                    # Single-plate material & temperature compatibility (uniform 4-slot neat ASA, no PLA mix)
+                    self.assertEqual(proj["filament_type"], ["ASA", "ASA", "ASA", "ASA"])
+                    self.assertEqual(len(set(proj["nozzle_temperature"])), 1)
+                    self.assertEqual(len(set(proj["hot_plate_temp"])), 1)
+                    self.assertEqual(len(set(proj["chamber_temperature"])), 1)
+                    self.assertEqual(proj["enable_prime_tower"], "1")
+                    pt_cx = float(proj["prime_tower_position_x"])
+                    pt_cy = float(proj["prime_tower_position_y"])
+                    pt_half = 0.5 * float(proj["prime_tower_width"]) + float(proj.get("brim_width", "0"))
+                    brim = float(proj.get("brim_width", "0"))
+                    for name, x1, y1, x2, y2 in build_boxes:
+                        disjoint_pt = (
+                            (x2 + brim <= pt_cx - pt_half)
+                            or (x1 - brim >= pt_cx + pt_half)
+                            or (y2 + brim <= pt_cy - pt_half)
+                            or (y1 - brim >= pt_cy + pt_half)
+                        )
+                        self.assertTrue(disjoint_pt, f"{fname}:{name} + brim overlaps prime tower zone")
+
+                    # Verify model_settings.config places all build items on Plate 1 with valid AMS slots 1..4
+                    ms_root = ET.fromstring(zf.read("Metadata/model_settings.config"))
+                    plates = ms_root.findall("./plate")
+                    self.assertEqual(len(plates), 1, f"{fname} must have exactly 1 plate")
+                    plater_ids = [
+                        m.attrib["value"]
+                        for m in plates[0].findall("./metadata")
+                        if m.attrib.get("key") == "plater_id"
+                    ]
+                    self.assertEqual(plater_ids, ["1"])
+                    self.assertEqual(len(plates[0].findall("./model_instance")), len(build_boxes))
+                    for part_el in ms_root.findall(".//part"):
+                        ext_vals = [
+                            m.attrib["value"]
+                            for m in part_el.findall("./metadata")
+                            if m.attrib.get("key") == "extruder"
+                        ]
+                        self.assertEqual(len(ext_vals), 1)
+                        self.assertIn(int(ext_vals[0]), (1, 2, 3, 4))
 
     def test_review_pack_pdfs_pngs_and_render_present(self):
-        self.assertTrue((RENDER_DIR / "05_dummy_pcb_and_dryfit_plate.png").stat().st_size > 20_000)
+        for rname in (
+            "05_dummy_pcb_and_dryfit_plate.png",
+            "06_all_in_one_x1c_ams_plate_preview.png",
+        ):
+            rp = RENDER_DIR / rname
+            self.assertTrue(rp.exists() and rp.stat().st_size > 100_000, f"Missing/small render: {rp}")
+            self.assertEqual(rp.read_bytes()[:8], b"\x89PNG\r\n\x1a\n", f"Invalid PNG header: {rp}")
 
         sch_pdf = REVIEW_DIR / "charm_rev_a_schematic.pdf"
         pcb_pdf = REVIEW_DIR / "charm_rev_a_pcb_8layer_plots.pdf"
@@ -163,7 +265,12 @@ class TestDummyPcbAndReviewPack(unittest.TestCase):
 
     def test_markdown_links_sizes_and_zero_internal_uri_leaks(self):
         link_re = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
-        for md_path in (REPO_ROOT / "README.md", REVIEW_DIR / "README.md"):
+        for md_path in (
+            REPO_ROOT / "README.md",
+            REVIEW_DIR / "README.md",
+            ENC_DIR / "ASSEMBLY.md",
+            ENC_DIR / "BOM-enclosure.md",
+        ):
             text = md_path.read_text()
             self.assertNotIn("aux://", text, f"Board-only aux:// leak in {md_path}")
             self.assertNotIn("artifact://", text, f"Board-only artifact:// leak in {md_path}")
