@@ -475,7 +475,7 @@
         ]
       }
     },
-    "j1_step_note": "J1 external port is centered on true C22374573 datasheet J1_Z_CENTER=5.15 mm (Z=[3.57,6.73], 1.60 mm sunken mid-mount; 0.55 mm overmold relief floor @ Y=54.65 gives exact 0.500 mm shell standoff to datasheet mouth Y=54.15 and 0.735 mm to simplified STEP placeholder Y_max=53.915); internal pocket (Y<=54.17, Z=[3.38..7.70]) clears both STEP J1_usbc and datasheet J1 by >=0.25 mm on every face with 0.000 mm^3 overlap."
+    "j1_step_note": "J1 external port is centered on true C22374573 datasheet J1_Z_CENTER=5.15 mm (Z=[3.57,6.73], 1.60 mm sunken mid-mount; 0.50 mm overmold relief floor @ Y=54.70 gives 0.550 mm shell standoff to datasheet mouth Y=54.15 (0.850 mm main wall / 0.680 mm local PCB-Z flank wall) and 0.785 mm to simplified STEP placeholder Y_max=53.915); internal pocket (Y<=54.17, Z=[3.38..7.70]) clears both STEP J1_usbc and datasheet J1 by >=0.25 mm on every face with 0.000 mm^3 overlap."
   },
   "dfm": {
     "contract_schema": "charm-rev-a1b-slim-b/v6",
@@ -537,10 +537,17 @@
       12.8,
       7.4
     ],
-    "j1_overmold_relief_depth_mm": 0.55,
-    "j1_overmold_relief_floor_y_mm": 54.65,
-    "j1_standoff_to_datasheet_mouth_mm": 0.5,
-    "j1_standoff_to_step_placeholder_mm": 0.735,
+    "j1_overmold_relief_depth_mm": 0.5,
+    "j1_overmold_relief_floor_y_mm": 54.7,
+    "j1_main_relief_wall_mm": 0.85,
+    "j1_flank_pcb_groove_wall_mm": 0.68,
+    "j1_standoff_to_datasheet_mouth_mm": 0.55,
+    "j1_standoff_to_step_placeholder_mm": 0.785,
+    "front_shell_min_x_mm": -0.2,
+    "lanyard_z_span_mm": [
+      4.17,
+      10.37
+    ],
     "cam1_quartz_z_span_mm": [
       13.0,
       14.0
@@ -584,7 +591,10 @@
     "sw3_track_free_travel_mm": 2.0,
     "sw3_track_z_clear_minus_mm": 0.18,
     "sw3_track_z_clear_plus_mm": 0.18,
+    "sw3_outer_slot_z_clear_minus_mm": 0.15,
+    "sw3_outer_slot_z_clear_plus_mm": 0.15,
     "sw3_inboard_rail_gap_mm": 0.14,
+    "sw3_closure_tongue_slip_y_mm": 0.12,
     "sw3_nub_min_wall_mm": 0.95,
     "sw3_cap_retention_z_bot_mm": 0.32,
     "sw3_cap_retention_z_top_mm": 0.7,
@@ -825,6 +835,15 @@
       "j1_datasheet_nom_to_shell_min_clear_mm": 0.25,
       "u34_step_to_disp1_se_touch_fpc_mm": 0.21,
       "sw3_cap_to_rear_shell_min_clear_mm": 0.14,
+      "sw3_cap_to_front_shell_min_clear_mm": 0.14,
+      "sw3_rigid_insertion_max_overlap_mm3": 0.0,
+      "sw3_closed_6dof_min_retain_mm3": {
+        "minus_x": 1.5552,
+        "plus_x": 3.0368,
+        "minus_z": 0.2989,
+        "plus_z": 0.7957
+      },
+      "front_shell_min_x_mm": -0.2,
       "corner_wall_45deg_pcb_z_mm": 1.035,
       "mk1_poron_south_web_mm": 0.47,
       "mk1_boss_south_web_mm": 0.49
@@ -1201,25 +1220,25 @@
     "j8_sim_swing_90deg": [],
     "max_shell_overlap_mm3": 0.0
   },
-  "total_printed_mass_asa_g": 8.87,
+  "total_printed_mass_asa_g": 8.86,
   "printed_parts": {
     "01_front_shell_terracotta": {
       "file": "01_front_shell_terracotta.stl",
-      "triangles": 33596,
-      "vertices": 16796,
+      "triangles": 32240,
+      "vertices": 16120,
       "watertight": true,
       "is_winding_consistent": true,
       "body_count": 1,
       "open_edges": 0,
       "non_manifold_edges": 0,
-      "volume_mm3": 2689.59,
+      "volume_mm3": 2695.77,
       "bbox_mm": [
-        46.96,
+        43.25,
         65.9,
         6.2
       ],
       "bbox_min_mm": [
-        -3.91,
+        -0.2,
         -5.45,
         -0.0
       ],
@@ -1235,14 +1254,14 @@
     },
     "02_rear_shell_terracotta": {
       "file": "02_rear_shell_terracotta.stl",
-      "triangles": 56932,
-      "vertices": 28416,
+      "triangles": 57988,
+      "vertices": 28946,
       "watertight": true,
       "is_winding_consistent": true,
       "body_count": 1,
       "open_edges": 0,
       "non_manifold_edges": 0,
-      "volume_mm3": 5407.29,
+      "volume_mm3": 5399.93,
       "bbox_mm": [
         47.45,
         65.9,
@@ -1261,7 +1280,7 @@
       "stl": "cad/stl/02_rear_shell_terracotta.stl",
       "ams_slot": 1,
       "color_key": "terracotta",
-      "mass_asa_g": 5.79
+      "mass_asa_g": 5.78
     },
     "03_rear_belly_inlay_cream": {
       "file": "03_rear_belly_inlay_cream.stl",

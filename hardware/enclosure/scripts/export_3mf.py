@@ -225,11 +225,12 @@ def build_3mf():
         "brim_width": "5",
         "notes": (
             "Slim Option B (38.00x55.40x14.00mm, 0.24mm 2-layer inlays). Build-plate-only snug supports "
-            "support exterior elevated S1..S4 fastener bosses (Z_bed=1.30 mm front / 1.55 mm rear) & SW "
-            "lanyard lug (Z_bed=3.30 mm rear) while all internal cavities (CAM1 turret, MK1 L-boss, SPK1 "
-            "horn, BT1/M1 cradles, coax guides) print 100% support-free; ENC-05 co-prints flush (ID 8.24 mm "
-            "> D8.16 mm quartz seat) for top-in +Z HW-03 install. Preheat bed 100C x 15-20min to ~50C chamber; "
-            "slow-cool <45C; carbon filter + vent VOCs."
+            "support exterior elevated S1..S4 fastener bosses (Z_bed=1.30 mm front / 1.40 mm rear) & SW "
+            "lanyard lug (Z_bed=3.63 mm rear; 100% on ENC-02) while all internal cavities (CAM1 turret, "
+            "MK1 L-boss, SPK1 horn, BT1/M1 cradles, coax guides, SW3 drop-in gate & ENC-01 closure tongue) "
+            "print 100% support-free; ENC-05 co-prints flush (ID 8.24 mm > D8.16 mm quartz seat) for "
+            "top-in +Z HW-03 install. Preheat bed 100C x 15-20min to ~50C chamber; slow-cool <45C; "
+            "carbon filter + vent VOCs."
         ),
     }
 

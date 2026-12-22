@@ -3,13 +3,13 @@
 
 Authoritative contract: charm-rev-a1b-slim-b/v6 + Rev A.1c 8L PCB (main @ f44ca05).
   - Outer pebble core: EXACT 38.00 x 55.40 x 14.00 mm (X=[-0.20, 37.80], Y=[-0.20, 55.20],
-    CORNER_R = 2.80 mm, REAR_WALL = 1.05 mm, INNER_Z = 12.95 mm, SPLIT_Z = PCB_Z_F = 4.15 mm,
-    PCB_Z_B = 5.15 mm; front PCB_Z_F - DISP_SE_TOUCH_FPC.z2 = 1.330 mm gives 0.190 mm real B-Rep
-    clearance to U34 SOT-363 and +0.140 mm col_B6 3-sigma RSS including 0.05+/-0.03 mm solder!).
+    CORNER_R = 2.80 mm, REAR_WALL = 1.05 mm, INNER_Z = 12.95 mm, SPLIT_Z = PCB_Z_F = 4.17 mm,
+    PCB_Z_B = 5.17 mm; front PCB_Z_F - DISP_SE_TOUCH_FPC.z2 = 1.350 mm gives +0.210 mm real B-Rep
+    clearance to U34 SOT-363 and +0.160 mm col_B6 3-sigma RSS / +0.010 mm WC incl. 0.05+/-0.03 solder!).
   - Rev A.1c 8L JLC08101H-3313 PCB: 35.10 x 52.50 x 1.00 mm (X=[1.25, 36.35], Y=[1.25, 53.75],
     R = 1.00 mm corners), dropped into 0.270 mm/side + 0.270 mm 4-corner-relief pocket (1.18 mm
     straight / 1.035 mm 45-deg walls), clamped on 7 bare-perimeter rigid front datum shelves
-    (Z=4.14) + 5 rear hold-downs (Z=5.17, ME-09; nw_north X=[14.35, 15.55] clears U12 by 0.35 mm).
+    (Z=4.16) + 5 rear hold-downs (Z=5.19, ME-09; nw_north X=[14.35, 15.55] clears U12 by 0.35 mm).
   - Real 253-solid populated Rev A.1c PCB STEP (hardware/kicad/fab/charm-rev-a1.step) imported
     directly for fail-closed OpenCASCADE B-Rep boolean interference verification (0.000 mm^3).
   - ZERO NFC geometry (U11, J_NFC1, J_NFC2, L_NFC1 completely eliminated — closes ME-03).
@@ -17,23 +17,26 @@ Authoritative contract: charm-rev-a1b-slim-b/v6 + Rev A.1c 8L PCB (main @ f44ca0
       * P1-1 / ME-01: PCB pocket 0.270 mm/side + 0.270 mm at all 4 corners (R=1.27 concentric w/ PCB
         R=1.00), J1 through-port clears STEP J1_usbc by >=0.250 mm on all faces (0 thin blind wall),
         nw_north pulled to X<=15.55 (+0.350 mm clear of U12 body).
-      * P2-3 / P2-M5: J1 USB-C (MC-109-C16-EP16) true J1_Z_CENTER = 5.13 mm (Z=[3.55, 6.71]) +
-        12.80 x 7.40 x 0.55 mm USB-C overmold relief (floor Y=54.65 -> exact 0.500 mm standoff to
-        C22374573 datasheet mouth Y=54.150; 0.735 mm to shorter gen_3dmodels.py STEP box Y=53.915).
+      * P2-3 / P2-M5: J1 USB-C (MC-109-C16-EP16) true J1_Z_CENTER = 5.15 mm (Z=[3.57, 6.73]) +
+        12.80 x 7.40 x 0.50 mm USB-C overmold relief (floor Y=54.70 -> 0.550 mm standoff to
+        C22374573 datasheet mouth Y=54.150, 0.850 mm main wall & 0.680 mm local PCB-Z flank wall;
+        0.785 mm to shorter gen_3dmodels.py STEP box Y=53.915).
       * P2-4 / ME-02: SW3 (K3-1311S-F1 @ B.Cu (33.70, 30.85)) female-slotted captive ENC-10 slider cap
         with >=0.95 mm nub flanks, +/-2.00 mm track, +0.32/-Z & +0.70/+Z positive capture lips,
-        0.180 mm running Z clearance on BOTH -Z and +Z, and an integral support-free ENC-02 inboard
-        guide rail (0.140 mm capture gap, eliminating the 0.71 mm uncontrolled float).
+        +/-0.180 mm inner-track & +/-0.150 mm outer-slot Z clearance on BOTH -Z and +Z, integral
+        support-free ENC-02 inboard guide rail (0.140 mm capture gap), and zero-force straight +Z
+        split-line drop-in gate on ENC-02 closed positively by mating ENC-01 closure tongue.
       * P2-1 / ME-04 / Slim B: BT1 (EEMB LP402535-PCM 320 mAh nom / 300 mAh min, UL 1642 & UL/IEC
         62133-2 MH20555, 4.00 nom / 4.30 max / 4.73 mm EOL +10%, 25.5 x 36.0/37.0 mm) anchored to U3
-        shield via HW-04 (0.13 mm Kapton + 3M 9448HK PSA) with 0.00 mm Z-foam above BT1 (+0.500 nom /
-        +0.295 RSS / +0.050 mm linear WC free-air swell gap at 4.73 mm EOL!) + HW-05 2x0.50 mm stacked
-        (=1.00 mm) B0BRC2CX72 lateral west Poron strip (30.0-37.0% real B-Rep lateral compression!) +
-        HW-05b 3x0.50 mm stacked (=1.50 mm) south overhang support pad under HW-04 over J8 (32.7%
-        compressed in 1.01 mm void, 0.00 mm Z-stack penalty, lifts with BT1) + M1 (LD0832AA-0099F
-        D8.0x3.25 mm coin LRA, 3.70 mm w/ PSA+foam) in raised D8.30 mm ID rear-lid cradle at (32.275, 23.50).
+        shield via HW-04 (0.13 mm Kapton + 3M 9448HK PSA) with 0.00 mm Z-foam above BT1 (+0.480 nom /
+        +0.275 RSS / +0.030 mm linear WC free-air swell gap at 4.73 mm EOL!) + HW-05 2x0.50 mm stacked
+        (=1.00 mm, 2-3 butt-joined B0BRC2CX72 segments) lateral west Poron strip (30.0-37.0% real
+        B-Rep lateral compression!) + HW-05b 3x0.50 mm stacked (=1.50 mm) south overhang support pad
+        under HW-04 over J8 (32.7% compressed in 1.01 mm void, 0.00 mm Z-stack penalty, lifts with BT1)
+        + M1 (LD0832AA-0099F D8.0x3.25 mm coin LRA, 3.70 mm w/ PSA+foam) in raised D8.30 mm ID rear-lid
+        cradle at (32.275, 23.50).
       * P2-2 / ME-05: DISP1 (DO0180FMST08) flush 1.55 mm CG+PSA seat, >=0.85 mm front bezel ledges,
-        PCB_Z_F=4.15 mm gives 0.190 mm real B-Rep gap to U34 & +0.140 mm col_B6 RSS w/ 0.05+/-0.03 solder.
+        PCB_Z_F=4.17 mm gives +0.210 mm real B-Rep gap to U34 & +0.160 RSS / +0.010 WC on col_B6 w/ solder.
       * ME-06 / P3-2: CAM1 (OV5640-FF @ (6.55, 6.55)) flush behind HW-03 quartz at Z=[13.00..14.00] +
         ENC-06 stepped square-to-round positive retention flange + turret raised to Z>=8.00 (+0.15 mm
         clear of SPK1 Z=7.85, fixing P3-2) + 5.2x5.2 mm HW-07 4.76 mm Poron cushion (12.4% deflection).
@@ -47,7 +50,7 @@ Authoritative contract: charm-rev-a1b-slim-b/v6 + Rev A.1c 8L PCB (main @ f44ca0
         (0.70 mm compressed = 30.0% on 2x 0.50 mm stacked = 1.00 mm B0BRC2CX72 Poron, 0.80 mm land) +
         15x D1.20 mm grille holes; MK1 (ICS-43434 @ (12.62, 3.30), port (12.62, 2.59)) sealed D0.80 mm
         north-wall L-tunnel + 1x 0.50 mm B0BRC2CX72 Poron coupler ring (D2.70/D0.84, south flat Y=3.48
-        giving 0.47 mm south web, 20.0% compressed into 0.40 mm gap Z=[5.15..5.55]).
+        giving 0.47 mm south web, 24.0% compressed into 0.38 mm gap Z=[5.17..5.55]).
       * ME-13..ME-19: 0.24 mm (2x0.12 mm layer) flush cosmetic inlays (>=0.81 mm rear backing),
         captive SW1/2/4 caps, >=1.50 mm lanyard wall, 4x shear dowels, J_BT1+RT1 bay, J8 90-deg swing.
 
@@ -99,7 +102,7 @@ SPLIT_Z = 4.17                            # Front bezel [0.00..4.17] / Rear cup 
 CORNER_R = 2.80
 
 CAV_X1, CAV_Y1, CAV_X2, CAV_Y2 = 0.98, 0.98, 36.62, 54.02  # 1.18 mm structural walls; 0.270 mm/side PCB clearance!
-CAV_MAIN_Y2 = 53.85        # Above/below PCB-Z, keeps 0.80 mm solid wall behind J1 overmold relief (Y=54.65)!
+CAV_MAIN_Y2 = 53.85        # Above/below PCB-Z, keeps 0.850 mm solid wall behind J1 overmold relief (Y=54.70)!
 CAV_CORNER_R = 1.62        # Concentric w/ CORNER_R=2.80 -> exact 1.180 mm 45-deg main corner wall!
 CAV_PCB_CORNER_R = 1.27    # Concentric w/ PCB R=1.00 @ (2.25,2.25) -> 0.270 mm corner clear & 1.035 mm 45-deg wall!
 
@@ -127,7 +130,7 @@ J1_Z_CENTER = 5.15
 J1_Z_SPAN = (round(PCB_Z_B - 1.60, 3), round(PCB_Z_B + 1.56, 3))  # (3.57, 6.73)
 J1_APERTURE_WH = (9.44, 3.66)
 J1_OVERMOLD_WH = (12.80, 7.40)
-J1_OVERMOLD_DEPTH = 0.55   # Y=[54.65, 55.20]: 0.80 mm solid wall to Y=53.85 & exact 0.500 mm standoff to C22374573 mouth (54.150)!
+J1_OVERMOLD_DEPTH = 0.50   # Y=[54.70, 55.20]: 0.850 mm main wall (0.680 mm local PCB-Z flank wall) & 0.550 mm standoff to C22374573 mouth (54.150)!
 
 # East-edge switches (SW1/SW2/SW4 EVQP7C01P, SW3 K3-1311S-F1)
 SW_TACT_Z = 5.86           # Rev A.1c STEP stem Z=[5.44, 6.29] (center 5.865)
@@ -443,7 +446,7 @@ def load_wave2_pcb_step(step_path: pathlib.Path = PCB_STEP_PATH) -> dict:
     raw_z_mid = 0.5 * (raw_pb.min.Z + raw_pb.max.Z)  # +0.4550 mm for [0.000, 0.910] core
     # rotate(Axis.X, 180) maps (x, y, z) -> (x, -y, -z); Rev A.1b STEP uses Y-up (-y_kicad),
     # so rotate(X, 180) restores +y_kicad and flips +Z (F.Cu) to -Z (front glass), then +z_shift
-    # aligns PCB midpoint to PCB_Z_MID = 4.500 mm (exact F.Mask=4.0000, B.Mask=5.0000).
+    # aligns PCB midpoint to PCB_Z_MID = 4.670 mm (exact F.Mask=4.1700, B.Mask=5.1700).
     z_shift = round(PCB_Z_MID + raw_z_mid, 4)
 
     loc = bd.Location((0.0, 0.0, z_shift))
@@ -865,7 +868,7 @@ def build_offboard_and_harnesses(datums: dict) -> tuple[dict, dict, dict]:
     hw06_i = box_at(sx - 6.10, sy - 2.80, 7.75, sx + 6.10, sy + 2.80, 8.65)
     parts["hw06_spk1_foam_ring"] = (single_solid(hw06_o - hw06_i, "hw06_ring"), "poron", "hardware")
 
-    # 4.4 HW-09 MK1 closed-cell Poron ring (1x 0.50 mm B0BRC2CX72 sheet, compressed 20.0% into 0.40 mm gap Z=[5.15, 5.55])
+    # 4.4 HW-09 MK1 closed-cell Poron ring (1x 0.50 mm B0BRC2CX72 sheet, compressed 24.0% into 0.38 mm gap Z=[5.17, 5.55])
     #     sealing ENC-02 north D0.80 mm L-tunnel to bare B.Cu around (12.62, 2.59).
     #     P3-8: D2.70 OD / D0.84 ID (r=0.42 matching D0.80 NPTH) + south flat Y=3.48 -> 0.47 mm south web (+0.07 mm clear of SPK1 Y=3.55).
     hw09 = single_solid(
@@ -1025,7 +1028,7 @@ def build_offboard_and_harnesses(datums: dict) -> tuple[dict, dict, dict]:
     verify["sw3_f1_stem_nom_2p0mm"] = box_at(35.05, sw3["y"] - 0.65, SW3_Z - 0.55, 37.05, sw3["y"] + 0.65, SW3_Z + 0.55)
     verify["sw3_f1_stem_wc_2p2mm"] = box_at(35.05, sw3["y"] - 0.70, SW3_Z - 0.58, 37.25, sw3["y"] + 0.70, SW3_Z + 0.58)
 
-    # Full 1.0000 mm mask-to-mask PCB gauge (X=[1.25,36.35], Y=[1.25,53.75], R=1.00, Z=[4.15,5.15])
+    # Full 1.0000 mm mask-to-mask PCB gauge (X=[1.25,36.35], Y=[1.25,53.75], R=1.00, Z=[4.17,5.17])
     px1, py1, px2, py2 = datums["pcb_bbox_xy"]
     cx1, cy1, cx2, cy2 = datums["cam1_cutout_xy"]
     nx1, ny1, nx2, ny2 = datums["j1_notch_xy"]
@@ -1099,9 +1102,15 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
     )
 
     # Signature Bronto Tail Lanyard Lug (SW hip, 0 metal — >=1.50 mm solid structural wall around D2.20 bore, ME-14)
-    tail_lug = rounded_rect_prism(-4.40, 41.20, 1.20, 48.80, 2.40, 4.15, 10.35)
-    tail_lug = tail_lug.fillet(0.65, [e for e in tail_lug.edges() if e.center().Z < 4.20 or e.center().Z > 10.30])
-    tail_lug = cut_clean(tail_lug, cyl_z(-1.80, 45.00, 1.10, 3.55, 10.95), "lanyard_bore", require_cut=True)
+    # Anchored strictly at Z_min = SPLIT_Z (4.17..10.37) so 100% of tail_lug lives on ENC-02 with zero ENC-01 foil wafer!
+    tail_z1, tail_z2 = SPLIT_Z, round(SPLIT_Z + 6.20, 2)
+    tail_lug = rounded_rect_prism(-4.40, 41.20, 1.20, 48.80, 2.40, tail_z1, tail_z2)
+    tail_lug = tail_lug.fillet(
+        0.65, [e for e in tail_lug.edges() if e.center().Z < tail_z1 + 0.05 or e.center().Z > tail_z2 - 0.05]
+    )
+    tail_lug = cut_clean(
+        tail_lug, cyl_z(-1.80, 45.00, 1.10, tail_z1 - 0.60, tail_z2 + 0.60), "lanyard_bore", require_cut=True
+    )
 
     full_outer = core_outer
     for lug_name, lug in [
@@ -1114,8 +1123,9 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
         full_outer = fuse_connected(full_outer, lug, lug_name)
 
     # 5.2 Primary Internal Cavities (P1-1: 0.270 mm/side & 0.270 mm 4-corner PCB clearance, 1.18 mm walls, 1.035 mm 45-deg walls!)
-    # Main cavity Z=[2.70, INNER_Z] (south wall Y=53.85 above/below PCB-Z -> 0.80 mm solid wall behind J1 relief Y=54.65!)
-    # + PCB insertion pocket Z=[3.90, 5.30] (X=[0.98,36.62], Y=[0.98,54.02], R=1.27 concentric w/ PCB R=1.00 @ (2.25,2.25) -> 0.270 mm!).
+    # Main cavity Z=[2.70, INNER_Z] (south wall Y=53.85 above/below PCB-Z -> 0.850 mm solid wall behind J1 relief Y=54.70!)
+    # + PCB insertion pocket Z=[3.90, 5.30] (X=[0.98,36.62], Y=[0.98,54.02], R=1.27 concentric w/ PCB R=1.00 @ (2.25,2.25) -> 0.270 mm;
+    #   local 1.40 mm PCB-Z flank band beside J1 stadium maintains 0.680 mm solid wall to Y=54.70!).
     cav_main = rounded_rect_prism(CAV_X1, CAV_Y1, CAV_X2, CAV_MAIN_Y2, CAV_CORNER_R, 2.70, INNER_Z)
     cav_pcb_corners = rounded_rect_prism(CAV_X1, CAV_Y1, CAV_X2, CAV_Y2, CAV_PCB_CORNER_R, 3.90, 5.30)
 
@@ -1145,9 +1155,11 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
     cam_trim_pocket_r = 5.00 # D10.00 mm outer ring groove r=[4.08..5.00], Z=[13.20..14.00] (1.05 mm floor to 12.15)
     cav_cam_trim = cyl_z(cam_cx, cam_cy, cam_trim_pocket_r, 13.20, OUTER_Z + 0.50)
 
-    # J1 USB-C true C22374573 cutout (J1_Z_CENTER=5.13, 9.44x3.66) + full-through STEP clearance (P1-1: >=0.250 mm clear
-    # of J1_usbc on all faces, zero thin blind wall!) + 12.80x7.40x0.55 mm overmold relief (P2-3: Y=54.65 -> exact 0.500 mm
-    # standoff to true C22374573 datasheet mouth Y=54.150; 0.735 mm to shorter gen_3dmodels.py STEP box Y=53.915).
+    # J1 USB-C true C22374573 cutout (J1_Z_CENTER=5.15, 9.44x3.66) + full-through STEP clearance (P1-1: >=0.250 mm clear
+    # of J1_usbc on all faces, zero thin blind wall; Z_max=7.70 opens +0.71 mm above stadium solely to clear the taller
+    # gen_3dmodels.py J1 placeholder Z_max=7.45 by 0.250 mm) + 12.80x7.40x0.50 mm overmold relief (P2-3: Y=54.70 ->
+    # 0.550 mm standoff to C22374573 datasheet mouth Y=54.150, 0.850 mm main wall & 0.680 mm local PCB-Z flank wall;
+    # 0.785 mm to shorter gen_3dmodels.py STEP box Y=53.915).
     cav_j1_inner = stadium_prism_y(j1_x, 53.40, CORE_Y2 + 0.60, J1_Z_CENTER, J1_APERTURE_WH[0], J1_APERTURE_WH[1])
     cav_j1_step_clear = box_at(j1_x - 4.72, 53.40, 4.00, j1_x + 4.72, CORE_Y2 + 0.60, 7.70)
     cav_j1_relief = stadium_prism_y(
@@ -1225,10 +1237,39 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
     ):
         hollow = cut_clean(hollow, cut, cname, require_cut=True)
 
-    # 5.3 Split into ENC-01 Front Bezel [0..4.00] and ENC-02 Deep Rear Cup [4.00..13.85]
-    # Unbroken 1.15 mm perimeter wall at SPLIT_Z + 4x D4.36 mm integral boss shear dowels (zero <0.80 mm seam lip!)
+    # 5.3 Split into ENC-01 Front Bezel [0..4.17] and ENC-02 Deep Rear Cup [4.17..14.00]
+    # Unbroken 1.18 mm perimeter wall at SPLIT_Z + 4x D4.36 mm integral boss shear dowels (zero <0.80 mm seam lip!)
     front_shell = cut_clean(hollow, box_at(-15.0, -15.0, SPLIT_Z, 55.0, 75.0, OUTER_Z + 5.0), "split_front", True)
     rear_shell = cut_clean(hollow, box_at(-15.0, -15.0, -5.0, 55.0, 75.0, SPLIT_Z), "split_rear", True)
+
+    # 5.3b R1 P1-1: Split-line straight +Z drop-in gate for standalone ENC-10 (SW3 slider) into ENC-02 +
+    #      matching positive closure tongue on ENC-01!
+    #      - On ENC-02, open track [35.60..37.00] x sw3_y+/-5.40 & nub gate [36.90..CORE_X2+0.60] x sw3_y+/-1.85
+    #        down to SPLIT_Z=4.17 -> ENC-10 drops straight +Z at center detent with >=0.14 mm clearance & 0.000 mm^3
+    #        interference (zero snap-fit flex across ASA Z-layers!), 100% support-free (open at top of face-down print!).
+    #      - On ENC-01, fuse mating closure tongue (1.14 mm base [36.66..37.80, Z=3.80..5.20] + 0.80 mm outer lip
+    #        [37.00..37.80, Z=5.15..5.70], width Y=sw3_y+/-1.73 -> 0.12 mm/side Y slip fit to ENC-02, 0.31 mm clear
+    #        of PCB X=36.35, 0.180 mm Z clear to ENC-10 keeper, 0.150 mm Z clear to ENC-10 nub, prints straight +Z
+    #        support-free on ENC-01!). Closes the split-line gate flush to Z=5.70 for full 6-DOF capture!
+    rear_shell = cut_clean(
+        rear_shell,
+        box_at(35.60, sw3_y - 5.40, SPLIT_Z - 0.05, 37.00, sw3_y + 5.40, 5.25),
+        "sw3_dropin_track_gate",
+        require_cut=True,
+    )
+    rear_shell = cut_clean(
+        rear_shell,
+        box_at(36.90, sw3_y - 1.85, SPLIT_Z - 0.05, CORE_X2 + 0.60, sw3_y + 1.85, 5.75),
+        "sw3_dropin_nub_gate",
+        require_cut=True,
+    )
+    sw3_closure_tongue = single_solid(
+        box_at(36.66, sw3_y - 1.73, 3.80, CORE_X2, sw3_y + 1.73, 5.20).fuse(
+            box_at(37.00, sw3_y - 1.73, 5.15, CORE_X2, sw3_y + 1.73, 5.70)
+        ),
+        "sw3_closure_tongue",
+    )
+    front_shell = fuse_connected(front_shell, sw3_closure_tongue, "sw3_closure_tongue", min_gain_mm3=4.0)
 
     # 5.4 Integral Bare-Perimeter Rigid PCB Datum Shelves (ENC-01) & Hold-Down Columns (ENC-02) — closes ME-09 + P2-2
     for sname, x1, y1, x2, y2, z_bot in FRONT_PCB_DATUM_SHELVES:
@@ -1283,8 +1324,8 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
     )
 
     # B. MK1 Sealed Acoustic L-Tunnel Boss (P1-M1 + P3-8: D0.80 mm FDM-printable bore -> 0.63-0.75 mm printed bore;
-    #    MK1_DUCT_Z=6.80 gives 0.85 mm >= 0.80 mm solid floor [5.55..6.40] below D0.80 mm duct; 0.40 mm gap Z=[5.15..5.55]
-    #    compresses 1x 0.50 mm B0BRC2CX72 Poron ring 20.0%; south face Y=3.48 gives +0.07 mm clear to SPK1 Y=3.55!)
+    #    MK1_DUCT_Z=6.80 gives 0.85 mm >= 0.80 mm solid floor [5.55..6.40] below D0.80 mm duct; 0.38 mm gap Z=[5.17..5.55]
+    #    compresses 1x 0.50 mm B0BRC2CX72 Poron ring 24.0%; south face Y=3.48 gives +0.07 mm clear to SPK1 Y=3.55!)
     mk1_boss = rounded_rect_prism(mk1_px - 1.45, 0.85, mk1_px + 1.45, 3.48, 0.80, 5.55, INNER_Z + 0.15)
     rear_shell = fuse_connected(rear_shell, mk1_boss, "mk1_sealed_boss", min_gain_mm3=15.0)
     rear_shell = cut_clean(
@@ -1434,7 +1475,7 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
     # ENC-07/08/09 Captive Side Tactile Button Caps (closes ME-13 + R1 P0):
     #   - cap_pill X=[36.68..38.45] (1.77 mm solid), Z=[5.60..7.30] (+0.06 mm pre-gap to X=36.62 EVQP7C01P stem)
     #   - cap_flange X=[36.06..36.92] (0.86 mm >= 0.80 mm solid X!), Z=[6.68..8.30] (+0.14 mm above SW1/2/4 body
-    #     Z=6.54 & +1.53 mm above PCB Z=5.15) -> 0.59 mm full unobstructed -X stem compression!
+    #     Z=6.54 & +1.51 mm above PCB Z=5.17) -> 0.59 mm full unobstructed -X stem compression!
     btn_parts: dict[str, tuple[bd.Solid, str, int, bool]] = {}
     for bname, _, sy, blen, fpad, bcol, slot in btn_defs:
         cap_pill = stadium_prism_x(36.68, CORE_X2 + 0.65, sy, sw_slot_z_ctr, blen, 1.70)
@@ -1527,8 +1568,12 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
         "j1_overmold_relief_wh_mm": list(J1_OVERMOLD_WH),
         "j1_overmold_relief_depth_mm": J1_OVERMOLD_DEPTH,
         "j1_overmold_relief_floor_y_mm": round(CORE_Y2 - J1_OVERMOLD_DEPTH, 3),
+        "j1_main_relief_wall_mm": round((CORE_Y2 - J1_OVERMOLD_DEPTH) - CAV_MAIN_Y2, 3),
+        "j1_flank_pcb_groove_wall_mm": round((CORE_Y2 - J1_OVERMOLD_DEPTH) - CAV_Y2, 3),
         "j1_standoff_to_datasheet_mouth_mm": round((CORE_Y2 - J1_OVERMOLD_DEPTH) - (fps["J1"]["y"] + 7.25), 3),
         "j1_standoff_to_step_placeholder_mm": round((CORE_Y2 - J1_OVERMOLD_DEPTH) - 53.915, 3),
+        "front_shell_min_x_mm": round(front_shell.bounding_box().min.X, 3),
+        "lanyard_z_span_mm": [tail_z1, tail_z2],
         "cam1_quartz_z_span_mm": [13.00, OUTER_Z],
         "cam1_quartz_stop_shelf_z_mm": round(12.98 - 12.15, 2),
         "cam1_quartz_stop_lip_radial_mm": round(4.00 - cam_bore_r, 2),
@@ -1551,7 +1596,10 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
         "sw3_track_free_travel_mm": round(7.25 - 5.25, 2),
         "sw3_track_z_clear_minus_mm": round(5.38 - 5.20, 3),
         "sw3_track_z_clear_plus_mm": round(8.78 - 8.60, 3),
+        "sw3_outer_slot_z_clear_minus_mm": round(5.85 - 5.70, 3),
+        "sw3_outer_slot_z_clear_plus_mm": round(7.90 - 7.75, 3),
         "sw3_inboard_rail_gap_mm": round(35.80 - 35.66, 3),
+        "sw3_closure_tongue_slip_y_mm": round(1.85 - 1.73, 3),
         "sw3_nub_min_wall_mm": round(min(0.5 * (3.40 - 1.50), 7.75 - 6.53, (CORE_X2 + 0.90) - 37.45), 2),
         "sw3_cap_retention_z_bot_mm": round(5.70 - 5.38, 2),
         "sw3_cap_retention_z_top_mm": round(8.60 - 7.90, 2),
@@ -1668,10 +1716,11 @@ def compute_z_stackup_audit() -> dict:
     """Compute honest Nominal, RSS (3-sigma), and full linear Worst-Case Z-stackup along every Slim Option B column.
 
     ZERO masking: `all_columns_pass_nom`, `all_columns_pass_rss`, and `all_columns_pass_wc` are computed
-    strictly from `> 0` across all 14 columns. In Rev A.1c (`PCB_Z_F=4.15`, `PCB_Z_B=5.15`, `INNER_Z=12.95`,
-    `OUTER_Z=14.00`), ALL 14/14 columns — including `col_B6` (`DISP_SE_TOUCH_FPC` over `U34` SOT-363:
-    `+0.380 nom / +0.192 RSS / +0.070 WC`) and all 4 BT1 LP402535-PCM columns through `+10% EOL max 4.73 mm`
-    with `0.00 mm` Z-foam — pass Nominal, 3-sigma RSS, AND full linear Worst-Case (`> 0`).
+    strictly from `> 0` across all 14 columns. In Rev A.1c (`PCB_Z_F=4.17`, `PCB_Z_B=5.17`, `INNER_Z=12.95`,
+    `OUTER_Z=14.00`), ALL 14/14 columns — including `col_B6` (`DISP_SE_TOUCH_FPC` over `U34` SOT-363 w/
+    0.05+/-0.03 solder: `+0.350 nom / +0.160 RSS / +0.010 WC`) and all 4 BT1 LP402535-PCM columns through
+    `+10% EOL max 4.73 mm` with `0.00 mm` Z-foam (`+0.480 nom / +0.275 RSS / +0.030 WC`) — pass Nominal,
+    3-sigma RSS, AND full linear Worst-Case (`> 0`).
     """
     def _margin(budget_nom: float, stack_nom: float, tols: list[float], *, expect_wc_pass: bool = True) -> dict:
         nom = round(budget_nom - stack_nom, 3)
@@ -1696,11 +1745,11 @@ def compute_z_stackup_audit() -> dict:
             "pass": (nom > 0 and rss > 0),
         }
 
-    # Slim Option B rear cavity (B.Cu 5.15 -> INNER_Z 12.95 = 7.800 mm clear; 0.00 mm NFC, 0.00 mm BT1 Z-foam!):
+    # Slim Option B rear cavity (B.Cu 5.17 -> INNER_Z 12.95 = 7.780 mm clear; 0.00 mm NFC, 0.00 mm BT1 Z-foam!):
     #   6 non-battery rigid tols: PCB_Z_F datum 0.08, 8L PCB 0.10, U3 0.10, solder 0.03, HW-04 0.02, INNER_Z 0.12
     #   (sum = 0.450 mm, RSS = 0.208 mm).
     rigid_6_tols = [0.08, 0.10, 0.10, 0.03, 0.02, 0.12]
-    rear_budget = INNER_Z - PCB_Z_B    # 7.800 mm
+    rear_budget = INNER_Z - PCB_Z_B    # 7.780 mm
     u3_plus_hw04 = 2.40 + 0.04 + 0.13  # 2.570 mm (U3 2.40 + solder 0.04 + HW-04 0.13 mm Kapton + 3M 9448HK PSA)
 
     columns = {
@@ -2266,6 +2315,32 @@ def main() -> None:
         min(_local_distance(ss, offboard["disp1_rear_fpc_and_ft3168"][0]) for (_, ss, _) in u34_cands), 3
     )
     sw3_cap_rear_clear = round(_local_distance(sw3_cap_s, rear_s, pad=1.0), 3)
+    sw3_cap_front_clear = round(_local_distance(sw3_cap_s, front_s, pad=1.0), 3)
+    #   - R1 P1-1: Fail-closed multi-step rigid-body +Z drop-in insertion of ENC-10 into ENC-02 (center detent dy=0)
+    sw3_insert_steps_dz = (-6.0, -5.0, -4.0, -3.0, -2.0, -1.5, -1.0, -0.5, -0.25, 0.0)
+    sw3_insert_max_ov = round(
+        max(
+            boolean_overlap_volume(sw3_cap_s.moved(bd.Location((0.0, 0.0, dz))), rear_s)
+            for dz in sw3_insert_steps_dz
+        ),
+        6,
+    )
+    #   - R1 P1-1: Fail-closed closed-shell 6-DOF capture across -1.70, 0.0, +1.70 mm detents (ENC-01 + ENC-02)
+    sw3_retain_min_vols = {}
+    for axis_name, delta in [
+        ("minus_x", (-0.30, 0.0, 0.0)),
+        ("plus_x",  (0.30, 0.0, 0.0)),
+        ("minus_z", (0.0, 0.0, -0.35)),
+        ("plus_z",  (0.0, 0.0, 0.35)),
+    ]:
+        min_v = min(
+            boolean_overlap_volume(sw3_cap_s.moved(bd.Location((delta[0], dy + delta[1], delta[2]))), rear_s)
+            + boolean_overlap_volume(sw3_cap_s.moved(bd.Location((delta[0], dy + delta[1], delta[2]))), front_s)
+            for dy in (-SW3_TRAVEL_WC, 0.0, SW3_TRAVEL_WC)
+        )
+        sw3_retain_min_vols[axis_name] = round(min_v, 4)
+    #   - R1 P1-2: Fail-closed zero tail-lug foil wafer on ENC-01 (front_shell min X must equal CORE_X1 = -0.200 mm!)
+    front_min_x = round(front_s.bounding_box().min.X, 3)
     if (
         pcb_0p20_ov > 1e-4
         or u12_min_clear < 0.30
@@ -2273,13 +2348,19 @@ def main() -> None:
         or j1_nom_clear < 0.15
         or u34_fpc_clear < 0.18
         or sw3_cap_rear_clear < 0.12
+        or sw3_cap_front_clear < 0.12
+        or sw3_insert_max_ov > 1e-5
+        or min(sw3_retain_min_vols.values()) < 0.05
+        or front_min_x < CORE_X1 - 0.01
         or dfm["corner_wall_45deg_pcb_z_mm"] < 0.80
         or dfm["mk1_poron_south_web_mm"] < 0.45
     ):
         raise RuntimeError(
             f"Rev A.1c clearance audit failed: pcb_0p20_ov={pcb_0p20_ov}, u12={u12_min_clear}, "
             f"j1_step={j1_step_clear}, j1_nom={j1_nom_clear}, u34_fpc={u34_fpc_clear}, "
-            f"sw3_cap={sw3_cap_rear_clear}, corner45={dfm['corner_wall_45deg_pcb_z_mm']}, "
+            f"sw3_rear={sw3_cap_rear_clear}, sw3_front={sw3_cap_front_clear}, "
+            f"sw3_insert_ov={sw3_insert_max_ov}, sw3_retain={sw3_retain_min_vols}, "
+            f"front_min_x={front_min_x}, corner45={dfm['corner_wall_45deg_pcb_z_mm']}, "
             f"mk1_web={dfm['mk1_poron_south_web_mm']}"
         )
     dfm["rev_a1c_clearance_audit"] = {
@@ -2289,6 +2370,10 @@ def main() -> None:
         "j1_datasheet_nom_to_shell_min_clear_mm": j1_nom_clear,
         "u34_step_to_disp1_se_touch_fpc_mm": u34_fpc_clear,
         "sw3_cap_to_rear_shell_min_clear_mm": sw3_cap_rear_clear,
+        "sw3_cap_to_front_shell_min_clear_mm": sw3_cap_front_clear,
+        "sw3_rigid_insertion_max_overlap_mm3": sw3_insert_max_ov,
+        "sw3_closed_6dof_min_retain_mm3": sw3_retain_min_vols,
+        "front_shell_min_x_mm": front_min_x,
         "corner_wall_45deg_pcb_z_mm": dfm["corner_wall_45deg_pcb_z_mm"],
         "mk1_poron_south_web_mm": dfm["mk1_poron_south_web_mm"],
         "mk1_boss_south_web_mm": dfm["mk1_boss_south_web_mm"],
@@ -2461,8 +2546,9 @@ def main() -> None:
             "key_step_bboxes": w2["key_step_bboxes"],
             "j1_step_note": (
                 "J1 external port is centered on true C22374573 datasheet J1_Z_CENTER=5.15 mm (Z=[3.57,6.73], "
-                "1.60 mm sunken mid-mount; 0.55 mm overmold relief floor @ Y=54.65 gives exact 0.500 mm shell "
-                "standoff to datasheet mouth Y=54.15 and 0.735 mm to simplified STEP placeholder Y_max=53.915); "
+                "1.60 mm sunken mid-mount; 0.50 mm overmold relief floor @ Y=54.70 gives 0.550 mm shell "
+                "standoff to datasheet mouth Y=54.15 (0.850 mm main wall / 0.680 mm local PCB-Z flank wall) "
+                "and 0.785 mm to simplified STEP placeholder Y_max=53.915); "
                 "internal pocket (Y<=54.17, Z=[3.38..7.70]) clears both STEP J1_usbc and datasheet J1 by "
                 ">=0.25 mm on every face with 0.000 mm^3 overlap."
             ),

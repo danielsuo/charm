@@ -283,12 +283,25 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
         # P2-3: USB-C overmold relief floor standoff <= 0.55 mm to true C22374573 datasheet mouth
         self.assertLessEqual(dfm["j1_standoff_to_datasheet_mouth_mm"], 0.55)
         self.assertGreaterEqual(dfm["j1_standoff_to_datasheet_mouth_mm"], 0.40)
-        # P2-4: ENC-10 SW3 slider Z clearance >= 0.15 mm on BOTH -Z and +Z + inboard capture rail eliminating float
+        self.assertGreaterEqual(dfm["j1_main_relief_wall_mm"], 0.80)
+        self.assertGreaterEqual(dfm["j1_flank_pcb_groove_wall_mm"], 0.65)
+        # P2-4 + R1 P1-1: ENC-10 SW3 slider Z clearance >= 0.15 mm (track & outer slot), inboard capture rail,
+        # zero-force straight +Z rigid drop-in into ENC-02, and positive closed 6-DOF capture via ENC-01 tongue
         self.assertGreaterEqual(dfm["sw3_track_z_clear_minus_mm"], 0.15)
         self.assertGreaterEqual(dfm["sw3_track_z_clear_plus_mm"], 0.15)
+        self.assertGreaterEqual(dfm["sw3_outer_slot_z_clear_minus_mm"], 0.15)
+        self.assertGreaterEqual(dfm["sw3_outer_slot_z_clear_plus_mm"], 0.15)
         self.assertGreaterEqual(dfm["sw3_inboard_rail_gap_mm"], 0.10)
         self.assertLessEqual(dfm["sw3_inboard_rail_gap_mm"], 0.20)
         self.assertGreaterEqual(rca["sw3_cap_to_rear_shell_min_clear_mm"], 0.12)
+        self.assertGreaterEqual(rca["sw3_cap_to_front_shell_min_clear_mm"], 0.12)
+        self.assertEqual(rca["sw3_rigid_insertion_max_overlap_mm3"], 0.0)
+        for ax in ("minus_x", "plus_x", "minus_z", "plus_z"):
+            self.assertGreater(rca["sw3_closed_6dof_min_retain_mm3"][ax], 0.10, ax)
+        # R1 P1-2: Zero tail-lug foil wafer on ENC-01 (tail_lug Z_min = SPLIT_Z = 4.17 -> 100% on ENC-02!)
+        self.assertGreaterEqual(dfm["front_shell_min_x_mm"], -0.21)
+        self.assertGreaterEqual(rca["front_shell_min_x_mm"], -0.21)
+        self.assertGreaterEqual(dfm["lanyard_z_span_mm"][0], dfm["split_z_mm"] - 1e-4)
         # P3-8: MK1 HW-09 south Poron web widened (0.39 -> >= 0.45 mm, pad/SPK1-limited)
         self.assertGreaterEqual(dfm["mk1_poron_south_web_mm"], 0.45)
 
@@ -548,7 +561,7 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
         assy_md = (ENC_DIR / "ASSEMBLY.md").read_text()
         for iid in ("ENC-01", "ENC-10", "HW-01", "HW-08"):
             self.assertIn(iid, bom_md)
-        for phrase in ("38.00 × 55.40 × 14.00", "M1.6", "$3.95", "$2.65", "$7.59", "8.87 g"):
+        for phrase in ("38.00 × 55.40 × 14.00", "M1.6", "$3.95", "$2.65", "$7.59", "8.86 g"):
             self.assertIn(phrase, bom_md)
             self.assertIn(phrase, docs_bom)
         self.assertIn("38.00 × 55.40 × 14.00", spec_md)
@@ -637,13 +650,38 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
             roof_probe = Pos(38.05, 30.85 + dy, 6.18) * Box(0.50, 1.50, 0.66, align=(Align.CENTER, Align.CENTER, Align.CENTER))
             inter_roof = moved & roof_probe
             self.assertAlmostEqual(sum(abs(x.volume) for x in inter_roof.solids()), abs(roof_probe.volume), delta=1e-3)
-        # Verify P2-4 inboard guide rail stops ENC-10 at -0.25 mm inward push (eliminating 0.71 mm float!)
-        sw3_inward = Pos(-0.25, 0, 0) * sw3_solid
-        inward_hit = max(
-            (0.0 if (sw3_inward & o) is None else sum(abs(x.volume) for x in (sw3_inward & o).solids()))
-            for o in shell_solids if o is not sw3_solid
-        )
-        self.assertGreater(inward_hit, 0.50)
+        # Verify R1 P1-2: ENC-01 front shell carries ZERO overhanging tail-lug foil wafer (min.X == -0.20 mm!)
+        front_solid = [
+            s for s in shell_solids
+            if s.bounding_box().min.Z < 0.05 and s.bounding_box().max.Y > 55.0
+        ][0]
+        rear_solid = [
+            s for s in shell_solids
+            if s.bounding_box().max.Z > 13.90 and s.bounding_box().max.Y > 55.0
+        ][0]
+        self.assertGreaterEqual(front_solid.bounding_box().min.X, -0.21)
+        self.assertLess(rear_solid.bounding_box().min.X, -4.30)
+        # Verify R1 P1-1: ENC-10 drops straight +Z into ENC-02 at center detent with 0.000 mm^3 rigid interference,
+        # and once ENC-01 closes, ENC-10 is positively captured in all 4 transverse axes (-X/+X/-Z/+Z) across +-1.70 mm!
+        # Clip rear/front shells to local SW3 zone (X=[34..40], Y=[22..40], Z=[0..11]) for exact fast B-Rep booleans.
+        sw3_zone = Pos(34.0, 22.0, 0.0) * Box(6.0, 18.0, 11.0, align=(Align.MIN, Align.MIN, Align.MIN))
+        rear_sw3 = rear_solid & sw3_zone
+        front_sw3 = front_solid & sw3_zone
+        for dz in (-6.0, -4.0, -2.0, -1.0, -0.5, -0.25, 0.0):
+            ins = Pos(0, 0, dz) * sw3_solid
+            inter = ins & rear_sw3
+            vol = 0.0 if inter is None else sum(abs(x.volume) for x in inter.solids())
+            self.assertLess(vol, 1e-4, f"ENC-10 rigid +Z insertion blocked at dz={dz}: {vol:.5f} mm^3")
+        for dy in (-1.70, 0.0, +1.70):
+            for dx, dz in ((-0.30, 0.0), (+0.30, 0.0), (0.0, -0.35), (0.0, +0.35)):
+                pushed = Pos(dx, dy, dz) * sw3_solid
+                hit_r = pushed & rear_sw3
+                hit_f = pushed & front_sw3
+                v_tot = (
+                    (0.0 if hit_r is None else sum(abs(x.volume) for x in hit_r.solids()))
+                    + (0.0 if hit_f is None else sum(abs(x.volume) for x in hit_f.solids()))
+                )
+                self.assertGreater(v_tot, 0.10, f"ENC-10 escaped at dy={dy}, dx={dx}, dz={dz}")
         # 7. SW1/2/4 full actuation stroke (-0.55 mm): 0 overlap with shells, 1.00 mm PCB, or keys + captive at +0.20 mm
         pcb_slab = Pos(1.25, 1.25, 4.17) * Box(35.10, 52.50, 1.00, align=(Align.MIN, Align.MIN, Align.MIN))
         for by in (9.50, 15.60, 21.70):
@@ -664,12 +702,12 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
                 for o in shell_solids if o is not btn
             )
             self.assertGreater(cap_vol, 0.30)
-        # 8. J1 USB-C plug tongue + 12.5 x 7.0 mm stadium overmold probe seated inside Y=54.65 relief at (29.50, Z=5.15)
+        # 8. J1 USB-C plug tongue + 12.5 x 7.0 mm stadium overmold probe seated inside Y=54.70 relief at (29.50, Z=5.15)
         j1_plug = Pos(29.50, 54.50, 5.15) * Box(8.35, 3.00, 2.56, align=(Align.CENTER, Align.CENTER, Align.CENTER))
         self.assertLess(max_overlap(j1_plug), 1e-4)
-        j1_over_mid = Pos(29.50, 54.68, 5.15) * Box(5.50, 2.00, 7.00, align=(Align.CENTER, Align.MIN, Align.CENTER))
-        j1_over_l = Pos(29.50 - 2.75, 55.68, 5.15) * Rot(90, 0, 0) * Cylinder(3.50, 2.00, align=(Align.CENTER, Align.CENTER, Align.CENTER))
-        j1_over_r = Pos(29.50 + 2.75, 55.68, 5.15) * Rot(90, 0, 0) * Cylinder(3.50, 2.00, align=(Align.CENTER, Align.CENTER, Align.CENTER))
+        j1_over_mid = Pos(29.50, 54.73, 5.15) * Box(5.50, 2.00, 7.00, align=(Align.CENTER, Align.MIN, Align.CENTER))
+        j1_over_l = Pos(29.50 - 2.75, 55.73, 5.15) * Rot(90, 0, 0) * Cylinder(3.50, 2.00, align=(Align.CENTER, Align.CENTER, Align.CENTER))
+        j1_over_r = Pos(29.50 + 2.75, 55.73, 5.15) * Rot(90, 0, 0) * Cylinder(3.50, 2.00, align=(Align.CENTER, Align.CENTER, Align.CENTER))
         self.assertLess(max(max_overlap(j1_over_mid), max_overlap(j1_over_l), max_overlap(j1_over_r)), 1e-4)
         # 9. P1-1 live B-Rep check: +0.20 mm oversized PCB perimeter & corners gauge has 0.000 mm^3 overlap at mid-PCB Z
         #    (corners are filleted R=1.20 on PCB+0.20 vs R=1.27 pocket, so test inset straight spans + 4 corner discs)
