@@ -472,7 +472,8 @@ esp_err_t charm_gnss_set_rf_switch(charm_gnss_t *ctx, bool gnss_path)
     if (gnss_path && ctx->lte_tx_active) {
         return ESP_ERR_INVALID_STATE;
     }
-    bool changed = (ctx->rf_gnss_active != gnss_path);
+    bool hw_gnss = ((charm_exp_get_output_shadow(ctx->exp2) & CHARM_EXP2_RF_SW_GNSS) != 0u);
+    bool changed = (ctx->rf_gnss_active != gnss_path) || (hw_gnss != gnss_path);
     esp_err_t err = charm_exp_set_pin(ctx->exp2, CHARM_EXP2_RF_SW_GNSS, gnss_path);
     if (err == ESP_OK) {
         ctx->rf_gnss_active = gnss_path;
@@ -490,7 +491,8 @@ esp_err_t charm_gnss_sync_rf_switch(charm_gnss_t *ctx, bool lte_active)
     }
     ctx->lte_tx_active = lte_active;
     bool want_gnss = ctx->powered && !lte_active;
-    if (want_gnss == ctx->rf_gnss_active) {
+    bool hw_gnss = ((charm_exp_get_output_shadow(ctx->exp2) & CHARM_EXP2_RF_SW_GNSS) != 0u);
+    if (want_gnss == ctx->rf_gnss_active && want_gnss == hw_gnss) {
         return ESP_OK;
     }
     return charm_gnss_set_rf_switch(ctx, want_gnss);

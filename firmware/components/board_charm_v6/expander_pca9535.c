@@ -80,18 +80,22 @@ esp_err_t charm_exp_init_cfg(charm_exp_t *exp, const charm_i2c_ops_t *i2c,
 
     /* Critical boot order: write Output and Polarity=0 BEFORE switching Config
      * outputs out of Hi-Z POR so rails never glitch during bring-up.
-     * Rev A.1c (P2-3): U26 stays powered from +3V3 across ESP32-S3 deep sleep and MCU resets;
+     * Rev A.1d (P1-FW-1): U26 stays powered from +3V3 across ESP32-S3 deep sleep and MCU resets;
      * if CHG_CE (P1.1) was already configured as an output (CONFIG bit == 0) and latched HIGH
-     * (43.0 C thermal inhibit active), preserve CHG_CE HIGH so 45 s wakeups never briefly
-     * re-enable BQ24074 charging above 43 C or drop 43/40 C hysteresis. */
+     * (43.0 C thermal inhibit active), OR if either CONFIG/OUTPUT read NACKs so the prior latch
+     * state cannot be confirmed, fail-closed by forcing CHG_CE HIGH so wakeups never glitch LOW
+     * to re-enable BQ24074 charging above 43 C or drop 43/40 C hysteresis. */
     if (exp->addr7 == CHARM_I2C_ADDR_PCA9535_2 && (exp->output_mask & CHARM_EXP2_CHG_CE) != 0u) {
         uint16_t prev_cfg = 0xFFFFu;
         uint16_t prev_out = 0x0000u;
-        if (read_u16_reg(exp, PCA9535_REG_CONFIG0, &prev_cfg) == ESP_OK &&
-            read_u16_reg(exp, PCA9535_REG_OUTPUT0, &prev_out) == ESP_OK) {
-            if ((prev_cfg & CHARM_EXP2_CHG_CE) == 0u && (prev_out & CHARM_EXP2_CHG_CE) != 0u) {
-                exp->out_shadow |= CHARM_EXP2_CHG_CE;
-            }
+        esp_err_t cfg_err = read_u16_reg(exp, PCA9535_REG_CONFIG0, &prev_cfg);
+        esp_err_t out_err = (cfg_err == ESP_OK)
+                                ? read_u16_reg(exp, PCA9535_REG_OUTPUT0, &prev_out)
+                                : cfg_err;
+        if (cfg_err != ESP_OK || out_err != ESP_OK) {
+            exp->out_shadow |= CHARM_EXP2_CHG_CE;
+        } else if ((prev_cfg & CHARM_EXP2_CHG_CE) == 0u && (prev_out & CHARM_EXP2_CHG_CE) != 0u) {
+            exp->out_shadow |= CHARM_EXP2_CHG_CE;
         }
     }
     uint16_t input_mask = (uint16_t)(~exp->output_mask);
@@ -209,6 +213,32 @@ uint16_t charm_exp_get_output_shadow(const charm_exp_t *exp)
 uint16_t charm_exp_get_output_mask(const charm_exp_t *exp)
 {
     return exp ? exp->output_mask : 0u;
+}
+
+esp_err_t charm_exp_read_outputs(charm_exp_t *exp, uint16_t *out_outputs)
+{
+    if (!exp || !exp->initialized || !out_outputs) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    exp_lock_take(exp);
+    uint16_t val = 0u;
+    esp_err_t err = read_u16_reg(exp, PCA9535_REG_OUTPUT0, &val);
+    if (err == ESP_OK) {
+        *out_outputs = val;
+    }
+    exp_lock_give(exp);
+    return err;
+}
+
+esp_err_t charm_exp_force_write_outputs(charm_exp_t *exp)
+{
+    if (!exp || !exp->initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    exp_lock_take(exp);
+    esp_err_t err = write_u16_reg(exp, PCA9535_REG_OUTPUT0, exp->out_shadow);
+    exp_lock_give(exp);
+    return err;
 }
 
 esp_err_t charm_exp_read_inputs(charm_exp_t *exp, uint16_t *out_inputs)

@@ -295,6 +295,7 @@ extern "C" {
 
 esp_err_t board_charm_init(void);
 void board_charm_deinit(void);
+esp_err_t board_charm_read_usb_vbus(bool *out_present);
 bool board_charm_usb_vbus_present(void);
 bool board_charm_pwr_btn_pressed(void);
 void *board_charm_expander(void);

@@ -113,17 +113,31 @@ void board_charm_deinit(void)
     memset(&s_board, 0, sizeof(s_board));
 }
 
-bool board_charm_usb_vbus_present(void)
+esp_err_t board_charm_read_usb_vbus(bool *out_present)
 {
+    if (!out_present) {
+        return ESP_ERR_INVALID_ARG;
+    }
     /* U5 BQ24074 PGOOD# is active-LOW open-drain routed to U26 P0.7 (R9 100k PU to +3V3). */
     if (!s_board.initialized || !s_board.exp2.initialized) {
-        return false;
+        return ESP_ERR_INVALID_STATE;
     }
     uint16_t exp2_in = 0xFFFFu;
-    if (charm_exp_read_inputs(&s_board.exp2, &exp2_in) != ESP_OK) {
+    esp_err_t err = charm_exp_read_inputs(&s_board.exp2, &exp2_in);
+    if (err != ESP_OK) {
+        return err;
+    }
+    *out_present = ((exp2_in & CHARM_EXP2_USB_PGOOD_N) == 0u);
+    return ESP_OK;
+}
+
+bool board_charm_usb_vbus_present(void)
+{
+    bool present = false;
+    if (board_charm_read_usb_vbus(&present) != ESP_OK) {
         return false;
     }
-    return ((exp2_in & CHARM_EXP2_USB_PGOOD_N) == 0u);
+    return present;
 }
 
 bool board_charm_pwr_btn_pressed(void)

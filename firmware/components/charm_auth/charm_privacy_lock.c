@@ -34,7 +34,13 @@ charm_privacy_policy_t charm_privacy_policy(charm_privacy_mode_t mode)
 
 esp_err_t charm_privacy_poll(charm_exp_t *exp, charm_privacy_policy_t *out_policy)
 {
-    if (!exp || !exp->initialized || !out_policy) {
+    if (!out_policy) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    /* Rev A.1d (P2-FW-2): Fail-closed to CHARM_PRIVACY_LOCK on missing/uninitialized
+     * expander or I2C read fault so callers never fall through to LIVE/unmuted. */
+    *out_policy = charm_privacy_policy(CHARM_PRIVACY_LOCK);
+    if (!exp || !exp->initialized) {
         return ESP_ERR_INVALID_ARG;
     }
     uint16_t inputs = 0;

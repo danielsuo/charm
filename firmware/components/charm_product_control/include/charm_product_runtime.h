@@ -37,6 +37,10 @@ typedef struct charm_product_runtime {
     charm_void_fn_t gnss_unlock;
 } charm_product_runtime_t;
 
+/* Maximum staleness of cached I2C battery/thermal safety snapshot used by non-blocking
+ * lwIP PPP TX admission (refreshed every 500 ms by supervisor task, 1000 ms fallback). */
+#define CHARM_RADIO_SAFETY_CACHE_MAX_AGE_MS 2500
+
 /* Production radio hysteresis + F3 LTE duty controller (shared by ESP_PLATFORM runtime and host tests).
  * Lock discipline: radio_lock and duty_lock are leaf locks, never nested and never held across AT I/O. */
 typedef struct charm_board_radio_ctrl {
@@ -55,6 +59,11 @@ typedef struct charm_board_radio_ctrl {
     charm_ctx_lock_fn_t duty_unlock;
     void *duty_lock_ctx;
     bool wifi_connected_shadow;
+    uint16_t cached_vcell_mv;
+    int16_t cached_temp_c_x10;
+    int64_t cached_safety_ms;
+    bool cached_under_load;
+    bool cached_safety_valid;
     int64_t last_tick_ms;
     bool has_ticked;
     bool initialized;
@@ -81,6 +90,8 @@ void charm_board_radio_ctrl_set_wifi_state(charm_board_radio_ctrl_t *ctrl, bool 
 bool charm_board_radio_ctrl_wifi_connected(charm_board_radio_ctrl_t *ctrl);
 uint32_t charm_board_radio_ctrl_sample_duty_ms(charm_board_radio_ctrl_t *ctrl);
 bool charm_board_radio_ctrl_lte_tx_allowed(void *ctx);
+bool charm_board_radio_ctrl_tx_reserve(void *ctx, int64_t start_ms,
+                                       uint32_t add_ms, int64_t now_ms);
 void charm_board_radio_ctrl_tx_flush(void *ctx);
 charm_radio_state_t charm_board_radio_ctrl_tick(charm_board_radio_ctrl_t *ctrl,
                                                 bool wifi_up,

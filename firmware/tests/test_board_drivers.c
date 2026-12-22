@@ -567,14 +567,17 @@ static void test_pca9535_boot_and_masks(void)
     assert(charm_power_lte_duty_in_cooldown(&hi_duty, 25199));
     assert(!charm_power_lte_duty_in_cooldown(&hi_duty, 25200));
 
-    /* Sleep 45 s (119 -> 164 s): re-seed 16 active seconds (100..114 + 119 -> 16 s), then age 45 s -> 11 s (19%). */
+    /* Sleep 45 s (119 -> 164 s): re-seed 16 active seconds (100..114 + 119 -> 16 s).
+     * Rev A.1d (P1-FW-2): At t=164000, [104000, 164000) retains second 104 (104..114 + 119 = 12 s = 20%);
+     * at t=165000, [105000, 165000) evicts second 104 (105..114 + 119 = 11 s = 19%). */
     charm_power_lte_duty_boot(&rtc_duty, false, 100000);
     for (int s = 0; s < 15; s++) {
         (void)charm_power_lte_duty_update(&rtc_duty, (100 + s) * 1000, true);
     }
     (void)charm_power_lte_duty_update(&rtc_duty, 119000, true);
     charm_power_lte_duty_boot(&rtc_duty, true, 164000);
-    assert(charm_power_lte_duty_update(&rtc_duty, 164000, false) == 19u);
+    assert(charm_power_lte_duty_update(&rtc_duty, 164000, false) == 20u);
+    assert(charm_power_lte_duty_update(&rtc_duty, 165000, false) == 19u);
 
     /* RTC clock-backwards anomaly on deep-sleep wake preserves active buckets fail-safe and re-anchors. */
     charm_power_lte_duty_boot(&rtc_duty, true, 5000);
@@ -991,11 +994,258 @@ static void test_i2c0_sensors_and_power(void)
     charm_exp_deinit(&exp);
 }
 
+/* Rev A.1d Astra P1-FW-1 & P1-FW-2 verbatim counterexample fault-injection fixture. */
+typedef struct {
+    uint8_t pca1_regs[8];
+    uint8_t pca2_regs[8];
+    uint16_t vcell_mv;
+    int16_t temp_c_x10;
+    int nack_pca2_cfg_reads;
+    int nack_pca2_out_reads;
+    int nack_pca2_in_reads;
+    int nack_pca2_out1_writes;
+    bool track_ce_glitch;
+    bool ce_glitched_low;
+    int temp_reads;
+} a1d_fault_bus_t;
+
+static esp_err_t a1d_fault_write(void *ctx, uint8_t addr, const uint8_t *tx, size_t tx_len)
+{
+    a1d_fault_bus_t *b = (a1d_fault_bus_t *)ctx;
+    if (addr == CHARM_I2C_ADDR_PCA9535 && tx_len >= 2u && tx[0] < 8u) {
+        for (size_t i = 1u; i < tx_len && (tx[0] + i - 1u) < 8u; i++) {
+            b->pca1_regs[tx[0] + i - 1u] = tx[i];
+        }
+        return ESP_OK;
+    }
+    if (addr == CHARM_I2C_ADDR_PCA9535_2 && tx_len >= 2u && tx[0] < 8u) {
+        bool touches_out1 = (tx[0] == PCA9535_REG_OUTPUT1) ||
+                            (tx[0] == PCA9535_REG_OUTPUT0 && tx_len >= 3u);
+        if (touches_out1 && b->nack_pca2_out1_writes > 0) {
+            b->nack_pca2_out1_writes--;
+            return ESP_FAIL;
+        }
+        for (size_t i = 1u; i < tx_len && (tx[0] + i - 1u) < 8u; i++) {
+            uint8_t reg = (uint8_t)(tx[0] + i - 1u);
+            b->pca2_regs[reg] = tx[i];
+            if (b->track_ce_glitch && reg == PCA9535_REG_OUTPUT1 &&
+                (tx[i] & (uint8_t)(CHARM_EXP2_CHG_CE >> 8)) == 0u) {
+                b->ce_glitched_low = true;
+            }
+        }
+        return ESP_OK;
+    }
+    return ESP_OK;
+}
+
+static esp_err_t a1d_fault_write_read(void *ctx, uint8_t addr, const uint8_t *tx, size_t tx_len,
+                                      uint8_t *rx, size_t rx_len)
+{
+    a1d_fault_bus_t *b = (a1d_fault_bus_t *)ctx;
+    if (addr == CHARM_I2C_ADDR_PCA9535 && tx_len == 1u && tx[0] < 8u) {
+        for (size_t i = 0; i < rx_len; i++) {
+            rx[i] = b->pca1_regs[(tx[0] + i) & 7u];
+        }
+        return ESP_OK;
+    }
+    if (addr == CHARM_I2C_ADDR_PCA9535_2 && tx_len == 1u && tx[0] < 8u) {
+        if ((tx[0] == PCA9535_REG_CONFIG0 || tx[0] == PCA9535_REG_CONFIG1) &&
+            b->nack_pca2_cfg_reads > 0) {
+            b->nack_pca2_cfg_reads--;
+            return ESP_FAIL;
+        }
+        if ((tx[0] == PCA9535_REG_OUTPUT0 || tx[0] == PCA9535_REG_OUTPUT1) &&
+            b->nack_pca2_out_reads > 0) {
+            b->nack_pca2_out_reads--;
+            return ESP_FAIL;
+        }
+        if ((tx[0] == PCA9535_REG_INPUT0 || tx[0] == PCA9535_REG_INPUT1) &&
+            b->nack_pca2_in_reads > 0) {
+            b->nack_pca2_in_reads--;
+            return ESP_FAIL;
+        }
+        for (size_t i = 0; i < rx_len; i++) {
+            rx[i] = b->pca2_regs[(tx[0] + i) & 7u];
+        }
+        return ESP_OK;
+    }
+    if (addr == CHARM_I2C_ADDR_MAX17048 && tx_len == 1u && tx[0] == 0x02u && rx_len >= 4u) {
+        uint32_t raw = ((uint32_t)b->vcell_mv * 64u + 2u) / 5u;
+        if (raw > 0xFFFFu) {
+            raw = 0xFFFFu;
+        }
+        rx[0] = (uint8_t)(raw >> 8);
+        rx[1] = (uint8_t)(raw & 0xFFu);
+        rx[2] = 80u;
+        rx[3] = 0u;
+        return ESP_OK;
+    }
+    if (addr == CHARM_I2C_ADDR_BMI270 && tx_len == 1u && tx[0] == 0x22u && rx_len == 2u) {
+        b->temp_reads++;
+        int32_t raw = ((int32_t)(b->temp_c_x10 - 230) * 512) / 10;
+        uint16_t u = (uint16_t)(int16_t)raw;
+        rx[0] = (uint8_t)(u & 0xFFu);
+        rx[1] = (uint8_t)(u >> 8);
+        return ESP_OK;
+    }
+    return ESP_ERR_NOT_FOUND;
+}
+
+static void test_rev_a1d_p1_fw1_and_fw2(void)
+{
+    a1d_fault_bus_t fb = {0};
+    fb.vcell_mv = 4000u;
+    fb.temp_c_x10 = 250;
+    fb.pca1_regs[PCA9535_REG_INPUT0] = 0xFFu;
+    fb.pca1_regs[PCA9535_REG_INPUT1] = 0xFFu;
+    /* USB PGOOD# LOW (present) on U26 P0.7 */
+    fb.pca2_regs[PCA9535_REG_INPUT0] = (uint8_t)~(uint8_t)(CHARM_EXP2_USB_PGOOD_N & 0xFFu);
+    fb.pca2_regs[PCA9535_REG_INPUT1] = 0xFFu;
+
+    charm_i2c_ops_t ops = {
+        .write = a1d_fault_write,
+        .write_read = a1d_fault_write_read,
+        .ctx = &fb,
+    };
+    charm_exp_t exp1;
+    charm_exp_t exp2;
+    assert(charm_exp_init(&exp1, &ops, CHARM_I2C_ADDR_PCA9535) == ESP_OK);
+    assert(charm_exp_init_cfg(&exp2, &ops, CHARM_I2C_ADDR_PCA9535_2,
+                              CHARM_EXP2_OUTPUT_MASK, CHARM_EXP2_BOOT_OUTPUT_STATE) == ESP_OK);
+
+    /* Counterexample 1a: 44C persistent CE write NACK (exhausting retry) MUST return error (never rc=0)
+     * and NOT claim inhibited; single transient NACK recovers cleanly on retry. */
+    fb.temp_c_x10 = 440;
+    fb.nack_pca2_out1_writes = 2;
+    charm_power_status_t st = {0};
+    assert(charm_power_sample_status2(&exp1, &exp2, &ops, &st) != ESP_OK);
+    assert(!st.chg_thermal_inhibited);
+    assert((fb.pca2_regs[PCA9535_REG_OUTPUT1] & (uint8_t)(CHARM_EXP2_CHG_CE >> 8)) == 0u);
+
+    /* Next 44C sample with 1 transient NACK retries once, verifies readback, and latches CHG_CE = 1. */
+    fb.nack_pca2_out1_writes = 1;
+    assert(charm_power_sample_status2(&exp1, &exp2, &ops, &st) == ESP_OK);
+    assert(st.chg_thermal_inhibited && st.usb_vbus_present && st.usb_vbus_valid);
+    assert((fb.pca2_regs[PCA9535_REG_OUTPUT1] & (uint8_t)(CHARM_EXP2_CHG_CE >> 8)) != 0u);
+
+    /* Counterexample 1b: Deep-sleep wake CONFIG NACK MUST NOT glitch CHG_CE LOW (fails closed to CE=1). */
+    fb.track_ce_glitch = true;
+    fb.ce_glitched_low = false;
+    fb.nack_pca2_cfg_reads = 1;
+    charm_exp_t exp2_wake;
+    assert(charm_exp_init_cfg(&exp2_wake, &ops, CHARM_I2C_ADDR_PCA9535_2,
+                              CHARM_EXP2_OUTPUT_MASK,
+                              CHARM_EXP2_BOOT_OUTPUT_STATE) == ESP_OK);
+    assert(!fb.ce_glitched_low);
+    assert((fb.pca2_regs[PCA9535_REG_OUTPUT1] & (uint8_t)(CHARM_EXP2_CHG_CE >> 8)) != 0u);
+    assert((charm_exp_get_output_shadow(&exp2_wake) & CHARM_EXP2_CHG_CE) != 0u);
+
+    /* Also verify OUTPUT read NACK on wake fails closed to CE=1 with zero LOW glitch. */
+    fb.nack_pca2_out_reads = 1;
+    charm_exp_t exp2_wake2;
+    assert(charm_exp_init_cfg(&exp2_wake2, &ops, CHARM_I2C_ADDR_PCA9535_2,
+                              CHARM_EXP2_OUTPUT_MASK,
+                              CHARM_EXP2_BOOT_OUTPUT_STATE) == ESP_OK);
+    assert(!fb.ce_glitched_low);
+    assert((fb.pca2_regs[PCA9535_REG_OUTPUT1] & (uint8_t)(CHARM_EXP2_CHG_CE >> 8)) != 0u);
+
+    /* Counterexample 1c: 41C following wake MUST keep CHG_CE=1 (hysteresis <= 40.0 C); 39.5C releases. */
+    fb.temp_c_x10 = 410;
+    assert(charm_power_sample_status2(&exp1, &exp2_wake2, &ops, &st) == ESP_OK);
+    assert(st.chg_thermal_inhibited && !fb.ce_glitched_low);
+    assert((fb.pca2_regs[PCA9535_REG_OUTPUT1] & (uint8_t)(CHARM_EXP2_CHG_CE >> 8)) != 0u);
+
+    fb.track_ce_glitch = false;
+    fb.temp_c_x10 = 395;
+    assert(charm_power_sample_status2(&exp1, &exp2_wake2, &ops, &st) == ESP_OK);
+    assert(!st.chg_thermal_inhibited);
+    assert((fb.pca2_regs[PCA9535_REG_OUTPUT1] & (uint8_t)(CHARM_EXP2_CHG_CE >> 8)) == 0u);
+
+    /* Counterexample 1d: 44C INPUT NACK (PGOOD# read fails) MUST STILL sample U10 temp,
+     * drive CHG_CE=1, mark usb_vbus_valid=false, and retain 45 s periodic thermal wake timer! */
+    fb.temp_c_x10 = 440;
+    fb.nack_pca2_in_reads = 2; /* Both INPUT0 & INPUT1 NACK */
+    int temp_reads_before = fb.temp_reads;
+    esp_err_t in_err = charm_power_sample_status2(&exp1, &exp2_wake2, &ops, &st);
+    assert(in_err != ESP_OK);
+    assert(fb.temp_reads == temp_reads_before + 1);
+    assert(st.chg_thermal_inhibited);
+    assert((fb.pca2_regs[PCA9535_REG_OUTPUT1] & (uint8_t)(CHARM_EXP2_CHG_CE >> 8)) != 0u);
+    assert(!st.usb_vbus_valid);
+    assert(charm_power_sleep_wake_sec_checked(0u, st.usb_vbus_present, st.usb_vbus_valid, true) ==
+           CHARM_POWER_VBUS_SLEEP_WAKE_SEC);
+    assert(charm_power_sleep_wake_sec_checked(0u, false, true, false) ==
+           CHARM_POWER_VBUS_SLEEP_WAKE_SEC);
+
+    /* Counterexample 1e: prepare_deep_sleep2 retries failed CE write and verifies readback. */
+    fb.temp_c_x10 = 440;
+    fb.pca2_regs[PCA9535_REG_OUTPUT1] &= (uint8_t)~(uint8_t)(CHARM_EXP2_CHG_CE >> 8);
+    fb.nack_pca2_out1_writes = 1; /* First CE write NACKs, retry succeeds */
+    assert(charm_power_prepare_deep_sleep2(&exp1, &exp2_wake2, &ops, true, false) == ESP_OK);
+    assert((fb.pca2_regs[PCA9535_REG_OUTPUT1] & (uint8_t)(CHARM_EXP2_CHG_CE >> 8)) != 0u);
+
+    /* Exhausting all CE write retries when hardware latch is not inhibited MUST propagate error. */
+    fb.pca2_regs[PCA9535_REG_OUTPUT1] &= (uint8_t)~(uint8_t)(CHARM_EXP2_CHG_CE >> 8);
+    fb.nack_pca2_out1_writes = 10;
+    assert(charm_power_prepare_deep_sleep2(&exp1, &exp2_wake2, &ops, true, false) != ESP_OK);
+    fb.nack_pca2_out1_writes = 0;
+
+    charm_exp_deinit(&exp2_wake2);
+    charm_exp_deinit(&exp2_wake);
+    charm_exp_deinit(&exp2);
+    charm_exp_deinit(&exp1);
+
+    /* Counterexample 2a (P1-FW-2): Exact continuous 60,000 ms rolling window across arbitrary ms phases.
+     * Single interval [100500, 115500) = 15,000 ms MUST remain 15,000 ms (allowed=0) at t=160000
+     * and reject a +1200B (400 ms) reservation (never booking 15,400 ms inside [100400, 160400)). */
+    charm_lte_duty_t d = {0};
+    charm_power_lte_duty_boot(&d, false, 100000);
+    assert(charm_power_lte_duty_record_tx_ms(&d, 100500, 15000u, 115500) == 15000u);
+    assert(charm_power_lte_duty_active_ms(&d, 159999) == 15000u);
+    assert(!charm_power_lte_tx_allowed_ex(4000u, false, 250, true, false,
+                                          charm_power_lte_duty_active_ms(&d, 159999), false));
+    assert(charm_power_lte_duty_active_ms(&d, 160000) == 15000u);
+    assert(!charm_power_lte_tx_allowed_ex(4000u, false, 250, true, false,
+                                          charm_power_lte_duty_active_ms(&d, 160000), false));
+    uint32_t out_ms = 0u;
+    assert(!charm_power_lte_duty_try_reserve_tx_ms(&d, 160000, 400u, 160000, &out_ms));
+    assert(out_ms == 15000u);
+    assert(charm_power_lte_duty_active_ms(&d, 160500) == 15000u);
+    assert(charm_power_lte_duty_active_ms(&d, 160501) == 14999u);
+    /* At t=160900, [100900, 115500) has 14,600 ms left; reserving [160900, 161300) (400 ms)
+     * slides [100900, 101300) out 1-for-1 so rolling sum at t=161300 stays exact 14,600 ms. */
+    assert(charm_power_lte_duty_active_ms(&d, 160900) == 14600u);
+    assert(charm_power_lte_duty_try_reserve_tx_ms(&d, 160900, 400u, 160900, &out_ms));
+    assert(out_ms == 14600u);
+    /* With 14,600 ms in [100500, 115100), reserving [160000, 160400) (400 ms where t-60s is idle)
+     * reaches exact 15,000 ms cap and the next non-overlapping +100 ms [160400, 160500) is rejected! */
+    charm_power_lte_duty_boot(&d, false, 100000);
+    assert(charm_power_lte_duty_record_tx_ms(&d, 100500, 14600u, 115100) == 14600u);
+    assert(charm_power_lte_duty_try_reserve_tx_ms(&d, 160000, 400u, 160000, &out_ms));
+    assert(out_ms == 15000u);
+    assert(!charm_power_lte_duty_try_reserve_tx_ms(&d, 160400, 100u, 160400, &out_ms));
+
+    /* Arbitrary millisecond phase sweep: [base, base+15000) checked at base+59500..base+60000. */
+    const int64_t phases[] = {100123, 100777, 100999};
+    for (size_t i = 0; i < sizeof(phases) / sizeof(phases[0]); i++) {
+        charm_lte_duty_t dp = {0};
+        charm_power_lte_duty_boot(&dp, false, phases[i]);
+        assert(charm_power_lte_duty_record_tx_ms(&dp, phases[i], 15000u, phases[i] + 15000) == 15000u);
+        int64_t boundary_sec_ms = ((phases[i] / 1000) + 60) * 1000;
+        assert(charm_power_lte_duty_active_ms(&dp, boundary_sec_ms) == 15000u);
+        assert(!charm_power_lte_duty_try_reserve_tx_ms(&dp, boundary_sec_ms, 250u,
+                                                       boundary_sec_ms, NULL));
+        assert(charm_power_lte_duty_active_ms(&dp, phases[i] + 60000) == 15000u);
+        assert(charm_power_lte_duty_active_ms(&dp, phases[i] + 60001) == 14999u);
+    }
+}
+
 int main(void)
 {
     test_pca9535_boot_and_masks();
     test_emmc_cfg();
     test_i2c0_sensors_and_power();
+    test_rev_a1d_p1_fw1_and_fw2();
     printf("test_board_drivers: ALL PASS\n");
     return 0;
 }

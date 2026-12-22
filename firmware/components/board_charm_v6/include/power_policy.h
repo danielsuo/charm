@@ -29,6 +29,7 @@ typedef enum {
 
 typedef struct {
     bool usb_vbus_present;      /* Active-low U5 PGOOD# on U26 P0.7 (or explicit vbus_level) */
+    bool usb_vbus_valid;        /* True when usb_vbus_present was confirmed by a valid read/input */
     bool chg_active;            /* Active-low U5 CHG# on U15 P0.3 asserted */
     bool chg_done_or_suspended; /* VBUS good (PGOOD#=0) && CHG#=1 (terminated or TS thermal pause) */
     bool low_battery;           /* Fuel gauge <= 3.40 V or <= 5% */
@@ -40,7 +41,8 @@ typedef struct {
     uint8_t soc_pct;
 } charm_power_status_t;
 
-#define CHARM_LTE_DUTY_RTC_MAGIC   0x43484C54u /* "CHLT" */
+#define CHARM_LTE_DUTY_RTC_MAGIC   0x43484C55u /* "CHLU" (61-bucket + end_off layout) */
+#define CHARM_LTE_DUTY_BUCKETS     61u         /* 60 full seconds + partially overlapping oldest second */
 
 /* Active +3V3_DISP bleed wait parameters: R24 (10 kOhm) to GPIO8 (OLED_CS_N) driven LOW
  * discharges ~20.3 uF bulk capacitance with tau ~203 ms; 500 ms (~2.5 tau) bounds settle below V_IL. */
@@ -64,8 +66,9 @@ typedef struct {
     uint32_t rtc_checksum;     /* FNV-1a integrity check over state fields (rejects corrupt NOINIT RAM) */
     int64_t last_sec;          /* Monotonic RTC second of the most recent update */
     int64_t cooldown_until_ms; /* Monotonic RTC ms until which LTE TX is held off (brown-out / POR guard) */
-    uint64_t active_mask_60s;  /* bits [59:0]: 1 if bucket_ms[i] > 0 in second (last_sec - i) */
-    uint16_t bucket_ms[60];    /* Active LTE RF TX duration (0..1000 ms) for second (last_sec - i) */
+    uint64_t active_mask_60s;  /* bits [60:0]: 1 if bucket_ms[i] > 0 in second (last_sec - i) */
+    uint16_t bucket_ms[CHARM_LTE_DUTY_BUCKETS];      /* Active LTE RF TX duration (0..1000 ms) for (last_sec - i) */
+    uint16_t bucket_end_off[CHARM_LTE_DUTY_BUCKETS]; /* Latest active end offset (0..1000 ms) within (last_sec - i) */
     bool initialized;
 } charm_lte_duty_t;
 
@@ -103,9 +106,18 @@ void charm_power_lte_duty_boot_ex(charm_lte_duty_t *duty, charm_lte_duty_t *noin
 /* Record an exact active RF TX interval [start_ms, start_ms + duration_ms) and return active ms in 60 s window. */
 uint32_t charm_power_lte_duty_record_tx_ms(charm_lte_duty_t *duty, int64_t start_ms,
                                            uint32_t duration_ms, int64_t now_ms);
+/* Atomically test-and-reserve a forthcoming RF TX interval [start_ms, start_ms + duration_ms) so the
+ * continuous rolling 60,000 ms window never exceeds CHARM_LTE_TX_MAX_ACTIVE_MS (15,000 ms) at any ms phase. */
+bool charm_power_lte_duty_try_reserve_tx_ms(charm_lte_duty_t *duty, int64_t start_ms,
+                                            uint32_t duration_ms, int64_t now_ms,
+                                            uint32_t *out_active_ms);
 /* Merge 60 per-second active RF TX millisecond buckets (index i = second now_ms/1000 - i) and return active ms. */
 uint32_t charm_power_lte_duty_merge_buckets(charm_lte_duty_t *duty, int64_t now_ms,
                                             const uint16_t buckets_ms[60]);
+/* Merge 61 per-second active RF TX buckets with sub-second end offsets and return active ms at now_ms. */
+uint32_t charm_power_lte_duty_merge_buckets_ex(charm_lte_duty_t *duty, int64_t now_ms,
+                                               const uint16_t buckets_ms[CHARM_LTE_DUTY_BUCKETS],
+                                               const uint16_t buckets_end_off[CHARM_LTE_DUTY_BUCKETS]);
 /* Advance window to now_ms and return active RF TX milliseconds in the 60 s rolling window. */
 uint32_t charm_power_lte_duty_active_ms(charm_lte_duty_t *duty, int64_t now_ms);
 /* Mirror checksummed duty state into an optional RTC_NOINIT_ATTR backup. */
@@ -125,10 +137,14 @@ bool charm_power_lte_tx_gate_check_ex(const charm_i2c_ops_t *i2c,
                                       uint32_t active_ms_60s,
                                       bool in_cooldown);
 
-/* Periodic RTC wake interval (s) while VBUS is present in deep sleep so the 43.0/40.0 C
+/* Periodic RTC wake interval (s) while VBUS is present or unknown in deep sleep so the 43.0/40.0 C
  * U26 P1.1 CHG_CE thermal inhibit stays active and clears cleanly once the pack cools. */
 #define CHARM_POWER_VBUS_SLEEP_WAKE_SEC 45u
 uint32_t charm_power_sleep_wake_sec(uint32_t requested_sec, bool usb_vbus_present);
+uint32_t charm_power_sleep_wake_sec_checked(uint32_t requested_sec,
+                                            bool usb_vbus_present,
+                                            bool usb_vbus_valid,
+                                            bool safety_state_ok);
 
 /* Read VBUS (U26 P0.7 USB_PGOOD_N), U15 CHG_STAT_N, U6 MAX17048G, and U10 BMI270 temp -> U26 P1.1 CHG_CE hysteresis. */
 esp_err_t charm_power_sample_status2(charm_exp_t *exp, charm_exp_t *exp2,

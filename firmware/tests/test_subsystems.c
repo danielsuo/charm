@@ -127,11 +127,12 @@ static void mock_modem_delay(void *ctx, uint32_t ms)
     ((mock_modem_t *)ctx)->total_delay_ms += ms;
 }
 
-static void mock_modem_pwrkey(void *ctx, bool active)
+static esp_err_t mock_modem_pwrkey(void *ctx, bool active)
 {
     if (active) {
         ((mock_modem_t *)ctx)->pwrkey_pulsed = true;
     }
+    return ESP_OK;
 }
 
 static esp_err_t mock_modem_send_at(void *ctx, const char *cmd, char *resp_buf,
@@ -348,6 +349,9 @@ static void test_cellular_profiles(charm_exp_t *exp)
     assert(charm_radio_hysteresis_tick(&rh, false, 320000, &cell3) == CHARM_RADIO_CELLULAR_ACTIVE);
     assert(rh.cellular_wake_requested);
     assert(cell3.state == CHARM_MODEM_STATE_PPP_UP);
+    /* Rev A.1d (P1-FW-5): Pre-IP PPP_UP is not yet IP-reachable until GOT_IP. */
+    assert(!charm_radio_has_connectivity(&rh, &cell3));
+    charm_radio_set_ppp_connected(&rh, true);
     assert(charm_radio_has_connectivity(&rh, &cell3));
 
     /* Recovery < 300 s followed by drop keeps cellular active */
@@ -378,14 +382,17 @@ static void test_cellular_profiles(charm_exp_t *exp)
     assert(rh.cellular_shutdown_requested && cell3.state == CHARM_MODEM_STATE_OFF);
     assert(!charm_radio_has_connectivity(&rh, &cell3));
 
-    /* Re-wake once veto clears, then verify REGISTERED AT+CFUN=4 gate quiesce + symmetric AT+CFUN=1 recovery
-     * (R3 P1-B: zero permanent rf_quiesced wedge, and manual/GNSS quiesce is never stomped). */
+    /* Re-wake once veto clears, then verify Rev A.1d (P1-FW-5) IP-readiness distinction
+     * (PPP_UP/REGISTERED without GOT_IP is NOT connected; GOT_IP enables connectivity; LOST_IP drops it)
+     * plus REGISTERED AT+CFUN=4 gate quiesce + symmetric AT+CFUN=1 recovery. */
     gate_ok = true;
     assert(charm_radio_hysteresis_tick(&rh, false, 1133000, &cell3) == CHARM_RADIO_CELLULAR_ACTIVE);
-    assert(cell3.state == CHARM_MODEM_STATE_PPP_UP && charm_radio_has_connectivity(&rh, &cell3));
+    assert(cell3.state == CHARM_MODEM_STATE_PPP_UP && !charm_radio_has_connectivity(&rh, &cell3));
+    charm_radio_set_ppp_connected(&rh, true);
+    assert(charm_radio_has_connectivity(&rh, &cell3));
     cell3.state = CHARM_MODEM_STATE_REGISTERED;
     charm_radio_set_ppp_connected(&rh, false);
-    assert(charm_radio_has_connectivity(&rh, &cell3));
+    assert(!charm_radio_has_connectivity(&rh, &cell3));
     gate_ok = false;
     assert(charm_radio_hysteresis_tick(&rh, false, 1134000, &cell3) == CHARM_RADIO_CELLULAR_ACTIVE);
     assert(cell3.rf_quiesced && rh.gate_quiesced && !charm_radio_has_connectivity(&rh, &cell3));
@@ -394,14 +401,17 @@ static void test_cellular_profiles(charm_exp_t *exp)
     assert(cell3.rf_quiesced && rh.gate_quiesced);
     gate_ok = true;
     assert(charm_radio_hysteresis_tick(&rh, false, 1136000, &cell3) == CHARM_RADIO_CELLULAR_ACTIVE);
-    assert(!cell3.rf_quiesced && !rh.gate_quiesced && charm_radio_has_connectivity(&rh, &cell3));
+    assert(!cell3.rf_quiesced && !rh.gate_quiesced && !charm_radio_has_connectivity(&rh, &cell3));
     /* Explicit GNSS cold-switch quiesce (gate_quiesced == false) stays untouched by radio tick. */
     assert(charm_cellular_set_rf_quiesced(&cell3, true) == ESP_OK);
     assert(cell3.rf_quiesced && !rh.gate_quiesced && !charm_radio_has_connectivity(&rh, &cell3));
     assert(charm_radio_hysteresis_tick(&rh, false, 1137000, &cell3) == CHARM_RADIO_CELLULAR_ACTIVE);
     assert(cell3.rf_quiesced && !rh.gate_quiesced);
     assert(charm_cellular_set_rf_quiesced(&cell3, false) == ESP_OK);
-    assert(!cell3.rf_quiesced && charm_radio_has_connectivity(&rh, &cell3));
+    assert(!cell3.rf_quiesced && !charm_radio_has_connectivity(&rh, &cell3));
+    cell3.state = CHARM_MODEM_STATE_PPP_UP;
+    charm_radio_set_ppp_connected(&rh, true);
+    assert(charm_radio_has_connectivity(&rh, &cell3));
     (void)charm_cellular_power_off(&cell3);
     charm_cellular_set_tx_gate(&cell3, NULL, NULL);
 
@@ -762,10 +772,12 @@ static void append_nmea_csum(char *dst, size_t cap, const char *body)
     assert(n > 0u);
 }
 
-static void test_pre_lte_yield_rf(void *ctx)
+static esp_err_t test_pre_lte_yield_rf(void *ctx)
 {
     charm_gnss_t *gnss = (charm_gnss_t *)ctx;
-    assert(charm_gnss_set_rf_switch(gnss, false) == ESP_OK);
+    esp_err_t err = charm_gnss_set_rf_switch(gnss, false);
+    assert(err == ESP_OK);
+    return err;
 }
 
 static void test_gnss(sub_pca_t *pca, charm_exp_t *exp, charm_exp_t *exp2)
@@ -1030,11 +1042,12 @@ typedef struct {
     bool rf_active_in_hook;
 } rf_hook_obs_t;
 
-static void observe_pre_power_on_hook(void *ctx)
+static esp_err_t observe_pre_power_on_hook(void *ctx)
 {
     rf_hook_obs_t *o = (rf_hook_obs_t *)ctx;
     o->calls++;
     o->rf_active_in_hook = charm_cellular_is_rf_tx_active(o->cell);
+    return ESP_OK;
 }
 
 static void test_production_radio_ctrl_e2e(charm_exp_t *exp)
@@ -1206,6 +1219,471 @@ static void test_production_radio_ctrl_e2e(charm_exp_t *exp)
     assert(!env.nested_lock_violation);
 }
 
+/* Rev A.1d Astra P1-FW-2b, P1-FW-3, P1-FW-4, P1-FW-5 verbatim counterexample fixtures. */
+typedef struct {
+    size_t bytes_written;
+    int write_calls;
+} a1d_raw_tx_t;
+
+static int a1d_raw_tx_sink(void *io_ctx, const void *buf, size_t len)
+{
+    (void)buf;
+    a1d_raw_tx_t *io = (a1d_raw_tx_t *)io_ctx;
+    io->write_calls++;
+    io->bytes_written += len;
+    return (int)len;
+}
+
+typedef struct {
+    int i2c_calls;
+    uint16_t vcell_mv;
+    int16_t temp_c_x10;
+    int64_t rtc_now_ms;
+} a1d_sensor_env_t;
+
+static int64_t a1d_rtc_now(void *ctx)
+{
+    return ((a1d_sensor_env_t *)ctx)->rtc_now_ms;
+}
+
+static esp_err_t a1d_sensor_write(void *ctx, uint8_t addr, const uint8_t *tx, size_t tx_len)
+{
+    (void)addr;
+    (void)tx;
+    (void)tx_len;
+    ((a1d_sensor_env_t *)ctx)->i2c_calls++;
+    return ESP_OK;
+}
+
+static esp_err_t a1d_sensor_write_read(void *ctx, uint8_t addr, const uint8_t *tx, size_t tx_len,
+                                       uint8_t *rx, size_t rx_len)
+{
+    a1d_sensor_env_t *e = (a1d_sensor_env_t *)ctx;
+    e->i2c_calls++;
+    if (addr == CHARM_I2C_ADDR_MAX17048 && tx_len == 1u && tx[0] == 0x02u && rx_len >= 4u) {
+        uint32_t raw = ((uint32_t)e->vcell_mv * 64u + 2u) / 5u;
+        if (raw > 0xFFFFu) {
+            raw = 0xFFFFu;
+        }
+        rx[0] = (uint8_t)(raw >> 8);
+        rx[1] = (uint8_t)(raw & 0xFFu);
+        rx[2] = 80u;
+        rx[3] = 0u;
+        return ESP_OK;
+    }
+    if (addr == CHARM_I2C_ADDR_BMI270 && tx_len == 1u && tx[0] == 0x22u && rx_len == 2u) {
+        int32_t raw = ((int32_t)(e->temp_c_x10 - 230) * 512) / 10;
+        uint16_t u = (uint16_t)(int16_t)raw;
+        rx[0] = (uint8_t)(u & 0xFFu);
+        rx[1] = (uint8_t)(u >> 8);
+        return ESP_OK;
+    }
+    return ESP_ERR_NOT_FOUND;
+}
+
+typedef struct {
+    int nack_pre_power_on;
+    int pre_power_on_calls;
+    bool fail_pwrkey;
+    bool pwrkey_pulsed;
+    bool dial_no_carrier;
+    int dial_calls;
+    int cfun1_calls;
+    charm_gnss_t *gnss;
+} a1d_modem_fault_t;
+
+static esp_err_t a1d_fault_pre_power_on(void *ctx)
+{
+    a1d_modem_fault_t *f = (a1d_modem_fault_t *)ctx;
+    f->pre_power_on_calls++;
+    if (f->nack_pre_power_on > 0) {
+        f->nack_pre_power_on--;
+        return ESP_FAIL;
+    }
+    if (f->gnss && f->gnss->initialized) {
+        return charm_gnss_sync_rf_switch(f->gnss, true);
+    }
+    return ESP_OK;
+}
+
+static esp_err_t a1d_fault_pwrkey(void *ctx, bool active)
+{
+    a1d_modem_fault_t *f = (a1d_modem_fault_t *)ctx;
+    if (f->fail_pwrkey) {
+        return ESP_FAIL;
+    }
+    if (active) {
+        f->pwrkey_pulsed = true;
+    }
+    return ESP_OK;
+}
+
+static void a1d_fault_delay(void *ctx, uint32_t ms)
+{
+    (void)ctx;
+    (void)ms;
+}
+
+static esp_err_t a1d_fault_send_at(void *ctx, const char *cmd, char *resp_buf,
+                                   size_t resp_cap, uint32_t timeout_ms)
+{
+    (void)timeout_ms;
+    a1d_modem_fault_t *f = (a1d_modem_fault_t *)ctx;
+    if (strcmp(cmd, "AT+CFUN=1") == 0) {
+        f->cfun1_calls++;
+        snprintf(resp_buf, resp_cap, "OK\r\n");
+    } else if (strcmp(cmd, "AT+CPIN?") == 0) {
+        snprintf(resp_buf, resp_cap, "+CPIN: READY\r\nOK\r\n");
+    } else if (strcmp(cmd, "AT+CEREG?") == 0) {
+        snprintf(resp_buf, resp_cap, "+CEREG: 0,1\r\nOK\r\n");
+    } else if (strcmp(cmd, "ATD*99#") == 0) {
+        f->dial_calls++;
+        if (f->dial_no_carrier) {
+            snprintf(resp_buf, resp_cap, "ATD*99#\r\nNO CARRIER\r\n");
+        } else {
+            snprintf(resp_buf, resp_cap, "CONNECT 150000000\r\n");
+        }
+    } else {
+        snprintf(resp_buf, resp_cap, "OK\r\n");
+    }
+    return ESP_OK;
+}
+
+typedef struct {
+    int nack_rf_sw_writes;
+    uint8_t pca1_regs[8];
+    uint8_t pca2_regs[8];
+} a1d_u31_bus_t;
+
+static esp_err_t a1d_u31_write(void *ctx, uint8_t addr, const uint8_t *tx, size_t tx_len)
+{
+    a1d_u31_bus_t *b = (a1d_u31_bus_t *)ctx;
+    if (addr == CHARM_I2C_ADDR_PCA9535 && tx_len >= 2u && tx[0] < 8u) {
+        for (size_t i = 1u; i < tx_len && (tx[0] + i - 1u) < 8u; i++) {
+            b->pca1_regs[tx[0] + i - 1u] = tx[i];
+        }
+        return ESP_OK;
+    }
+    if (addr == CHARM_I2C_ADDR_PCA9535_2 && tx_len >= 2u && tx[0] < 8u) {
+        /* Reject U31 RF_SW_GNSS (P0.4) clear attempts while nack_rf_sw_writes > 0. */
+        if (tx[0] == PCA9535_REG_OUTPUT0 && b->nack_rf_sw_writes > 0 &&
+            (tx[1] & (uint8_t)CHARM_EXP2_RF_SW_GNSS) == 0u) {
+            b->nack_rf_sw_writes--;
+            return ESP_FAIL;
+        }
+        for (size_t i = 1u; i < tx_len && (tx[0] + i - 1u) < 8u; i++) {
+            b->pca2_regs[tx[0] + i - 1u] = tx[i];
+        }
+        return ESP_OK;
+    }
+    return ESP_OK;
+}
+
+static esp_err_t a1d_u31_write_read(void *ctx, uint8_t addr, const uint8_t *tx, size_t tx_len,
+                                    uint8_t *rx, size_t rx_len)
+{
+    a1d_u31_bus_t *b = (a1d_u31_bus_t *)ctx;
+    uint8_t *regs = (addr == CHARM_I2C_ADDR_PCA9535_2) ? b->pca2_regs : b->pca1_regs;
+    if (tx_len == 1u && tx[0] < 8u) {
+        for (size_t i = 0; i < rx_len; i++) {
+            rx[i] = regs[(tx[0] + i) & 7u];
+        }
+        return ESP_OK;
+    }
+    return ESP_ERR_NOT_FOUND;
+}
+
+static void test_rev_a1d_p1_fw2_to_fw5(charm_exp_t *exp)
+{
+    /* === P1-FW-2b: Pre-TX PPP admission gate (zero UART bytes on veto, zero I2C in PPP TX) === */
+    a1d_sensor_env_t senv = {
+        .i2c_calls = 0,
+        .vcell_mv = 4000u,
+        .temp_c_x10 = 240,
+        .rtc_now_ms = 100000,
+    };
+    charm_i2c_ops_t sensor_i2c = {
+        .write = a1d_sensor_write,
+        .write_read = a1d_sensor_write_read,
+        .ctx = &senv,
+    };
+    mock_modem_t mm = {0};
+    charm_modem_transport_t tr = {
+        .send_at = mock_modem_send_at,
+        .set_pwrkey = mock_modem_pwrkey,
+        .delay_ms = mock_modem_delay,
+        .ctx = &mm,
+    };
+    charm_cellular_t cell;
+    assert(charm_cellular_init(&cell, exp, charm_modem_profile_default(), &tr, "hologram") == ESP_OK);
+    charm_radio_hysteresis_t radio;
+    charm_radio_hysteresis_init(&radio);
+    charm_lte_duty_t duty = {0};
+    charm_lte_duty_t duty_noinit = {0};
+    charm_power_lte_duty_boot_ex(&duty, &duty_noinit, CHARM_BOOT_COLD_OR_POR, 0);
+    charm_board_radio_ctrl_t ctrl = {0};
+    charm_board_radio_ctrl_init(&ctrl, &radio, &cell, &duty, &duty_noinit, &sensor_i2c, NULL,
+                                a1d_rtc_now, &senv,
+                                NULL, NULL, NULL,
+                                NULL, NULL, NULL);
+
+    /* Bring cellular to PPP_UP via production hysteresis tick (populates safety cache). */
+    assert(charm_board_radio_ctrl_tick(&ctrl, false, 0) == CHARM_RADIO_WIFI_OUTAGE_PENDING);
+    senv.rtc_now_ms = 100000;
+    assert(charm_board_radio_ctrl_tick(&ctrl, false, 120000) == CHARM_RADIO_CELLULAR_ACTIVE);
+    assert(cell.state == CHARM_MODEM_STATE_PPP_UP);
+
+    /* Seed [100500, 115500) = 15,000 ms (exact Astra counterexample), refresh cache at RTC=160000.
+     * Pre-TX PPP reservation MUST reject +1200B (400 ms) BEFORE supervisor tick even runs, with
+     * ZERO UART bytes and ZERO I2C calls! */
+    assert(charm_power_lte_duty_record_tx_ms(&duty, 100500, 15000u, 115500) == 15000u);
+    ctrl.cached_safety_ms = 160000;
+    ctrl.cached_safety_valid = true;
+    uint8_t pkt1200[1200] = {0x7Eu};
+    a1d_raw_tx_t io = {0};
+    int i2c_before = senv.i2c_calls;
+    assert(charm_cellular_ppp_tx(&cell, 160000, pkt1200, sizeof(pkt1200),
+                                 a1d_raw_tx_sink, &io) == ESP_ERR_INVALID_STATE);
+    assert(io.bytes_written == 0u && io.write_calls == 0);
+    assert(senv.i2c_calls == i2c_before); /* Zero blocking I2C inside PPP callback! */
+    assert(charm_power_lte_duty_active_ms(&duty, 160000) == 15000u);
+
+    /* And when the supervisor tick runs at RTC=160000, it also tears down the over-budget PPP link! */
+    senv.rtc_now_ms = 160000;
+    assert(charm_board_radio_ctrl_tick(&ctrl, false, 180000) == CHARM_RADIO_WIFI_OUTAGE_PENDING);
+    assert(radio.cellular_shutdown_requested && cell.state == CHARM_MODEM_STATE_OFF);
+    /* Restore PPP_UP for the next pre-TX admission tests. */
+    cell.rf_quiesced = false;
+    cell.state = CHARM_MODEM_STATE_PPP_UP;
+
+    /* Seed 14,600 ms [100500, 115100): at t=160000 (fresh cache), +1200B (400 ms -> [160000, 160400))
+     * fits exact 15,000 ms, writes 1200 bytes with zero I2C calls, and a second +1200B ([160400, 160800)
+     * -> 15,100 ms in [100800, 160800)) immediately fails closed with zero UART bytes! */
+    charm_power_lte_duty_boot_ex(&duty, &duty_noinit, CHARM_BOOT_COLD_OR_POR, 0);
+    assert(charm_power_lte_duty_record_tx_ms(&duty, 100500, 14600u, 115100) == 14600u);
+    cell.has_uplink_tx = false;
+    cell.rf_tx_active_until_ms = 0;
+    ctrl.cached_safety_ms = 160000;
+    i2c_before = senv.i2c_calls;
+    assert(charm_cellular_ppp_tx(&cell, 160000, pkt1200, sizeof(pkt1200),
+                                 a1d_raw_tx_sink, &io) == ESP_OK);
+    assert(io.bytes_written == 1200u && io.write_calls == 1);
+    assert(senv.i2c_calls == i2c_before);
+    assert(charm_power_lte_duty_active_ms(&duty, 160400) == 15000u);
+    assert(charm_cellular_ppp_tx(&cell, 160400, pkt1200, sizeof(pkt1200),
+                                 a1d_raw_tx_sink, &io) == ESP_ERR_INVALID_STATE);
+    assert(io.bytes_written == 1200u && io.write_calls == 1);
+
+    /* Stale safety cache (> 2500 ms) MUST fail closed with zero UART bytes & zero I2C calls. */
+    charm_power_lte_duty_boot_ex(&duty, &duty_noinit, CHARM_BOOT_COLD_OR_POR, 0);
+    ctrl.cached_safety_ms = 197000;
+    ctrl.cached_safety_valid = true;
+    io.bytes_written = 0u;
+    io.write_calls = 0;
+    i2c_before = senv.i2c_calls;
+    assert(charm_cellular_ppp_tx(&cell, 200000, pkt1200, sizeof(pkt1200),
+                                 a1d_raw_tx_sink, &io) == ESP_ERR_INVALID_STATE);
+    assert(io.bytes_written == 0u && io.write_calls == 0 && senv.i2c_calls == i2c_before);
+
+    /* Standalone tx_allowed veto (without tx_reserve) also gates BEFORE UART write. */
+    charm_cellular_set_tx_reserve_hook(&cell, NULL, NULL);
+    bool allow_flag = false;
+    charm_cellular_set_tx_gate(&cell, test_tx_gate_cb, &allow_flag);
+    cell.has_uplink_tx = false;
+    cell.rf_tx_active_until_ms = 0;
+    assert(charm_cellular_ppp_tx(&cell, 200000, pkt1200, sizeof(pkt1200),
+                                 a1d_raw_tx_sink, &io) == ESP_ERR_INVALID_STATE);
+    assert(io.bytes_written == 0u && !cell.has_uplink_tx);
+    (void)charm_cellular_power_off(&cell);
+
+    /* === P1-FW-3: Unequal clock origins (RTC=160050 vs esp_timer=130050) during WIFI_RECOVERING === */
+    senv.rtc_now_ms = 160000;
+    charm_power_lte_duty_boot_ex(&duty, &duty_noinit, CHARM_BOOT_COLD_OR_POR, 0);
+    charm_radio_hysteresis_init(&radio);
+    charm_board_radio_ctrl_init(&ctrl, &radio, &cell, &duty, &duty_noinit, &sensor_i2c, NULL,
+                                a1d_rtc_now, &senv,
+                                NULL, NULL, NULL,
+                                NULL, NULL, NULL);
+    /* Wake cellular on boot-relative timer (0 -> 120000) while RTC is 30 s ahead (150000 -> 160000). */
+    senv.rtc_now_ms = 150000;
+    assert(charm_board_radio_ctrl_tick(&ctrl, false, 0) == CHARM_RADIO_WIFI_OUTAGE_PENDING);
+    senv.rtc_now_ms = 159000;
+    assert(charm_board_radio_ctrl_tick(&ctrl, false, 120000) == CHARM_RADIO_CELLULAR_ACTIVE);
+    assert(cell.state == CHARM_MODEM_STATE_PPP_UP);
+    /* Idle Wi-Fi return at tick=130000, RTC=160000 enters WIFI_RECOVERING (preserves <300 s flap holdover). */
+    senv.rtc_now_ms = 160000;
+    assert(charm_board_radio_ctrl_tick(&ctrl, true, 130000) == CHARM_RADIO_WIFI_RECOVERING);
+    assert(!radio.cellular_shutdown_requested && cell.state == CHARM_MODEM_STATE_PPP_UP);
+    /* Now an LTE uplink TX occurs at RTC=160000 (active until RTC=160400), and supervisor ticks at
+     * boot-relative tick=130050 while RTC=160050 (exact Astra counterexample): MUST tear down! */
+    charm_cellular_note_uplink_tx_duration(&cell, 160000, 400u);
+    senv.rtc_now_ms = 160050;
+    assert(charm_board_radio_ctrl_tick(&ctrl, true, 130050) == CHARM_RADIO_WIFI_ONLY);
+    assert(radio.cellular_shutdown_requested && cell.state == CHARM_MODEM_STATE_OFF);
+
+    /* Sub-case 3b: Active overlap at INITIAL Wi-Fi return (RTC=260050 vs tick=230050) tears down on first tick! */
+    senv.rtc_now_ms = 250000;
+    assert(charm_board_radio_ctrl_tick(&ctrl, false, 200000) == CHARM_RADIO_WIFI_OUTAGE_PENDING);
+    senv.rtc_now_ms = 259900;
+    assert(charm_board_radio_ctrl_tick(&ctrl, false, 320000) == CHARM_RADIO_CELLULAR_ACTIVE);
+    charm_cellular_note_uplink_tx_duration(&cell, 260000, 400u);
+    senv.rtc_now_ms = 260050;
+    assert(charm_board_radio_ctrl_tick(&ctrl, true, 230050) == CHARM_RADIO_WIFI_ONLY);
+    assert(radio.cellular_shutdown_requested && cell.state == CHARM_MODEM_STATE_OFF);
+
+    /* Sub-case 3c: Short 250 ms burst strictly BETWEEN 500 ms ticks during WIFI_RECOVERING is caught! */
+    senv.rtc_now_ms = 350000;
+    assert(charm_board_radio_ctrl_tick(&ctrl, false, 400000) == CHARM_RADIO_WIFI_OUTAGE_PENDING);
+    senv.rtc_now_ms = 360000;
+    assert(charm_board_radio_ctrl_tick(&ctrl, false, 520000) == CHARM_RADIO_CELLULAR_ACTIVE);
+    senv.rtc_now_ms = 360000;
+    assert(charm_board_radio_ctrl_tick(&ctrl, true, 525000) == CHARM_RADIO_WIFI_RECOVERING);
+    /* Short 250 ms burst starts at RTC=360100 and ends at RTC=360350 before next tick at RTC=360500. */
+    charm_cellular_note_uplink_tx_duration(&cell, 360100, 250u);
+    senv.rtc_now_ms = 360500;
+    assert(charm_board_radio_ctrl_tick(&ctrl, true, 525500) == CHARM_RADIO_WIFI_ONLY);
+    assert(radio.cellular_shutdown_requested && cell.state == CHARM_MODEM_STATE_OFF);
+
+    /* === P1-FW-4: Double U31 RF1 select NACK MUST abort LTE power-on, PWRKEY, and AT+CFUN=1 === */
+    a1d_u31_bus_t ub = {0};
+    charm_i2c_ops_t uops = {
+        .write = a1d_u31_write,
+        .write_read = a1d_u31_write_read,
+        .ctx = &ub,
+    };
+    charm_exp_t uexp1;
+    charm_exp_t uexp2;
+    assert(charm_exp_init(&uexp1, &uops, CHARM_I2C_ADDR_PCA9535) == ESP_OK);
+    assert(charm_exp_init_cfg(&uexp2, &uops, CHARM_I2C_ADDR_PCA9535_2,
+                              CHARM_EXP2_OUTPUT_MASK, CHARM_EXP2_BOOT_OUTPUT_STATE) == ESP_OK);
+    mock_gnss_t mg = {0};
+    charm_gnss_transport_t gtr = {
+        .write_bytes = mock_gnss_write,
+        .read_bytes = mock_gnss_read,
+        .set_baud = mock_gnss_set_baud,
+        .set_pins_sleep = mock_gnss_pins_sleep,
+        .delay_ms = mock_gnss_delay,
+        .ctx = &mg,
+    };
+    charm_gnss_t gnss;
+    assert(charm_gnss_init(&gnss, &uexp1, &uexp2, &gtr) == ESP_OK);
+    assert(charm_gnss_power_on(&gnss, 7u, CHARM_GNSS_BAUD_FAST) == ESP_OK);
+    assert(gnss.rf_gnss_active && (ub.pca2_regs[PCA9535_REG_OUTPUT0] & CHARM_EXP2_RF_SW_GNSS) != 0u);
+
+    a1d_modem_fault_t mf = {.gnss = &gnss};
+    charm_modem_transport_t ftr = {
+        .send_at = a1d_fault_send_at,
+        .set_pwrkey = a1d_fault_pwrkey,
+        .delay_ms = a1d_fault_delay,
+        .ctx = &mf,
+    };
+    charm_cellular_t fcell;
+    assert(charm_cellular_init(&fcell, &uexp1, charm_modem_profile_default(), &ftr, "hologram") == ESP_OK);
+    charm_cellular_set_pre_power_on_hook(&fcell, a1d_fault_pre_power_on, &mf);
+
+    /* Reject U31 RF1 switch write twice (exact Astra counterexample): LTE power-on MUST fail,
+     * MODEM_EN stays 0, PWRKEY never pulses, and state stays OFF (never AT_READY)! */
+    ub.nack_rf_sw_writes = 2;
+    assert(charm_cellular_power_on(&fcell) == ESP_FAIL);
+    assert(fcell.state == CHARM_MODEM_STATE_OFF);
+    assert((ub.pca1_regs[PCA9535_REG_OUTPUT0] & (uint8_t)CHARM_EXP_MODEM_EN) == 0u);
+    assert(!mf.pwrkey_pulsed);
+    assert((ub.pca2_regs[PCA9535_REG_OUTPUT0] & CHARM_EXP2_RF_SW_GNSS) != 0u);
+    /* Direct production esp_set_pwrkey helper (charm_cellular_exp2_set_pwrkey) also aborts on U31 NACK! */
+    assert(charm_cellular_exp2_set_pwrkey(&uexp2, true, a1d_fault_delay, NULL) == ESP_FAIL);
+    assert((ub.pca2_regs[PCA9535_REG_OUTPUT0] & CHARM_EXP2_MODEM_PWRKEY_CTL) == 0u);
+    assert(ub.nack_rf_sw_writes == 0);
+    /* Second power-on attempt with another NACK also aborts cleanly. */
+    ub.nack_rf_sw_writes = 1;
+    assert(charm_cellular_connect_at(&fcell, true) == ESP_FAIL);
+    assert(fcell.state == CHARM_MODEM_STATE_OFF && !mf.pwrkey_pulsed);
+    assert((ub.pca1_regs[PCA9535_REG_OUTPUT0] & (uint8_t)CHARM_EXP_MODEM_EN) == 0u);
+
+    /* Once U31 RF1 write succeeds, LTE power-on switches U31 to RF1 (CTRL=0) and boots cleanly. */
+    assert(ub.nack_rf_sw_writes == 0);
+    assert(charm_cellular_power_on(&fcell) == ESP_OK);
+    assert(fcell.state == CHARM_MODEM_STATE_AT_READY && mf.pwrkey_pulsed);
+    assert((ub.pca2_regs[PCA9535_REG_OUTPUT0] & CHARM_EXP2_RF_SW_GNSS) == 0u);
+
+    /* Quiesce via AT+CFUN=4, then inject U31 RF1 NACK on un-quiesce -> MUST abort AT+CFUN=1! */
+    assert(charm_cellular_set_rf_quiesced(&fcell, true) == ESP_OK);
+    mf.nack_pre_power_on = 1;
+    int cfun1_before = mf.cfun1_calls;
+    assert(charm_cellular_set_rf_quiesced(&fcell, false) == ESP_FAIL);
+    assert(mf.cfun1_calls == cfun1_before && fcell.rf_quiesced);
+    assert(charm_cellular_power_off(&fcell) == ESP_OK);
+
+    /* PWRKEY write failure MUST cut MODEM_EN and leave modem OFF. */
+    mf.fail_pwrkey = true;
+    assert(charm_cellular_power_on(&fcell) == ESP_FAIL);
+    assert(fcell.state == CHARM_MODEM_STATE_OFF);
+    assert((ub.pca1_regs[PCA9535_REG_OUTPUT0] & (uint8_t)CHARM_EXP_MODEM_EN) == 0u);
+    mf.fail_pwrkey = false;
+
+    /* === P1-FW-5: AT terminal token validation (NO CARRIER) + LOST_IP connectivity & bounded reconnect === */
+    assert(charm_cellular_classify_at_response("OK\r\n") == CHARM_AT_RESP_OK);
+    assert(charm_cellular_classify_at_response("CONNECT 150000000\r\n") == CHARM_AT_RESP_CONNECT);
+    assert(charm_cellular_classify_at_response("ATD*99#\r\nNO CARRIER\r\n") == CHARM_AT_RESP_ERROR);
+    assert(charm_cellular_classify_at_response("BUSY\r\n") == CHARM_AT_RESP_ERROR);
+    assert(charm_cellular_classify_at_response("NO DIALTONE\r\n") == CHARM_AT_RESP_ERROR);
+    assert(charm_cellular_classify_at_response("+CME ERROR: 10\r\n") == CHARM_AT_RESP_ERROR);
+    assert(charm_cellular_classify_at_response("ATD*99#\r\n") == CHARM_AT_RESP_INCOMPLETE);
+    assert(charm_cellular_validate_at_response("ATD*99#", "CONNECT 150000000\r\n") == ESP_OK);
+    assert(charm_cellular_validate_at_response("ATD*99#", "ATD*99#\r\nNO CARRIER\r\n") == ESP_FAIL);
+    assert(charm_cellular_validate_at_response("ATD*99#", "OK\r\n") == ESP_FAIL);
+    assert(charm_cellular_validate_at_response("ATD*99#", "ATD*99#\r\n") == ESP_ERR_TIMEOUT);
+    assert(charm_cellular_validate_at_response("AT+CEREG?", "+CEREG: 0,1\r\n") == ESP_ERR_TIMEOUT);
+    assert(charm_cellular_validate_at_response("AT+CEREG?", "+CEREG: 0,1\r\nOK\r\n") == ESP_OK);
+
+    /* End-to-end NO CARRIER dial MUST return error and NEVER publish PPP_UP. */
+    mf.dial_no_carrier = true;
+    assert(charm_cellular_connect_at(&fcell, true) == ESP_FAIL);
+    assert(fcell.state == CHARM_MODEM_STATE_ERROR);
+    assert(charm_cellular_power_off(&fcell) == ESP_OK);
+
+    /* End-to-end LOST_IP drops has_connectivity() immediately and triggers bounded reconnect. */
+    mf.dial_no_carrier = false;
+    mf.dial_calls = 0;
+    charm_radio_hysteresis_t rh5;
+    charm_radio_hysteresis_init(&rh5);
+    assert(charm_radio_hysteresis_tick(&rh5, false, 1000, &fcell) == CHARM_RADIO_WIFI_OUTAGE_PENDING);
+    assert(charm_radio_hysteresis_tick(&rh5, false, 121000, &fcell) == CHARM_RADIO_CELLULAR_ACTIVE);
+    assert(fcell.state == CHARM_MODEM_STATE_PPP_UP && mf.dial_calls == 1);
+    assert(!charm_radio_has_connectivity(&rh5, &fcell)); /* No GOT_IP yet */
+    charm_radio_set_ppp_connected(&rh5, true);
+    assert(charm_radio_has_connectivity(&rh5, &fcell));  /* GOT_IP -> connected */
+    charm_radio_set_ppp_connected(&rh5, false);          /* LOST_IP -> immediately false! */
+    assert(!charm_radio_has_connectivity(&rh5, &fcell));
+    assert(rh5.ppp_reconnect_pending);
+
+    /* Bounded reconnect backoff: first tick records ppp_lost_ip_ms, before 15 s no redial, at +15 s redials. */
+    assert(charm_radio_hysteresis_tick(&rh5, false, 122000, &fcell) == CHARM_RADIO_CELLULAR_ACTIVE);
+    assert(mf.dial_calls == 1);
+    assert(charm_radio_hysteresis_tick(&rh5, false, 136999, &fcell) == CHARM_RADIO_CELLULAR_ACTIVE);
+    assert(mf.dial_calls == 1);
+    assert(charm_radio_hysteresis_tick(&rh5, false, 137000, &fcell) == CHARM_RADIO_CELLULAR_ACTIVE);
+    assert(mf.dial_calls == 2 && !rh5.ppp_reconnect_pending);
+
+    /* Repeated LOST_IP + NO CARRIER hits CHARM_PPP_MAX_RECONNECT_ATTEMPTS (3) then falls back to power off. */
+    charm_radio_set_ppp_connected(&rh5, true);
+    charm_radio_set_ppp_connected(&rh5, false);
+    mf.dial_no_carrier = true;
+    int64_t t_rec = 140000;
+    assert(charm_radio_hysteresis_tick(&rh5, false, t_rec, &fcell) == CHARM_RADIO_CELLULAR_ACTIVE);
+    for (unsigned a = 0u; a < CHARM_PPP_MAX_RECONNECT_ATTEMPTS; a++) {
+        t_rec += (int64_t)CHARM_PPP_RECONNECT_BACKOFF_MS;
+        assert(charm_radio_hysteresis_tick(&rh5, false, t_rec, &fcell) == CHARM_RADIO_CELLULAR_ACTIVE);
+    }
+    t_rec += (int64_t)CHARM_PPP_RECONNECT_BACKOFF_MS;
+    assert(charm_radio_hysteresis_tick(&rh5, false, t_rec, &fcell) == CHARM_RADIO_WIFI_OUTAGE_PENDING);
+    assert(rh5.cellular_shutdown_requested && fcell.state == CHARM_MODEM_STATE_OFF);
+    assert(!charm_radio_has_connectivity(&rh5, &fcell));
+
+    charm_gnss_deinit(&gnss);
+    charm_exp_deinit(&uexp2);
+    charm_exp_deinit(&uexp1);
+}
+
 int main(void)
 {
     sub_pca_t pca = {0};
@@ -1223,6 +1701,7 @@ int main(void)
     test_pattern_lock_core();
     test_cellular_profiles(&exp);
     test_production_radio_ctrl_e2e(&exp);
+    test_rev_a1d_p1_fw2_to_fw5(&exp);
     test_display(&exp);
     test_camera(&pca, &exp, &exp2);
     test_sdcard_queue();

@@ -45,7 +45,28 @@ esp_err_t charm_power_update_chg_thermal_inhibit(charm_exp_t *exp2, int16_t temp
     } else if (temp_c_x10 <= CHARM_CHG_THERMAL_RESUME_C_X10) {
         next = false;
     }
+    /* Rev A.1d (P1-FW-1): Retry once on transient I2C NACK, then verify hardware OUTPUT latch
+     * matches desired CHG_CE (re-flushing shadow if the hardware latch drifted). */
     esp_err_t err = charm_exp_set_pin(exp2, CHARM_EXP2_CHG_CE, next);
+    if (err != ESP_OK) {
+        err = charm_exp_set_pin(exp2, CHARM_EXP2_CHG_CE, next);
+    }
+    if (err == ESP_OK) {
+        uint16_t hw_out = 0u;
+        err = charm_exp_read_outputs(exp2, &hw_out);
+        if (err == ESP_OK && (((hw_out & CHARM_EXP2_CHG_CE) != 0u) != next)) {
+            err = charm_exp_force_write_outputs(exp2);
+            if (err != ESP_OK) {
+                err = charm_exp_force_write_outputs(exp2);
+            }
+            if (err == ESP_OK) {
+                err = charm_exp_read_outputs(exp2, &hw_out);
+                if (err == ESP_OK && (((hw_out & CHARM_EXP2_CHG_CE) != 0u) != next)) {
+                    err = ESP_FAIL;
+                }
+            }
+        }
+    }
     if (err == ESP_OK) {
         *inout_inhibited = next;
     }
@@ -89,7 +110,8 @@ bool charm_power_lte_tx_allowed_ex(uint16_t vcell_mv, bool vcell_under_tx_load,
     return vcell_mv >= min_v;
 }
 
-#define CHARM_LTE_DUTY_WINDOW_MASK ((UINT64_C(1) << 60) - UINT64_C(1))
+#define CHARM_LTE_DUTY_WINDOW_MASK   ((UINT64_C(1) << CHARM_LTE_DUTY_BUCKETS) - UINT64_C(1))
+#define CHARM_LTE_DUTY_MASK60        ((UINT64_C(1) << 60) - UINT64_C(1))
 
 static uint32_t fnv1a_mix(uint32_t h, const void *data, size_t len)
 {
@@ -118,6 +140,7 @@ static uint32_t duty_compute_checksum(const charm_lte_duty_t *d)
     h = fnv1a_mix(h, &d->cooldown_until_ms, sizeof(d->cooldown_until_ms));
     h = fnv1a_mix(h, &d->active_mask_60s, sizeof(d->active_mask_60s));
     h = fnv1a_mix(h, d->bucket_ms, sizeof(d->bucket_ms));
+    h = fnv1a_mix(h, d->bucket_end_off, sizeof(d->bucket_end_off));
     h = fnv1a_mix(h, &init_b, sizeof(init_b));
     return h;
 }
@@ -130,24 +153,75 @@ static bool duty_is_valid_strict(const charm_lte_duty_t *d)
            d->rtc_checksum == duty_compute_checksum(d);
 }
 
-static uint32_t duty_recompute_and_seal(charm_lte_duty_t *duty)
+static uint32_t duty_window_active_ms_at(const charm_lte_duty_t *duty, int64_t query_ms)
+{
+    int64_t q_ms = (query_ms >= 0) ? query_ms : 0;
+    int64_t q_sec = q_ms / 1000;
+    uint32_t rem_ms = (uint32_t)(q_ms % 1000);
+    uint32_t total_ms = 0u;
+    for (unsigned i = 0u; i < CHARM_LTE_DUTY_BUCKETS; i++) {
+        uint16_t b_ms = duty->bucket_ms[i];
+        if (b_ms == 0u) {
+            continue;
+        }
+        if (b_ms > 1000u) {
+            b_ms = 1000u;
+        }
+        int64_t b_sec = duty->last_sec - (int64_t)i;
+        if (b_sec > q_sec) {
+            /* Future-booked PA tail already committed: include conservatively. */
+            total_ms += (uint32_t)b_ms;
+            continue;
+        }
+        uint64_t age = (uint64_t)q_sec - (uint64_t)b_sec;
+        if (age < 60u) {
+            total_ms += (uint32_t)b_ms;
+        } else if (age == 60u) {
+            /* Partially overlapping oldest second [b_sec*1000, (b_sec+1)*1000):
+             * exact overlap with [q_ms - 60000, q_ms) is bounded above by
+             * min(bucket_ms, max(0, bucket_end_off - rem_ms)). */
+            uint16_t end_off = duty->bucket_end_off[i];
+            if (end_off > 1000u) {
+                end_off = 1000u;
+            }
+            if (end_off > rem_ms) {
+                uint32_t tail_cap = (uint32_t)end_off - rem_ms;
+                total_ms += ((uint32_t)b_ms < tail_cap) ? (uint32_t)b_ms : tail_cap;
+            }
+        }
+    }
+    return total_ms;
+}
+
+static uint32_t duty_recompute_and_seal_at(charm_lte_duty_t *duty, int64_t query_ms)
 {
     uint64_t mask = 0u;
-    uint32_t total_ms = 0u;
-    for (unsigned i = 0u; i < 60u; i++) {
+    for (unsigned i = 0u; i < CHARM_LTE_DUTY_BUCKETS; i++) {
         if (duty->bucket_ms[i] > 1000u) {
             duty->bucket_ms[i] = 1000u;
         }
-        if (duty->bucket_ms[i] > 0u) {
+        if (duty->bucket_ms[i] == 0u) {
+            duty->bucket_end_off[i] = 0u;
+        } else {
+            if (duty->bucket_end_off[i] < duty->bucket_ms[i]) {
+                duty->bucket_end_off[i] = 1000u; /* Conservative if end_off unknown/corrupt */
+            } else if (duty->bucket_end_off[i] > 1000u) {
+                duty->bucket_end_off[i] = 1000u;
+            }
             mask |= (UINT64_C(1) << i);
-            total_ms += (uint32_t)duty->bucket_ms[i];
         }
     }
     duty->active_mask_60s = mask;
     duty->rtc_magic = CHARM_LTE_DUTY_RTC_MAGIC;
     duty->initialized = true;
     duty->rtc_checksum = duty_compute_checksum(duty);
-    return total_ms;
+    return duty_window_active_ms_at(duty, query_ms);
+}
+
+static uint32_t duty_recompute_and_seal(charm_lte_duty_t *duty)
+{
+    int64_t q_ms = (duty->last_sec <= (INT64_MAX / 1000)) ? (duty->last_sec * 1000) : INT64_MAX;
+    return duty_recompute_and_seal_at(duty, q_ms);
 }
 
 static void duty_reset_clean(charm_lte_duty_t *duty, int64_t sec, int64_t cooldown_until_ms)
@@ -166,16 +240,19 @@ static void duty_advance_to_sec(charm_lte_duty_t *duty, int64_t sec)
         return;
     }
     uint64_t delta = (uint64_t)sec - (uint64_t)duty->last_sec;
-    if (delta >= 60u) {
+    if (delta >= CHARM_LTE_DUTY_BUCKETS) {
         memset(duty->bucket_ms, 0, sizeof(duty->bucket_ms));
+        memset(duty->bucket_end_off, 0, sizeof(duty->bucket_end_off));
         duty->active_mask_60s = 0u;
     } else {
         unsigned d = (unsigned)delta;
-        for (int i = 59; i >= (int)d; i--) {
+        for (int i = (int)CHARM_LTE_DUTY_BUCKETS - 1; i >= (int)d; i--) {
             duty->bucket_ms[i] = duty->bucket_ms[i - (int)d];
+            duty->bucket_end_off[i] = duty->bucket_end_off[i - (int)d];
         }
         for (unsigned i = 0u; i < d; i++) {
             duty->bucket_ms[i] = 0u;
+            duty->bucket_end_off[i] = 0u;
         }
         duty->active_mask_60s = (duty->active_mask_60s << d) & CHARM_LTE_DUTY_WINDOW_MASK;
     }
@@ -374,44 +451,119 @@ uint32_t charm_power_lte_duty_record_tx_ms(charm_lte_duty_t *duty, int64_t start
         int64_t next_boundary = (cur_sec < (INT64_MAX / 1000)) ? ((cur_sec + 1) * 1000) : INT64_MAX;
         int64_t seg_end = (end_ms < next_boundary) ? end_ms : next_boundary;
         uint32_t seg_ms = (uint32_t)(seg_end - cur);
+        uint16_t end_off = (uint16_t)(seg_end - (cur_sec * 1000));
         if (cur_sec <= duty->last_sec) {
             uint64_t age = (uint64_t)duty->last_sec - (uint64_t)cur_sec;
-            if (age < 60u) {
+            if (age < CHARM_LTE_DUTY_BUCKETS) {
                 uint32_t sum = (uint32_t)duty->bucket_ms[age] + seg_ms;
                 duty->bucket_ms[age] = (sum > 1000u) ? 1000u : (uint16_t)sum;
+                if (end_off > duty->bucket_end_off[age]) {
+                    duty->bucket_end_off[age] = (end_off > 1000u) ? 1000u : end_off;
+                }
             }
         }
         cur = seg_end;
     }
-    return duty_recompute_and_seal(duty);
+    int64_t eval_ms = (end_ms > now_clamped) ? end_ms : now_clamped;
+    return duty_recompute_and_seal_at(duty, eval_ms);
 }
 
-uint32_t charm_power_lte_duty_merge_buckets(charm_lte_duty_t *duty, int64_t now_ms,
-                                            const uint16_t buckets_ms[60])
+bool charm_power_lte_duty_try_reserve_tx_ms(charm_lte_duty_t *duty, int64_t start_ms,
+                                            uint32_t duration_ms, int64_t now_ms,
+                                            uint32_t *out_active_ms)
+{
+    if (!duty) {
+        if (out_active_ms) {
+            *out_active_ms = 0u;
+        }
+        return false;
+    }
+    int64_t now_clamped = (now_ms >= 0) ? now_ms : 0;
+    if (charm_power_lte_duty_in_cooldown(duty, now_clamped)) {
+        if (out_active_ms) {
+            *out_active_ms = charm_power_lte_duty_active_ms(duty, now_clamped);
+        }
+        return false;
+    }
+    if (duration_ms == 0u) {
+        uint32_t cur_ms = charm_power_lte_duty_active_ms(duty, now_clamped);
+        if (out_active_ms) {
+            *out_active_ms = cur_ms;
+        }
+        return cur_ms < CHARM_LTE_TX_MAX_ACTIVE_MS;
+    }
+    if (start_ms < 0 || duration_ms > CHARM_LTE_TX_MAX_ACTIVE_MS) {
+        if (out_active_ms) {
+            *out_active_ms = charm_power_lte_duty_active_ms(duty, now_clamped);
+        }
+        return false;
+    }
+    /* Tentatively record [start_ms, start_ms + duration_ms) into a stack copy and check the
+     * rolling 60,000 ms upper bound at max(now_ms, end_ms). Because adding a contiguous active
+     * interval is monotonically non-decreasing in rolling sum over [start_ms, end_ms], checking
+     * <= 15,000 ms at end_ms guarantees <= 15,000 ms at every millisecond phase. */
+    charm_lte_duty_t cand = *duty;
+    uint32_t projected = charm_power_lte_duty_record_tx_ms(&cand, start_ms, duration_ms, now_clamped);
+    if (projected > CHARM_LTE_TX_MAX_ACTIVE_MS) {
+        if (out_active_ms) {
+            *out_active_ms = charm_power_lte_duty_active_ms(duty, now_clamped);
+        }
+        return false;
+    }
+    *duty = cand;
+    if (out_active_ms) {
+        *out_active_ms = projected;
+    }
+    return true;
+}
+
+uint32_t charm_power_lte_duty_merge_buckets_ex(charm_lte_duty_t *duty, int64_t now_ms,
+                                               const uint16_t buckets_ms[CHARM_LTE_DUTY_BUCKETS],
+                                               const uint16_t buckets_end_off[CHARM_LTE_DUTY_BUCKETS])
 {
     if (!duty) {
         return 0u;
     }
-    int64_t sec = (now_ms >= 0) ? (now_ms / 1000) : 0;
+    int64_t now_clamped = (now_ms >= 0) ? now_ms : 0;
+    int64_t sec = now_clamped / 1000;
     if (!duty->initialized || duty->rtc_magic != CHARM_LTE_DUTY_RTC_MAGIC) {
         duty_reset_clean(duty, sec, 0);
     } else {
         duty_advance_to_sec(duty, sec);
     }
     if (buckets_ms) {
-        for (unsigned i = 0u; i < 60u; i++) {
+        for (unsigned i = 0u; i < CHARM_LTE_DUTY_BUCKETS; i++) {
             if (buckets_ms[i] > 0u) {
                 uint32_t sum = (uint32_t)duty->bucket_ms[i] + (uint32_t)buckets_ms[i];
                 duty->bucket_ms[i] = (sum > 1000u) ? 1000u : (uint16_t)sum;
+                uint16_t eo = buckets_end_off ? buckets_end_off[i] : 1000u;
+                if (eo == 0u || eo > 1000u) {
+                    eo = 1000u;
+                }
+                if (eo > duty->bucket_end_off[i]) {
+                    duty->bucket_end_off[i] = eo;
+                }
             }
         }
     }
-    return duty_recompute_and_seal(duty);
+    return duty_recompute_and_seal_at(duty, now_clamped);
+}
+
+uint32_t charm_power_lte_duty_merge_buckets(charm_lte_duty_t *duty, int64_t now_ms,
+                                            const uint16_t buckets_ms[60])
+{
+    if (!buckets_ms) {
+        return charm_power_lte_duty_merge_buckets_ex(duty, now_ms, NULL, NULL);
+    }
+    uint16_t ext[CHARM_LTE_DUTY_BUCKETS];
+    memcpy(ext, buckets_ms, 60u * sizeof(uint16_t));
+    ext[60] = 0u;
+    return charm_power_lte_duty_merge_buckets_ex(duty, now_ms, ext, NULL);
 }
 
 uint32_t charm_power_lte_duty_active_ms(charm_lte_duty_t *duty, int64_t now_ms)
 {
-    return charm_power_lte_duty_merge_buckets(duty, now_ms, NULL);
+    return charm_power_lte_duty_merge_buckets_ex(duty, now_ms, NULL, NULL);
 }
 
 uint8_t charm_power_lte_duty_merge_mask(charm_lte_duty_t *duty, int64_t now_ms,
@@ -420,19 +572,21 @@ uint8_t charm_power_lte_duty_merge_mask(charm_lte_duty_t *duty, int64_t now_ms,
     if (!duty) {
         return 0u;
     }
-    int64_t sec = (now_ms >= 0) ? (now_ms / 1000) : 0;
+    int64_t now_clamped = (now_ms >= 0) ? now_ms : 0;
+    int64_t sec = now_clamped / 1000;
     if (!duty->initialized || duty->rtc_magic != CHARM_LTE_DUTY_RTC_MAGIC) {
         duty_reset_clean(duty, sec, 0);
     } else {
         duty_advance_to_sec(duty, sec);
     }
-    uint64_t m = active_mask_60s & CHARM_LTE_DUTY_WINDOW_MASK;
+    uint64_t m = active_mask_60s & CHARM_LTE_DUTY_MASK60;
     for (unsigned i = 0u; i < 60u; i++) {
         if ((m & (UINT64_C(1) << i)) != 0u) {
             duty->bucket_ms[i] = 1000u;
+            duty->bucket_end_off[i] = 1000u;
         }
     }
-    uint32_t total_ms = duty_recompute_and_seal(duty);
+    uint32_t total_ms = duty_recompute_and_seal_at(duty, now_clamped);
     /* Ceil-round (total_ms / 60000) * 100 so 14 s -> 24% (allowed) and 15 s -> 25% (blocked). */
     return (uint8_t)((total_ms * 100u + 59999u) / 60000u);
 }
@@ -491,6 +645,7 @@ esp_err_t charm_power_sample_status(charm_exp_t *exp, const charm_i2c_ops_t *i2c
     }
     memset(out, 0, sizeof(*out));
     out->usb_vbus_present = vbus_level;
+    out->usb_vbus_valid = true;
 
     uint16_t exp_in = 0;
     esp_err_t err = charm_exp_read_inputs(exp, &exp_in);
@@ -517,19 +672,32 @@ esp_err_t charm_power_sample_status2(charm_exp_t *exp, charm_exp_t *exp2,
                                      const charm_i2c_ops_t *i2c,
                                      charm_power_status_t *out)
 {
+    if (!exp || !i2c || !out) {
+        return ESP_ERR_INVALID_ARG;
+    }
     bool vbus = false;
+    bool vbus_valid = false;
+    esp_err_t exp2_in_err = ESP_OK;
     if (exp2 && exp2->initialized) {
         uint16_t exp2_in = 0xFFFFu;
-        esp_err_t err = charm_exp_read_inputs(exp2, &exp2_in);
-        if (err != ESP_OK) {
-            return err;
+        exp2_in_err = charm_exp_read_inputs(exp2, &exp2_in);
+        if (exp2_in_err == ESP_OK) {
+            /* U5 BQ24074 PGOOD# is active-low open-drain on U26 P0.7. */
+            vbus = ((exp2_in & CHARM_EXP2_USB_PGOOD_N) == 0u);
+            vbus_valid = true;
         }
-        /* U5 BQ24074 PGOOD# is active-low open-drain on U26 P0.7. */
-        vbus = ((exp2_in & CHARM_EXP2_USB_PGOOD_N) == 0u);
     }
-    esp_err_t err = charm_power_sample_status(exp, i2c, vbus, out);
-    /* Rev A.1c (P2-3): Always run the U10 BMI270 -> U26 P1.1 CHG_CE thermal/fail-safe guard even if
-     * U6 MAX17048 / U15 sampling fails so boot & pre-sleep thermal protection is never skipped. */
+    esp_err_t status_err = charm_power_sample_status(exp, i2c, vbus, out);
+    /* Preserve actual PGOOD read validity (sample_status memsets out and sets usb_vbus_valid=true). */
+    out->usb_vbus_valid = vbus_valid;
+    if (!vbus_valid) {
+        out->usb_vbus_present = false;
+        out->chg_done_or_suspended = false;
+    }
+    /* Rev A.1d (P1-FW-1): ALWAYS run the U10 BMI270 -> U26 P1.1 CHG_CE thermal/fail-safe guard
+     * independently of U26 PGOOD / U6 MAX17048 / U15 read failures, AND propagate any CHG_CE
+     * write/verify failure so callers never mistake an un-applied thermal inhibit for ESP_OK. */
+    esp_err_t ce_err = ESP_OK;
     if (exp2 && exp2->initialized) {
         bool inhibited = ((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_CHG_CE) != 0u);
         int16_t temp_c_x10 = 0;
@@ -537,9 +705,13 @@ esp_err_t charm_power_sample_status2(charm_exp_t *exp, charm_exp_t *exp2,
             out->board_temp_valid = true;
             out->board_temp_c_x10 = temp_c_x10;
             bool prev = inhibited;
-            (void)charm_power_update_chg_thermal_inhibit(exp2, temp_c_x10, &inhibited);
+            ce_err = charm_power_update_chg_thermal_inhibit(exp2, temp_c_x10, &inhibited);
 #if defined(ESP_PLATFORM)
-            if (inhibited != prev) {
+            if (ce_err != ESP_OK) {
+                ESP_LOGE(TAG, "U5 BQ24074 /CE thermal update failed at %d.%d C: %s",
+                         temp_c_x10 / 10, (temp_c_x10 >= 0 ? temp_c_x10 : -temp_c_x10) % 10,
+                         esp_err_to_name(ce_err));
+            } else if (inhibited != prev) {
                 ESP_LOGW(TAG, "U5 BQ24074 /CE thermal inhibit %s at %d.%d C",
                          inhibited ? "ASSERTED" : "CLEARED",
                          temp_c_x10 / 10, (temp_c_x10 >= 0 ? temp_c_x10 : -temp_c_x10) % 10);
@@ -548,17 +720,24 @@ esp_err_t charm_power_sample_status2(charm_exp_t *exp, charm_exp_t *exp2,
             (void)prev;
 #endif
         } else {
-            /* Rev A.1c (P2-3): BQ24074 hardware TS hot trip spreads up to 51.0 C (> 45 C cell max);
+            /* Rev A.1c/A.1d: BQ24074 hardware TS hot trip spreads up to 51.0 C (> 45 C cell max);
              * treat an unreadable/invalid U10 BMI270 temperature sensor as HOT and fail-safe inhibit CHG_CE. */
             out->board_temp_valid = false;
-            (void)charm_power_update_chg_thermal_inhibit(exp2, CHARM_CHG_THERMAL_INHIBIT_C_X10, &inhibited);
+            ce_err = charm_power_update_chg_thermal_inhibit(exp2, CHARM_CHG_THERMAL_INHIBIT_C_X10, &inhibited);
 #if defined(ESP_PLATFORM)
-            ESP_LOGW(TAG, "U10 BMI270 temp unavailable — fail-safe asserting U5 BQ24074 /CE thermal inhibit");
+            ESP_LOGW(TAG, "U10 BMI270 temp unavailable — fail-safe asserting U5 BQ24074 /CE (%s)",
+                     esp_err_to_name(ce_err));
 #endif
         }
         out->chg_thermal_inhibited = inhibited;
     }
-    return err;
+    if (ce_err != ESP_OK) {
+        return ce_err;
+    }
+    if (exp2_in_err != ESP_OK) {
+        return exp2_in_err;
+    }
+    return status_err;
 }
 
 uint32_t charm_power_sleep_wake_sec(uint32_t requested_sec, bool usb_vbus_present)
@@ -570,6 +749,17 @@ uint32_t charm_power_sleep_wake_sec(uint32_t requested_sec, bool usb_vbus_presen
     return requested_sec;
 }
 
+uint32_t charm_power_sleep_wake_sec_checked(uint32_t requested_sec,
+                                            bool usb_vbus_present,
+                                            bool usb_vbus_valid,
+                                            bool safety_state_ok)
+{
+    /* Rev A.1d (P1-FW-1): Retain bounded 45 s wake whenever VBUS is present, VBUS state is
+     * unknown (U26 read fault), or pre-sleep thermal/rail preparation reported an error. */
+    bool need_bounded_wake = usb_vbus_present || !usb_vbus_valid || !safety_state_ok;
+    return charm_power_sleep_wake_sec(requested_sec, need_bounded_wake);
+}
+
 esp_err_t charm_power_prepare_deep_sleep2(charm_exp_t *exp, charm_exp_t *exp2,
                                           const charm_i2c_ops_t *i2c,
                                           bool enable_imu_wake, bool keep_touch_wake)
@@ -579,16 +769,42 @@ esp_err_t charm_power_prepare_deep_sleep2(charm_exp_t *exp, charm_exp_t *exp2,
     }
     charm_i2c0_set_default_mux_mask(keep_touch_wake ? CHARM_I2C_MUX_CH_TOUCH : CHARM_I2C_MUX_CH_NONE);
     (void)charm_haptics_standby(i2c);
-    (void)charm_imu_sleep(i2c, enable_imu_wake);
+    /* Rev A.1d (P1-FW-1): Sample U10 BMI270 temperature BEFORE putting IMU to sleep,
+     * enforce 43/40 C CHG_CE thermal inhibit (fail-safe hot if U10 unreadable) with retry
+     * and hardware OUTPUT readback verification, then park remaining U26 rails for sleep. */
+    esp_err_t err2 = ESP_OK;
     if (exp2 && exp2->initialized) {
-        esp_err_t err2 = charm_exp_prepare_sleep2(exp2);
-        if (err2 != ESP_OK) {
-            return err2;
+        bool inhibited = ((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_CHG_CE) != 0u);
+        int16_t temp_c_x10 = CHARM_CHG_THERMAL_INHIBIT_C_X10;
+        if (charm_imu_read_temp_c_x10(i2c, &temp_c_x10) != ESP_OK) {
+            temp_c_x10 = CHARM_CHG_THERMAL_INHIBIT_C_X10;
+        }
+        esp_err_t ce_err = charm_power_update_chg_thermal_inhibit(exp2, temp_c_x10, &inhibited);
+        esp_err_t slp_err = charm_exp_prepare_sleep2(exp2);
+        if (slp_err != ESP_OK) {
+            slp_err = charm_exp_prepare_sleep2(exp2);
+        }
+        err2 = (ce_err != ESP_OK) ? ce_err : slp_err;
+        if (err2 == ESP_OK) {
+            uint16_t hw_out = 0u;
+            err2 = charm_exp_read_outputs(exp2, &hw_out);
+            if (err2 == ESP_OK && (((hw_out & CHARM_EXP2_CHG_CE) != 0u) != inhibited)) {
+                err2 = charm_exp_force_write_outputs(exp2);
+                if (err2 == ESP_OK) {
+                    err2 = charm_exp_read_outputs(exp2, &hw_out);
+                    if (err2 == ESP_OK && (((hw_out & CHARM_EXP2_CHG_CE) != 0u) != inhibited)) {
+                        err2 = ESP_FAIL;
+                    }
+                }
+            }
         }
     }
+    (void)charm_imu_sleep(i2c, enable_imu_wake);
+    /* Always execute U15 rail shutdown & +3V3_DISP bleed even if U26 sleep-prep faulted,
+     * then propagate any U26/U15 error back to the caller. */
     esp_err_t err = charm_exp_prepare_sleep(exp, keep_touch_wake);
     if (err != ESP_OK) {
-        return err;
+        return (err2 != ESP_OK) ? err2 : err;
     }
     /* F2 / NEW-FW-03b: Dropping DISP_PWR_EN cuts no-QOD U24 (TPS22916CNYFPR, C2655476).
      * Neither R24 (10k to OLED_CS_N / GPIO8, floated by charm_display_safe_off) nor R48 (10k to
@@ -614,7 +830,7 @@ esp_err_t charm_power_prepare_deep_sleep2(charm_exp_t *exp, charm_exp_t *exp2,
     if (exp2 && exp2->initialized) {
         (void)charm_exp_read_inputs(exp2, &dummy_in);
     }
-    return ESP_OK;
+    return err2;
 }
 
 esp_err_t charm_power_prepare_deep_sleep(charm_exp_t *exp, const charm_i2c_ops_t *i2c,

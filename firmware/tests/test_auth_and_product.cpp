@@ -251,6 +251,33 @@ static void test_privacy_lock_and_auth()
     charm_privacy_policy_t pol_live = charm_privacy_policy(CHARM_PRIVACY_LIVE);
     assert(pol_live.mic_allowed && pol_live.talk_allowed && pol_live.snap_allowed && !pol_live.force_locked);
 
+    /* Rev A.1d (P2-FW-2): charm_privacy_poll MUST fail closed to CHARM_PRIVACY_LOCK
+     * (mic/talk/snap disabled) on NULL expander, uninitialized expander, or U15 I2C fault. */
+    charm_privacy_policy_t pol_fault = charm_privacy_policy(CHARM_PRIVACY_LIVE);
+    assert(charm_privacy_poll(nullptr, &pol_fault) == ESP_ERR_INVALID_ARG);
+    assert(pol_fault.mode == CHARM_PRIVACY_LOCK && !pol_fault.mic_allowed &&
+           !pol_fault.talk_allowed && !pol_fault.snap_allowed && pol_fault.force_locked);
+
+    charm_exp_t uninit_exp{};
+    pol_fault = charm_privacy_policy(CHARM_PRIVACY_LIVE);
+    assert(charm_privacy_poll(&uninit_exp, &pol_fault) == ESP_ERR_INVALID_ARG);
+    assert(pol_fault.mode == CHARM_PRIVACY_LOCK && !pol_fault.mic_allowed && pol_fault.force_locked);
+
+    AuthPcaMock fault_pca{};
+    charm_i2c_ops_t ok_ops = { pca_write, pca_write_read, &fault_pca };
+    charm_exp_t fault_exp{};
+    assert(charm_exp_init(&fault_exp, &ok_ops, CHARM_I2C_ADDR_PCA9535) == ESP_OK);
+    auto fail_read = [](void *, uint8_t, const uint8_t *, size_t, uint8_t *, size_t) -> esp_err_t {
+        return ESP_FAIL;
+    };
+    charm_i2c_ops_t fail_ops = { pca_write, fail_read, &fault_pca };
+    fault_exp.i2c = fail_ops;
+    pol_fault = charm_privacy_policy(CHARM_PRIVACY_LIVE);
+    assert(charm_privacy_poll(&fault_exp, &pol_fault) == ESP_FAIL);
+    assert(pol_fault.mode == CHARM_PRIVACY_LOCK && !pol_fault.mic_allowed &&
+           !pol_fault.talk_allowed && !pol_fault.snap_allowed && pol_fault.force_locked);
+    charm_exp_deinit(&fault_exp);
+
     /* 2. Init Pattern + PIN fallback + BLE proximity + BMI270 motion-hold */
     const uint8_t pat_ok[5] = {0, 1, 2, 5, 8};
     const uint8_t pat_bad[4] = {0, 4, 8, 7};

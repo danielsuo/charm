@@ -16,10 +16,48 @@ void charm_radio_hysteresis_init(charm_radio_hysteresis_t *h)
     h->state = CHARM_RADIO_WIFI_ONLY;
 }
 
-charm_radio_state_t charm_radio_hysteresis_tick(charm_radio_hysteresis_t *h,
-                                                bool wifi_up,
-                                                int64_t now_ms,
-                                                charm_cellular_t *cell)
+static void radio_teardown_cellular(charm_radio_hysteresis_t *h, charm_cellular_t *cell)
+{
+    h->state = CHARM_RADIO_WIFI_ONLY;
+    h->transition_start_ms = 0;
+    h->recovery_rtc_start_ms = 0;
+    h->cellular_shutdown_requested = true;
+    __atomic_store_n(&h->ppp_connected, false, __ATOMIC_RELEASE);
+    __atomic_store_n(&h->ppp_reconnect_pending, false, __ATOMIC_RELEASE);
+    h->ppp_lost_ip_ms = 0;
+    h->ppp_reconnect_attempts = 0u;
+    h->gate_quiesced = false;
+    if (cell && cell->initialized) {
+        /* Rev A.1c (P2-2): Flush any pending uplink TX buckets into RTC duty before teardown. */
+        if (cell->on_tx_flush) {
+            cell->on_tx_flush(cell->on_tx_flush_ctx);
+        }
+        (void)charm_cellular_power_off(cell);
+    }
+}
+
+static bool radio_uplink_overlapped_recovery(const charm_cellular_t *cell,
+                                             int64_t recovery_rtc_start_ms,
+                                             int64_t rtc_now_ms)
+{
+    if (!cell || !cell->initialized) {
+        return false;
+    }
+    if (charm_cellular_is_uplink_tx_active(cell, rtc_now_ms)) {
+        return true;
+    }
+    /* Catch short uplink TX bursts whose PA tail started or ended between 500 ms ticks
+     * while Wi-Fi recovery was already active. */
+    return cell->has_uplink_tx &&
+           (cell->rf_tx_active_until_ms > recovery_rtc_start_ms) &&
+           (cell->last_uplink_tx_ms <= rtc_now_ms);
+}
+
+charm_radio_state_t charm_radio_hysteresis_tick_ex(charm_radio_hysteresis_t *h,
+                                                   bool wifi_up,
+                                                   int64_t now_ms,
+                                                   int64_t uplink_rtc_now_ms,
+                                                   charm_cellular_t *cell)
 {
     if (!h) {
         return CHARM_RADIO_WIFI_ONLY;
@@ -57,6 +95,10 @@ charm_radio_state_t charm_radio_hysteresis_tick(charm_radio_hysteresis_t *h,
                 }
             }
             h->gate_quiesced = false;
+            __atomic_store_n(&h->ppp_reconnect_pending, false, __ATOMIC_RELEASE);
+            h->ppp_lost_ip_ms = 0;
+            h->ppp_reconnect_attempts = 0u;
+            h->recovery_rtc_start_ms = 0;
             h->state = CHARM_RADIO_CELLULAR_ACTIVE;
             h->transition_start_ms = now_ms;
             h->cellular_wake_requested = true;
@@ -65,17 +107,32 @@ charm_radio_state_t charm_radio_hysteresis_tick(charm_radio_hysteresis_t *h,
 
     case CHARM_RADIO_CELLULAR_ACTIVE:
         if (wifi_up) {
-            h->state = CHARM_RADIO_WIFI_RECOVERING;
-            h->transition_start_ms = now_ms;
+            /* Rev A.1d (P1-FW-3): Check retained-RTC uplink TX activity immediately on initial
+             * Wi-Fi return so active LTE TX overlapping Wi-Fi tears down on the very first tick. */
+            if (cell && cell->initialized &&
+                charm_cellular_is_uplink_tx_active(cell, uplink_rtc_now_ms) &&
+                cell->tx_allowed && !cell->tx_allowed(cell->tx_allowed_ctx)) {
+                radio_teardown_cellular(h, cell);
+            } else {
+                h->state = CHARM_RADIO_WIFI_RECOVERING;
+                h->transition_start_ms = now_ms;
+                h->recovery_rtc_start_ms = uplink_rtc_now_ms;
+            }
         } else if (cell && cell->initialized && charm_cellular_is_rf_tx_active(cell) &&
                    cell->tx_allowed && !cell->tx_allowed(cell->tx_allowed_ctx)) {
             /* Enforce Rev A.1 OCV/cold-pack/audio/duty gate on already-active LTE session. */
             if (charm_cellular_set_rf_quiesced(cell, true) == ESP_OK) {
-                h->ppp_connected = false;
+                __atomic_store_n(&h->ppp_connected, false, __ATOMIC_RELEASE);
+                __atomic_store_n(&h->ppp_reconnect_pending, false, __ATOMIC_RELEASE);
+                h->ppp_lost_ip_ms = 0;
+                h->ppp_reconnect_attempts = 0u;
                 h->gate_quiesced = true;
             } else {
                 (void)charm_cellular_power_off(cell);
-                h->ppp_connected = false;
+                __atomic_store_n(&h->ppp_connected, false, __ATOMIC_RELEASE);
+                __atomic_store_n(&h->ppp_reconnect_pending, false, __ATOMIC_RELEASE);
+                h->ppp_lost_ip_ms = 0;
+                h->ppp_reconnect_attempts = 0u;
                 h->gate_quiesced = false;
                 h->cellular_shutdown_requested = true;
                 h->state = CHARM_RADIO_WIFI_OUTAGE_PENDING;
@@ -90,6 +147,36 @@ charm_radio_state_t charm_radio_hysteresis_tick(charm_radio_hysteresis_t *h,
                     h->gate_quiesced = false;
                 }
             }
+        } else if (cell && cell->initialized &&
+                   __atomic_load_n(&h->ppp_reconnect_pending, __ATOMIC_ACQUIRE)) {
+            /* Rev A.1d (P1-FW-5): Bounded reconnect after IP_EVENT_PPP_LOST_IP. */
+            if (h->ppp_lost_ip_ms == 0) {
+                h->ppp_lost_ip_ms = now_ms;
+            } else if ((now_ms - h->ppp_lost_ip_ms) >= (int64_t)CHARM_PPP_RECONNECT_BACKOFF_MS) {
+                if (h->ppp_reconnect_attempts >= CHARM_PPP_MAX_RECONNECT_ATTEMPTS) {
+                    (void)charm_cellular_power_off(cell);
+                    __atomic_store_n(&h->ppp_reconnect_pending, false, __ATOMIC_RELEASE);
+                    h->ppp_lost_ip_ms = 0;
+                    h->ppp_reconnect_attempts = 0u;
+                    h->cellular_shutdown_requested = true;
+                    h->state = CHARM_RADIO_WIFI_OUTAGE_PENDING;
+                    h->transition_start_ms = now_ms;
+                } else if (!cell->tx_allowed || cell->tx_allowed(cell->tx_allowed_ctx)) {
+                    h->ppp_reconnect_attempts++;
+                    (void)charm_cellular_power_off(cell);
+                    esp_err_t rec_err = charm_cellular_connect_at(cell, true);
+                    if (rec_err == ESP_OK) {
+                        __atomic_store_n(&h->ppp_reconnect_pending, false, __ATOMIC_RELEASE);
+                        h->ppp_lost_ip_ms = 0;
+                        h->cellular_wake_requested = true;
+                    } else {
+                        if (cell->state != CHARM_MODEM_STATE_OFF) {
+                            (void)charm_cellular_power_off(cell);
+                        }
+                        h->ppp_lost_ip_ms = now_ms;
+                    }
+                }
+            }
         }
         break;
 
@@ -97,48 +184,64 @@ charm_radio_state_t charm_radio_hysteresis_tick(charm_radio_hysteresis_t *h,
         if (!wifi_up) {
             h->state = CHARM_RADIO_CELLULAR_ACTIVE;
             h->transition_start_ms = now_ms;
+            h->recovery_rtc_start_ms = 0;
         } else if ((now_ms - h->transition_start_ms) >= (int64_t)CHARM_WIFI_STABLE_OFF_MS ||
                    (cell && cell->initialized &&
-                    charm_cellular_is_uplink_tx_active(cell, now_ms) &&
+                    radio_uplink_overlapped_recovery(cell, h->recovery_rtc_start_ms, uplink_rtc_now_ms) &&
                     cell->tx_allowed && !cell->tx_allowed(cell->tx_allowed_ctx))) {
             /* Shut down LTE after 300 s stable Wi-Fi OR immediately if active LTE uplink TX
+             * (evaluated on retained-RTC uplink_rtc_now_ms, including short bursts between ticks)
              * violates the Wi-Fi/audio/VCELL/duty gate during recovery (preserving idle <300 s flap holdover). */
-            h->state = CHARM_RADIO_WIFI_ONLY;
-            h->transition_start_ms = 0;
-            h->cellular_shutdown_requested = true;
-            h->ppp_connected = false;
-            h->gate_quiesced = false;
-            if (cell && cell->initialized) {
-                /* Rev A.1c (P2-2): Flush any pending uplink TX buckets into RTC duty before teardown. */
-                if (cell->on_tx_flush) {
-                    cell->on_tx_flush(cell->on_tx_flush_ctx);
-                }
-                (void)charm_cellular_power_off(cell);
-            }
+            radio_teardown_cellular(h, cell);
         }
         break;
     }
     return h->state;
 }
 
+charm_radio_state_t charm_radio_hysteresis_tick(charm_radio_hysteresis_t *h,
+                                                bool wifi_up,
+                                                int64_t now_ms,
+                                                charm_cellular_t *cell)
+{
+    return charm_radio_hysteresis_tick_ex(h, wifi_up, now_ms, now_ms, cell);
+}
+
 void charm_radio_set_ppp_connected(charm_radio_hysteresis_t *h, bool up)
 {
-    if (h) {
-        h->ppp_connected = up;
+    if (!h) {
+        return;
+    }
+    bool was_up = __atomic_exchange_n(&h->ppp_connected, up, __ATOMIC_ACQ_REL);
+    if (up) {
+        __atomic_store_n(&h->ppp_reconnect_pending, false, __ATOMIC_RELEASE);
+        h->ppp_reconnect_attempts = 0u;
+    } else if (was_up) {
+        /* Rev A.1d (P1-FW-5): Schedule bounded reconnect on LOST_IP transition. */
+        __atomic_store_n(&h->ppp_reconnect_pending, true, __ATOMIC_RELEASE);
     }
 }
 
 bool charm_radio_has_connectivity(const charm_radio_hysteresis_t *h,
                                   const charm_cellular_t *cell)
 {
-    if (h && (h->wifi_connected || h->ppp_connected)) {
+    /* Rev A.1d (P1-FW-5): Require actual IP reachability (Wi-Fi up or PPP GOT_IP),
+     * keeping radio registration (REGISTERED) and pre-IP dial (PPP_UP without GOT_IP)
+     * distinct from network reachability. */
+    if (!h) {
+        return false;
+    }
+    if (h->wifi_connected) {
         return true;
     }
-    if (cell && cell->initialized && !cell->rf_quiesced &&
-        (cell->state == CHARM_MODEM_STATE_PPP_UP || cell->state == CHARM_MODEM_STATE_REGISTERED)) {
-        return true;
+    if (!__atomic_load_n(&h->ppp_connected, __ATOMIC_ACQUIRE)) {
+        return false;
     }
-    return false;
+    if (cell && cell->initialized) {
+        return !__atomic_load_n(&cell->rf_quiesced, __ATOMIC_ACQUIRE) &&
+               (__atomic_load_n(&cell->state, __ATOMIC_ACQUIRE) == CHARM_MODEM_STATE_PPP_UP);
+    }
+    return true;
 }
 
 void charm_radio_handle_remote_command(charm_radio_hysteresis_t *h,

@@ -61,6 +61,9 @@ esp_err_t charm_exp_set_pin(charm_exp_t *exp, uint16_t mask, bool high);
 esp_err_t charm_exp_set_open_drain_low(charm_exp_t *exp, uint16_t mask, bool drive_low);
 uint16_t charm_exp_get_output_shadow(const charm_exp_t *exp);
 uint16_t charm_exp_get_output_mask(const charm_exp_t *exp);
+/* Read hardware OUTPUT0/1 latch register and force-flush out_shadow to OUTPUT0/1 (for CHG_CE verification). */
+esp_err_t charm_exp_read_outputs(charm_exp_t *exp, uint16_t *out_outputs);
+esp_err_t charm_exp_force_write_outputs(charm_exp_t *exp);
 
 /* Read all 16 input/port bits and optionally return rising/falling edge masks. */
 esp_err_t charm_exp_read_inputs(charm_exp_t *exp, uint16_t *out_inputs);
