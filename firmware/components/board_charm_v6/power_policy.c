@@ -254,6 +254,38 @@ void charm_power_lte_duty_boot(charm_lte_duty_t *duty, bool deep_sleep_wake, int
     (void)charm_power_lte_duty_merge_mask(duty, rtc_now_ms, 0u);
 }
 
+static void duty_rebase_on_clock_reset(charm_lte_duty_t *duty, int64_t now_clamped, int64_t sec)
+{
+    /* On ESP32-S3 (TRM Table 3-2), RTC_BROWN_OUT_RST and RTC_RWDT_RST reset RTC_CNTL_TIME
+     * toward 0 while preserving RTC slow SRAM. Rebase any unexpired cooldown relative to
+     * old last_sec onto now_clamped (clamped to [0, BROWNOUT_COOLDOWN]) so a stale high-uptime
+     * cooldown_until_ms can never lock out LTE TX for hours/days after a clock reset. */
+    int64_t old_last_ms =
+        (duty->last_sec <= (INT64_MAX / 1000)) ? (duty->last_sec * 1000) : INT64_MAX;
+    if (duty->cooldown_until_ms <= old_last_ms) {
+        duty->cooldown_until_ms = 0;
+    } else {
+        uint64_t rem_ms = (uint64_t)(duty->cooldown_until_ms - old_last_ms);
+        if (rem_ms > (uint64_t)CHARM_LTE_BROWNOUT_COOLDOWN_MS) {
+            rem_ms = (uint64_t)CHARM_LTE_BROWNOUT_COOLDOWN_MS;
+        }
+        duty->cooldown_until_ms = saturating_add_ms(now_clamped, (uint32_t)rem_ms);
+    }
+    duty->last_sec = sec;
+}
+
+static void duty_advance_or_rebase(charm_lte_duty_t *duty, int64_t now_clamped, int64_t sec)
+{
+    if (sec < duty->last_sec) {
+        duty_rebase_on_clock_reset(duty, now_clamped, sec);
+    } else {
+        duty_advance_to_sec(duty, sec);
+        if (duty->cooldown_until_ms <= now_clamped) {
+            duty->cooldown_until_ms = 0;
+        }
+    }
+}
+
 void charm_power_lte_duty_boot_ex(charm_lte_duty_t *duty, charm_lte_duty_t *noinit_backup,
                                   charm_boot_reason_t reason, int64_t rtc_now_ms)
 {
@@ -273,11 +305,8 @@ void charm_power_lte_duty_boot_ex(charm_lte_duty_t *duty, charm_lte_duty_t *noin
         if (!duty_ok) {
             duty_reset_clean(duty, sec,
                              saturating_add_ms(now_clamped, CHARM_LTE_COLD_BOOT_COOLDOWN_MS));
-        } else if (sec < duty->last_sec) {
-            duty->last_sec = sec;
-            (void)duty_recompute_and_seal(duty);
         } else {
-            duty_advance_to_sec(duty, sec);
+            duty_advance_or_rebase(duty, now_clamped, sec);
             (void)duty_recompute_and_seal(duty);
         }
     } else if (reason == CHARM_BOOT_BROWNOUT) {
@@ -286,11 +315,7 @@ void charm_power_lte_duty_boot_ex(charm_lte_duty_t *duty, charm_lte_duty_t *noin
         int64_t min_cd = saturating_add_ms(now_clamped, CHARM_LTE_BROWNOUT_COOLDOWN_MS);
         if (backup_ok) {
             *duty = *noinit_backup;
-            if (sec < duty->last_sec) {
-                duty->last_sec = sec;
-            } else {
-                duty_advance_to_sec(duty, sec);
-            }
+            duty_advance_or_rebase(duty, now_clamped, sec);
             if (duty->cooldown_until_ms < min_cd) {
                 duty->cooldown_until_ms = min_cd;
             }
@@ -302,11 +327,7 @@ void charm_power_lte_duty_boot_ex(charm_lte_duty_t *duty, charm_lte_duty_t *noin
         /* Preserve duty window across non-deep-sleep SW/WDT/panic resets via NOINIT backup. */
         if (backup_ok) {
             *duty = *noinit_backup;
-            if (sec < duty->last_sec) {
-                duty->last_sec = sec;
-            } else {
-                duty_advance_to_sec(duty, sec);
-            }
+            duty_advance_or_rebase(duty, now_clamped, sec);
             (void)duty_recompute_and_seal(duty);
         } else {
             duty_reset_clean(duty, sec,
@@ -507,9 +528,8 @@ esp_err_t charm_power_sample_status2(charm_exp_t *exp, charm_exp_t *exp2,
         vbus = ((exp2_in & CHARM_EXP2_USB_PGOOD_N) == 0u);
     }
     esp_err_t err = charm_power_sample_status(exp, i2c, vbus, out);
-    if (err != ESP_OK) {
-        return err;
-    }
+    /* Rev A.1c (P2-3): Always run the U10 BMI270 -> U26 P1.1 CHG_CE thermal/fail-safe guard even if
+     * U6 MAX17048 / U15 sampling fails so boot & pre-sleep thermal protection is never skipped. */
     if (exp2 && exp2->initialized) {
         bool inhibited = ((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_CHG_CE) != 0u);
         int16_t temp_c_x10 = 0;
@@ -538,7 +558,7 @@ esp_err_t charm_power_sample_status2(charm_exp_t *exp, charm_exp_t *exp2,
         }
         out->chg_thermal_inhibited = inhibited;
     }
-    return ESP_OK;
+    return err;
 }
 
 uint32_t charm_power_sleep_wake_sec(uint32_t requested_sec, bool usb_vbus_present)

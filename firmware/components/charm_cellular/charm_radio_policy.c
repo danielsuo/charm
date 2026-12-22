@@ -97,7 +97,12 @@ charm_radio_state_t charm_radio_hysteresis_tick(charm_radio_hysteresis_t *h,
         if (!wifi_up) {
             h->state = CHARM_RADIO_CELLULAR_ACTIVE;
             h->transition_start_ms = now_ms;
-        } else if ((now_ms - h->transition_start_ms) >= (int64_t)CHARM_WIFI_STABLE_OFF_MS) {
+        } else if ((now_ms - h->transition_start_ms) >= (int64_t)CHARM_WIFI_STABLE_OFF_MS ||
+                   (cell && cell->initialized &&
+                    charm_cellular_is_uplink_tx_active(cell, now_ms) &&
+                    cell->tx_allowed && !cell->tx_allowed(cell->tx_allowed_ctx))) {
+            /* Shut down LTE after 300 s stable Wi-Fi OR immediately if active LTE uplink TX
+             * violates the Wi-Fi/audio/VCELL/duty gate during recovery (preserving idle <300 s flap holdover). */
             h->state = CHARM_RADIO_WIFI_ONLY;
             h->transition_start_ms = 0;
             h->cellular_shutdown_requested = true;

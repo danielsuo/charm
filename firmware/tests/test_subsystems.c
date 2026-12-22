@@ -114,6 +114,12 @@ typedef struct {
     size_t sent_count;
     bool pwrkey_pulsed;
     uint32_t total_delay_ms;
+    const charm_cellular_t *observe_cell;
+    bool fail_cfun1;
+    int cfun1_calls;
+    bool rf_active_during_cfun1;
+    int cfun4_calls;
+    bool rf_active_during_cfun4;
 } mock_modem_t;
 
 static void mock_modem_delay(void *ctx, uint32_t ms)
@@ -135,6 +141,20 @@ static esp_err_t mock_modem_send_at(void *ctx, const char *cmd, char *resp_buf,
     mock_modem_t *m = (mock_modem_t *)ctx;
     if (m->sent_count < 16) {
         snprintf(m->sent_cmds[m->sent_count++], 64, "%s", cmd);
+    }
+    if (strcmp(cmd, "AT+CFUN=1") == 0) {
+        m->cfun1_calls++;
+        if (m->observe_cell) {
+            m->rf_active_during_cfun1 = charm_cellular_is_rf_tx_active(m->observe_cell);
+        }
+        if (m->fail_cfun1) {
+            return ESP_ERR_TIMEOUT;
+        }
+    } else if (strcmp(cmd, "AT+CFUN=4") == 0) {
+        m->cfun4_calls++;
+        if (m->observe_cell) {
+            m->rf_active_during_cfun4 = charm_cellular_is_rf_tx_active(m->observe_cell);
+        }
     }
     if (strcmp(cmd, "AT+CPIN?") == 0) {
         snprintf(resp_buf, resp_cap, "+CPIN: READY\r\nOK\r\n");
@@ -1004,6 +1024,19 @@ static esp_err_t prod_ctrl_i2c_write_read(void *ctx, uint8_t addr7,
     return ESP_ERR_NOT_FOUND;
 }
 
+typedef struct {
+    charm_cellular_t *cell;
+    int calls;
+    bool rf_active_in_hook;
+} rf_hook_obs_t;
+
+static void observe_pre_power_on_hook(void *ctx)
+{
+    rf_hook_obs_t *o = (rf_hook_obs_t *)ctx;
+    o->calls++;
+    o->rf_active_in_hook = charm_cellular_is_rf_tx_active(o->cell);
+}
+
 static void test_production_radio_ctrl_e2e(charm_exp_t *exp)
 {
     prod_ctrl_env_t env = {
@@ -1107,13 +1140,65 @@ static void test_production_radio_ctrl_e2e(charm_exp_t *exp)
     env.rtc_now_ms = 303000; /* 60.000 s after brown-out: cooldown clears -> LTE re-allowed */
     assert(charm_board_radio_ctrl_lte_tx_allowed(&ctrl));
 
-    /* 6. Wi-Fi recovery (300 s stable) through production tick powers off modem cleanly. */
+    /* 6. Wi-Fi recovery (300 s stable) through production tick powers off modem cleanly,
+     * AND active uplink TX during <300 s WIFI_RECOVERING enforces immediate veto (R1 P2). */
     assert(charm_board_radio_ctrl_tick(&ctrl, false, 303000) == CHARM_RADIO_CELLULAR_ACTIVE);
     assert(cell.state == CHARM_MODEM_STATE_PPP_UP);
     assert(charm_board_radio_ctrl_tick(&ctrl, true, 304000) == CHARM_RADIO_WIFI_RECOVERING);
-    env.rtc_now_ms = 604000;
-    assert(charm_board_radio_ctrl_tick(&ctrl, true, 604000) == CHARM_RADIO_WIFI_ONLY);
+    /* Idle PPP during <300 s Wi-Fi recovery preserves flap holdover. */
+    env.rtc_now_ms = 310000;
+    assert(charm_board_radio_ctrl_tick(&ctrl, true, 310000) == CHARM_RADIO_WIFI_RECOVERING);
+    assert(cell.state == CHARM_MODEM_STATE_PPP_UP);
+    /* Active uplink TX while Wi-Fi is UP immediately triggers Wi-Fi/LTE mutex veto -> modem OFF. */
+    charm_cellular_note_uplink_tx_duration(&cell, 310500, 150u);
+    env.rtc_now_ms = 310550;
+    assert(charm_board_radio_ctrl_tick(&ctrl, true, 310550) == CHARM_RADIO_WIFI_ONLY);
     assert(cell.state == CHARM_MODEM_STATE_OFF);
+
+    /* Re-verify standard 300 s idle recovery teardown as well. */
+    env.rtc_now_ms = 400000;
+    assert(charm_board_radio_ctrl_tick(&ctrl, false, 400000) == CHARM_RADIO_WIFI_OUTAGE_PENDING);
+    env.rtc_now_ms = 520000;
+    assert(charm_board_radio_ctrl_tick(&ctrl, false, 520000) == CHARM_RADIO_CELLULAR_ACTIVE);
+    assert(cell.state == CHARM_MODEM_STATE_PPP_UP);
+    assert(charm_board_radio_ctrl_tick(&ctrl, true, 521000) == CHARM_RADIO_WIFI_RECOVERING);
+    env.rtc_now_ms = 821000;
+    assert(charm_board_radio_ctrl_tick(&ctrl, true, 821000) == CHARM_RADIO_WIFI_ONLY);
+    assert(cell.state == CHARM_MODEM_STATE_OFF);
+
+    /* 7. R1 P1 cold-switch ordering regression: charm_cellular_is_rf_tx_active() MUST already be true
+     * inside pre_power_on() (both power_on and AT+CFUN=1 resume) AND inside AT+CFUN=1 (incl. on timeout),
+     * while AT+CFUN=4 keeps is_rf_tx_active() true during AT+CFUN=4 and clears only after 25 ms settle. */
+    mock_modem_t mm_cs = {0};
+    charm_modem_transport_t tr_cs = {
+        .send_at = mock_modem_send_at,
+        .set_pwrkey = mock_modem_pwrkey,
+        .delay_ms = mock_modem_delay,
+        .ctx = &mm_cs,
+    };
+    charm_cellular_t cell_cs;
+    assert(charm_cellular_init(&cell_cs, exp, charm_modem_profile_cat1_bis(), &tr_cs, "iot.1nce.net") == ESP_OK);
+    mm_cs.observe_cell = &cell_cs;
+    rf_hook_obs_t hook_obs = {.cell = &cell_cs};
+    charm_cellular_set_pre_power_on_hook(&cell_cs, observe_pre_power_on_hook, &hook_obs);
+    assert(charm_cellular_power_on(&cell_cs) == ESP_OK);
+    assert(hook_obs.calls == 1 && hook_obs.rf_active_in_hook);
+    assert(charm_cellular_set_rf_quiesced(&cell_cs, true) == ESP_OK);
+    assert(mm_cs.cfun4_calls == 1 && mm_cs.rf_active_during_cfun4);
+    assert(!charm_cellular_is_rf_tx_active(&cell_cs));
+    hook_obs.rf_active_in_hook = false;
+    assert(charm_cellular_set_rf_quiesced(&cell_cs, false) == ESP_OK);
+    assert(hook_obs.calls == 2 && hook_obs.rf_active_in_hook);
+    assert(mm_cs.cfun1_calls == 1 && mm_cs.rf_active_during_cfun1);
+    assert(charm_cellular_is_rf_tx_active(&cell_cs));
+    /* Fail-safe: AT+CFUN=1 timeout must STILL leave is_rf_tx_active() == true (never steal U31). */
+    assert(charm_cellular_set_rf_quiesced(&cell_cs, true) == ESP_OK);
+    assert(!charm_cellular_is_rf_tx_active(&cell_cs));
+    mm_cs.fail_cfun1 = true;
+    mm_cs.rf_active_during_cfun1 = false;
+    assert(charm_cellular_set_rf_quiesced(&cell_cs, false) == ESP_ERR_TIMEOUT);
+    assert(mm_cs.rf_active_during_cfun1 && charm_cellular_is_rf_tx_active(&cell_cs));
+    assert(charm_cellular_power_off(&cell_cs) == ESP_OK);
 
     /* Verify leaf-lock discipline: both locks exercised, balanced, and NEVER nested. */
     assert(env.radio_lock_calls > 0 && env.duty_lock_calls > 0);

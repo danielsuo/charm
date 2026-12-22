@@ -357,6 +357,18 @@ void charm_cellular_set_tx_flush_hook(charm_cellular_t *ctx,
     ctx->on_tx_flush_ctx = flush_ctx;
 }
 
+static void cell_store_rf_state(charm_cellular_t *ctx, charm_modem_state_t st, bool quiesced)
+{
+#if defined(ESP_PLATFORM)
+    portENTER_CRITICAL(&s_uplink_mux);
+#endif
+    __atomic_store_n(&ctx->state, st, __ATOMIC_RELEASE);
+    __atomic_store_n(&ctx->rf_quiesced, quiesced, __ATOMIC_RELEASE);
+#if defined(ESP_PLATFORM)
+    portEXIT_CRITICAL(&s_uplink_mux);
+#endif
+}
+
 esp_err_t charm_cellular_power_on(charm_cellular_t *ctx)
 {
     if (!ctx || !ctx->initialized) {
@@ -365,11 +377,12 @@ esp_err_t charm_cellular_power_on(charm_cellular_t *ctx)
     if (ctx->tx_allowed && !ctx->tx_allowed(ctx->tx_allowed_ctx)) {
         return ESP_ERR_INVALID_STATE;
     }
+    /* Publish POWERING_ON + !rf_quiesced BEFORE pre_power_on() acquires s_gnss_mu so concurrent
+     * poll_buttons() sampling inside s_gnss_mu can never overwrite U31 back to GNSS RF2. */
+    cell_store_rf_state(ctx, CHARM_MODEM_STATE_POWERING_ON, false);
     if (ctx->pre_power_on) {
         ctx->pre_power_on(ctx->pre_power_on_ctx);
     }
-    ctx->state = CHARM_MODEM_STATE_POWERING_ON;
-    ctx->rf_quiesced = false;
 #if defined(ESP_PLATFORM)
     if (s_uart1_ready) {
         (void)uart_set_pin(CHARM_MODEM_UART_PORT, CHARM_GPIO_MODEM_TX, CHARM_GPIO_MODEM_RX,
@@ -378,7 +391,7 @@ esp_err_t charm_cellular_power_on(charm_cellular_t *ctx)
 #endif
     esp_err_t err = charm_exp_update_outputs(ctx->exp, CHARM_EXP_MODEM_EN, CHARM_EXP_MODEM_RST_CTL);
     if (err != ESP_OK) {
-        ctx->state = CHARM_MODEM_STATE_ERROR;
+        cell_store_rf_state(ctx, CHARM_MODEM_STATE_ERROR, false);
         return err;
     }
     transport_delay(ctx, ctx->profile->timings.rail_settle_ms);
@@ -388,7 +401,7 @@ esp_err_t charm_cellular_power_on(charm_cellular_t *ctx)
         ctx->transport.set_pwrkey(ctx->transport.ctx, false);
     }
     transport_delay(ctx, ctx->profile->timings.boot_wait_ms);
-    ctx->state = CHARM_MODEM_STATE_AT_READY;
+    cell_store_rf_state(ctx, CHARM_MODEM_STATE_AT_READY, false);
     return ESP_OK;
 }
 
@@ -427,8 +440,7 @@ esp_err_t charm_cellular_power_off(charm_cellular_t *ctx)
     esp_err_t err = charm_exp_update_outputs(ctx->exp, 0u,
                                              CHARM_EXP_MODEM_EN | CHARM_EXP_MODEM_RST_CTL);
     clear_uplink_tx_state(ctx);
-    ctx->rf_quiesced = false;
-    ctx->state = (err == ESP_OK) ? CHARM_MODEM_STATE_OFF : CHARM_MODEM_STATE_ERROR;
+    cell_store_rf_state(ctx, (err == ESP_OK) ? CHARM_MODEM_STATE_OFF : CHARM_MODEM_STATE_ERROR, false);
     return err;
 }
 
@@ -437,7 +449,15 @@ bool charm_cellular_is_rf_tx_active(const charm_cellular_t *ctx)
     if (!ctx || !ctx->initialized) {
         return false;
     }
-    return (ctx->state != CHARM_MODEM_STATE_OFF) && !ctx->rf_quiesced;
+#if defined(ESP_PLATFORM)
+    portENTER_CRITICAL(&s_uplink_mux);
+#endif
+    charm_modem_state_t st = __atomic_load_n(&ctx->state, __ATOMIC_ACQUIRE);
+    bool q = __atomic_load_n(&ctx->rf_quiesced, __ATOMIC_ACQUIRE);
+#if defined(ESP_PLATFORM)
+    portEXIT_CRITICAL(&s_uplink_mux);
+#endif
+    return (st != CHARM_MODEM_STATE_OFF) && !q;
 }
 
 static int64_t cell_saturating_add_ms(int64_t base_ms, uint32_t add_ms)
@@ -702,9 +722,13 @@ esp_err_t charm_cellular_set_rf_quiesced(charm_cellular_t *ctx, bool quiesce)
     if (!quiesce && ctx->tx_allowed && !ctx->tx_allowed(ctx->tx_allowed_ctx)) {
         return ESP_ERR_INVALID_STATE;
     }
-    if (!quiesce && ctx->pre_power_on) {
-        /* Ensure U31 RF_SW_GNSS returns to LTE RF1 (CTRL=0) BEFORE re-enabling LTE PA. */
-        ctx->pre_power_on(ctx->pre_power_on_ctx);
+    if (!quiesce) {
+        /* Fail-safe cold-switch order: publish !rf_quiesced BEFORE pre_power_on() and AT+CFUN=1
+         * so concurrent GNSS sync never switches U31 to RF2 while PA energizes (including on timeout). */
+        cell_store_rf_state(ctx, ctx->state, false);
+        if (ctx->pre_power_on) {
+            ctx->pre_power_on(ctx->pre_power_on_ctx);
+        }
     }
     char resp[128] = {0};
     const char *cmd = quiesce ? "AT+CFUN=4" : "AT+CFUN=1";
@@ -716,8 +740,8 @@ esp_err_t charm_cellular_set_rf_quiesced(charm_cellular_t *ctx, bool quiesce)
         /* Allow EG800Q PA + TX front-end to fully ramp down before cold-switching U31. */
         transport_delay(ctx, 25u);
         clear_uplink_tx_state(ctx);
+        cell_store_rf_state(ctx, ctx->state, true);
     }
-    ctx->rf_quiesced = quiesce;
     return ESP_OK;
 }
 
@@ -804,21 +828,23 @@ esp_err_t charm_cellular_connect_at(charm_cellular_t *ctx, bool enter_ppp)
         }
     }
 
-    ctx->state = CHARM_MODEM_STATE_REGISTERED;
+    cell_store_rf_state(ctx, CHARM_MODEM_STATE_REGISTERED, ctx->rf_quiesced);
     if (enter_ppp) {
         err = ctx->transport.send_at(ctx->transport.ctx, "ATD*99#", resp, sizeof(resp), 5000);
         if (err != ESP_OK) {
-            ctx->state = CHARM_MODEM_STATE_ERROR;
+            cell_store_rf_state(ctx, CHARM_MODEM_STATE_ERROR, false);
             return err;
         }
+        /* Publish PPP_UP before esp_ppp_start() so initial LCP frames sent by the tcpip task
+         * are immediately counted by charm_cellular_note_uplink_tx_duration(). */
+        cell_store_rf_state(ctx, CHARM_MODEM_STATE_PPP_UP, ctx->rf_quiesced);
 #if defined(ESP_PLATFORM)
         err = esp_ppp_start(ctx);
         if (err != ESP_OK) {
-            ctx->state = CHARM_MODEM_STATE_ERROR;
+            cell_store_rf_state(ctx, CHARM_MODEM_STATE_ERROR, false);
             return err;
         }
 #endif
-        ctx->state = CHARM_MODEM_STATE_PPP_UP;
     }
     return ESP_OK;
 }

@@ -27,6 +27,7 @@ typedef struct {
     size_t bmi_cfg_bytes;
     bool bmi_force_init_fail;
     bool bmi_fail_temp_read;
+    bool fg_fail_read;
     bool pca2_track_chg_ce_glitch;
     bool pca2_chg_ce_glitched_low;
     uint8_t cam_regs[16];
@@ -240,6 +241,9 @@ static esp_err_t fake_i2c_write_read(void *ctx, uint8_t addr7,
         return ESP_ERR_NOT_FOUND;
     }
     if (addr7 == CHARM_I2C_ADDR_MAX17048 && tx_len == 1) {
+        if (bus->fg_fail_read) {
+            return ESP_ERR_TIMEOUT;
+        }
         uint8_t reg = tx[0];
         for (size_t i = 0; i < rx_len && (reg + i) < 32; i++) {
             rx[i] = bus->fg_regs[reg + i];
@@ -532,6 +536,36 @@ static void test_pca9535_boot_and_masks(void)
     assert(charm_power_lte_duty_in_cooldown(&rtc_duty, 200000));
     assert(charm_power_lte_duty_in_cooldown(&rtc_duty, 259999));
     assert(!charm_power_lte_duty_in_cooldown(&rtc_duty, 260000));
+
+    /* R1 P1 regression: high-uptime (10 h = 36,000,000 ms) followed by ESP32-S3 RTC_CNTL_TIME reset
+     * near 0 on RTC_BROWN_OUT_RST / RTC_RWDT_RST must NEVER carry stale 36,060,000 ms cooldown! */
+    charm_lte_duty_t hi_duty = {0};
+    charm_lte_duty_t hi_noinit = {0};
+    charm_power_lte_duty_boot_ex(&hi_duty, &hi_noinit, CHARM_BOOT_BROWNOUT, 36000000);
+    assert(charm_power_lte_duty_in_cooldown(&hi_duty, 36059999));
+    /* Advance past expiry at 10 h + 100 s and sync to NOINIT backup. */
+    assert(charm_power_lte_duty_active_ms(&hi_duty, 36100000) == 0u);
+    charm_power_lte_duty_sync_backup(&hi_duty, &hi_noinit);
+    /* Case 1: expired high-uptime cooldown + SW/WDT reset with RTC restarted at 200 ms -> NO lockout. */
+    memset(&hi_duty, 0x00, sizeof(hi_duty));
+    charm_power_lte_duty_boot_ex(&hi_duty, &hi_noinit, CHARM_BOOT_SW_OR_WDT, 200);
+    assert(!charm_power_lte_duty_in_cooldown(&hi_duty, 200));
+    /* Case 2: expired high-uptime cooldown + BROWNOUT reset at 200 ms -> exact 60 s (not 10 h). */
+    charm_power_lte_duty_boot_ex(&hi_duty, &hi_noinit, CHARM_BOOT_BROWNOUT, 36000000);
+    assert(charm_power_lte_duty_active_ms(&hi_duty, 36100000) == 0u);
+    charm_power_lte_duty_sync_backup(&hi_duty, &hi_noinit);
+    memset(&hi_duty, 0x00, sizeof(hi_duty));
+    charm_power_lte_duty_boot_ex(&hi_duty, &hi_noinit, CHARM_BOOT_BROWNOUT, 200);
+    assert(charm_power_lte_duty_in_cooldown(&hi_duty, 60199));
+    assert(!charm_power_lte_duty_in_cooldown(&hi_duty, 60200));
+    /* Case 3: unexpired high-uptime cooldown (25 s left at 36,035 s) + SW/WDT reset at 200 ms -> rebased to 25.2 s. */
+    charm_power_lte_duty_boot_ex(&hi_duty, &hi_noinit, CHARM_BOOT_BROWNOUT, 36000000);
+    assert(charm_power_lte_duty_active_ms(&hi_duty, 36035000) == 0u);
+    charm_power_lte_duty_sync_backup(&hi_duty, &hi_noinit);
+    memset(&hi_duty, 0x00, sizeof(hi_duty));
+    charm_power_lte_duty_boot_ex(&hi_duty, &hi_noinit, CHARM_BOOT_SW_OR_WDT, 200);
+    assert(charm_power_lte_duty_in_cooldown(&hi_duty, 25199));
+    assert(!charm_power_lte_duty_in_cooldown(&hi_duty, 25200));
 
     /* Sleep 45 s (119 -> 164 s): re-seed 16 active seconds (100..114 + 119 -> 16 s), then age 45 s -> 11 s (19%). */
     charm_power_lte_duty_boot(&rtc_duty, false, 100000);
@@ -861,6 +895,18 @@ static void test_i2c0_sensors_and_power(void)
     assert(charm_power_sample_status2(&exp, &exp2, &ops, &fault_pwr) == ESP_OK);
     assert(fault_pwr.board_temp_valid && !fault_pwr.chg_thermal_inhibited);
     assert((charm_exp_get_output_shadow(&exp2) & CHARM_EXP2_CHG_CE) == 0u);
+    /* R1 P2: U6 MAX17048 NACK must NOT skip U10 BMI270 -> U26 P1.1 CHG_CE thermal inhibit! */
+    bus.fg_fail_read = true;
+    bus.bmi_regs[0x22u] = 0x00u;
+    bus.bmi_regs[0x23u] = 0x2Au; /* 23.0 + 10752/512 = 44.0 C >= 43.0 C */
+    assert(charm_power_sample_status2(&exp, &exp2, &ops, &fault_pwr) == ESP_ERR_TIMEOUT);
+    assert(fault_pwr.board_temp_valid && fault_pwr.chg_thermal_inhibited);
+    assert((charm_exp_get_output_shadow(&exp2) & CHARM_EXP2_CHG_CE) != 0u);
+    bus.fg_fail_read = false;
+    bus.bmi_regs[0x23u] = 0x00u; /* restore 23.0 C and clear CHG_CE */
+    assert(charm_power_sample_status2(&exp, &exp2, &ops, &fault_pwr) == ESP_OK);
+    assert(!fault_pwr.chg_thermal_inhibited &&
+           (charm_exp_get_output_shadow(&exp2) & CHARM_EXP2_CHG_CE) == 0u);
 
     /* P0 #2: BMI270 INT1 must be active-LOW ((val & 0x02) == 0) to match EXT1 ANY_LOW. */
     assert(charm_power_prepare_deep_sleep(&exp, &ops, true, false) == ESP_OK);

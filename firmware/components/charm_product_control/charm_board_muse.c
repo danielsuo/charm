@@ -745,7 +745,6 @@ static unsigned charm_muse_poll_buttons(void)
         s_last_gnss_poll_ms = now_ms;
         bool wifi_up = __real_muse_wifi_connected();
         charm_board_radio_ctrl_set_wifi_state(&s_radio_ctrl, wifi_up);
-        bool lte_active = charm_cellular_is_rf_tx_active(&s_cellular);
         (void)charm_board_radio_ctrl_sample_duty_ms(&s_radio_ctrl);
         if (!s_radio_task && s_radio_ctrl.initialized &&
             (now_ms - s_last_radio_fallback_tick_ms) >= 1000) {
@@ -760,6 +759,9 @@ static unsigned charm_muse_poll_buttons(void)
         }
         charm_runtime_gnss_lock();
         if (s_gnss.initialized) {
+            /* Sample LTE RF activity INSIDE s_gnss_mu so charm_radio's pre_power_on() (which
+             * publishes state=POWERING_ON / !rf_quiesced before taking s_gnss_mu) cannot race U31. */
+            bool lte_active = charm_cellular_is_rf_tx_active(&s_cellular);
             (void)charm_gnss_sync_rf_switch(&s_gnss, lte_active);
             if (s_gnss.powered) {
                 (void)charm_gnss_poll(&s_gnss, 0u, now_ms);
