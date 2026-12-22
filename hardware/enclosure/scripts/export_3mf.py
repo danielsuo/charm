@@ -188,7 +188,7 @@ def build_3mf():
         "printer_model": "Bambu Lab X1 Carbon",
         "nozzle_diameter": ["0.4"],
         "layer_height": "0.12",
-        "initial_layer_print_height": "0.20",
+        "initial_layer_print_height": "0.12",
         "wall_generator": "arachne",
         "wall_loops": "3",
         "top_shell_layers": "5",
@@ -224,8 +224,8 @@ def build_3mf():
         "brim_type": "outer_only",
         "brim_width": "5",
         "notes": (
-            "Slim Option B (38.00x55.40x14.00mm, 0.24mm 2-layer inlays). Build-plate-only snug supports "
-            "support exterior elevated S1..S4 fastener bosses (Z_bed=1.30 mm front / 1.40 mm rear) & SW "
+            "Slim Option B (38.00x55.40x14.00mm, 0.24mm 2-layer inlays @ 0.12mm first layer). Build-plate-only snug "
+            "supports support exterior elevated S1..S4 fastener bosses (Z_bed=1.45 mm front / 1.55 mm rear) & SW "
             "lanyard lug (Z_bed=3.63 mm rear; 100% on ENC-02) while all internal cavities (CAM1 turret, "
             "MK1 L-boss, SPK1 horn, BT1/M1 cradles, coax guides, SW3 drop-in gate & ENC-01 closure tongue) "
             "print 100% support-free; ENC-05 co-prints flush (ID 8.24 mm > D8.16 mm quartz seat) for "

@@ -6,7 +6,7 @@
   "architecture": "Rev A.1c Slim Option B Zero-NFC (38.00 x 55.40 x 14.00 mm, 0.25 mm 360-deg PCB pocket clearance, 14/14 full linear WC Z-stackup, EEMB LP402535-PCM 320/300mAh UL1642/62133-2 + 1.00 mm lateral HW-05 + 1.50 mm south HW-05b + RT1 pouch NTC + JST ACH 3P, rear-lid M1 LD0832AA-0099F LRA @ (32.275,23.50), straight 40.1mm west B2 C496569 + 3x east coax guides, J4 @ (18.80,13.67), 4x McMaster 92000A004 M1.6x6 Phillips + 92120A150 M1.6x3 brass heat-sets)",
   "kicad_pcb_datums": {
     "pcb_path": "hardware/kicad/charm.kicad_pcb",
-    "pcb_sha256": "717fb7a0e9f47f763131d9808266ab1f01a25ca54d66aa4e9a58cec76dc9a75b",
+    "pcb_sha256": "db2c9842230fe6f02a2abad154a5bc244d6c77b7f39e0b6915b03dc56bec617e",
     "pcb_bbox_xy": [
       1.25,
       1.25,
@@ -193,7 +193,7 @@
   },
   "wave2_step_audit": {
     "step_path": "hardware/kicad/fab/charm-rev-a1.step",
-    "step_sha256": "1a1a9c3298625879d925a80a555806eaded24f635816602f0b0fbde5f6579a6b",
+    "step_sha256": "2fa1c46131ea9afdd19fe47d137ded6e2258f6d17295043127f650ecc7f474f1",
     "transform": "rotate(Axis.X, 180.0) then translate((0, 0, 5.125))",
     "z_shift_mm": 5.125,
     "total_solids": 253,
@@ -530,8 +530,8 @@
     ],
     "j1_z_center_mm": 5.15,
     "j1_aperture_wh_mm": [
-      9.44,
-      3.66
+      9.64,
+      3.86
     ],
     "j1_overmold_relief_wh_mm": [
       12.8,
@@ -587,15 +587,25 @@
     "cam1_poron_compressed_mm": 4.17,
     "cam1_poron_compression_pct": 12.4,
     "sw3_keeper_x_wall_mm": 1.06,
-    "sw3_keeper_len_y_mm": 10.5,
-    "sw3_track_free_travel_mm": 2.0,
+    "sw3_keeper_len_y_mm": 10.66,
+    "sw3_outer_slot_len_y_mm": 7.06,
+    "sw3_nub_len_y_mm": 3.2,
+    "sw3_outer_slot_free_travel_mm": 1.93,
+    "sw3_track_free_travel_mm": 1.93,
     "sw3_track_z_clear_minus_mm": 0.18,
     "sw3_track_z_clear_plus_mm": 0.18,
     "sw3_outer_slot_z_clear_minus_mm": 0.15,
     "sw3_outer_slot_z_clear_plus_mm": 0.15,
     "sw3_inboard_rail_gap_mm": 0.14,
     "sw3_closure_tongue_slip_y_mm": 0.12,
-    "sw3_nub_min_wall_mm": 0.95,
+    "sw3_nub_min_wall_mm": 0.85,
+    "pcb_z_seat_span_mm": [
+      4.16,
+      5.31
+    ],
+    "pcb_z_seat_gap_mm": 1.15,
+    "hw04_thickness_mm": 0.114,
+    "hw04_spec": "1-mil polyimide 0.064 mm (B006ZFNB2I) + 2-mil 3M 467MP 0.050 mm PSA (B007Y7CU6E) = 0.114 mm (< 0.160 mm WC)",
     "sw3_cap_retention_z_bot_mm": 0.32,
     "sw3_cap_retention_z_top_mm": 0.7,
     "sw3_cap_retention_z_per_side_mm": 0.32,
@@ -831,22 +841,61 @@
     "rev_a1c_clearance_audit": {
       "pcb_plus_0p20mm_360deg_overlap_mm3": 0.0,
       "u12_to_shell_min_clear_mm": 0.35,
-      "j1_step_to_shell_min_clear_mm": 0.25,
-      "j1_datasheet_nom_to_shell_min_clear_mm": 0.25,
+      "j1_step_to_shell_min_clear_mm": 0.26,
+      "j1_datasheet_nom_to_shell_min_clear_mm": 0.35,
+      "j1_wc_plus_minus_0p15mm_shift_max_overlap_mm3": 0.0,
       "u34_step_to_disp1_se_touch_fpc_mm": 0.21,
       "sw3_cap_to_rear_shell_min_clear_mm": 0.14,
       "sw3_cap_to_front_shell_min_clear_mm": 0.14,
       "sw3_rigid_insertion_max_overlap_mm3": 0.0,
+      "sw3_independent_wc_drive_1p80mm_max_overlap_mm3": 0.0,
       "sw3_closed_6dof_min_retain_mm3": {
-        "minus_x": 1.5552,
-        "plus_x": 3.0368,
-        "minus_z": 0.2989,
-        "plus_z": 0.7957
+        "minus_x": 1.5782,
+        "plus_x": 2.9398,
+        "minus_z": 0.4223,
+        "plus_z": 0.9256
       },
       "front_shell_min_x_mm": -0.2,
       "corner_wall_45deg_pcb_z_mm": 1.035,
       "mk1_poron_south_web_mm": 0.47,
-      "mk1_boss_south_web_mm": 0.49
+      "mk1_boss_south_web_mm": 0.49,
+      "pcb_thickness_gauge_overlaps_mm3": {
+        "1.00mm": 0.0,
+        "1.05mm": 0.0,
+        "1.10mm": 0.0
+      }
+    },
+    "kinematic_assembly_audit": {
+      "disp1_minus_z_front_load_steps_mm": [
+        -3.0,
+        -1.5,
+        -0.5,
+        -0.1,
+        0.0
+      ],
+      "disp1_minus_z_front_load_max_overlap_mm3": 0.0,
+      "pcba_minus_z_dropin_steps_mm": [
+        7.0,
+        4.0,
+        2.0,
+        1.0,
+        0.5,
+        0.1,
+        0.0
+      ],
+      "pcba_minus_z_dropin_max_overlap_mm3": 0.0,
+      "enc07_09_inboard_then_plus_x_max_overlap_mm3": 0.0,
+      "enc10_plus_z_dropin_max_overlap_mm3": 0.0,
+      "guided_parallel_minus_z_close_steps_mm": [
+        7.0,
+        4.0,
+        2.5,
+        1.5,
+        0.5,
+        0.05,
+        0.0
+      ],
+      "guided_parallel_minus_z_close_max_overlap_mm3": 0.0
     },
     "pcb_shelf_pad_audit": {
       "front_nw_north": {
@@ -961,7 +1010,7 @@
       "rays_per_detent": 21,
       "unshuttered_rays": 0,
       "keeper_x_wall_mm": 1.06,
-      "nub_min_wall_mm": 0.95,
+      "nub_min_wall_mm": 0.85,
       "ret_z_bot_mm": 0.32,
       "ret_z_top_mm": 0.7,
       "track_z_clear_minus_mm": 0.18,
@@ -989,12 +1038,12 @@
     "columns": {
       "col_A1_bt1_lp402535_fresh_nom_4p00": {
         "budget_nom_mm": 7.78,
-        "stack_nom_mm": 6.57,
-        "nom_clear_mm": 1.21,
+        "stack_nom_mm": 6.554,
+        "nom_clear_mm": 1.226,
         "rss_tol_mm": 0.254,
-        "rss_clear_mm": 0.956,
+        "rss_clear_mm": 0.972,
         "wc_tol_mm": 0.6,
-        "wc_clear_mm": 0.61,
+        "wc_clear_mm": 0.626,
         "pass_nom": true,
         "pass_rss": true,
         "pass_wc": true,
@@ -1002,12 +1051,12 @@
       },
       "col_A2_bt1_lp402535_fresh_max_4p30": {
         "budget_nom_mm": 7.78,
-        "stack_nom_mm": 6.87,
-        "nom_clear_mm": 0.91,
+        "stack_nom_mm": 6.854,
+        "nom_clear_mm": 0.926,
         "rss_tol_mm": 0.205,
-        "rss_clear_mm": 0.705,
+        "rss_clear_mm": 0.721,
         "wc_tol_mm": 0.45,
-        "wc_clear_mm": 0.46,
+        "wc_clear_mm": 0.476,
         "pass_nom": true,
         "pass_rss": true,
         "pass_wc": true,
@@ -1015,12 +1064,12 @@
       },
       "col_A3_bt1_lp402535_eol10_nom_4p40": {
         "budget_nom_mm": 7.78,
-        "stack_nom_mm": 6.97,
-        "nom_clear_mm": 0.81,
+        "stack_nom_mm": 6.954,
+        "nom_clear_mm": 0.826,
         "rss_tol_mm": 0.205,
-        "rss_clear_mm": 0.605,
+        "rss_clear_mm": 0.621,
         "wc_tol_mm": 0.45,
-        "wc_clear_mm": 0.36,
+        "wc_clear_mm": 0.376,
         "pass_nom": true,
         "pass_rss": true,
         "pass_wc": true,
@@ -1028,12 +1077,12 @@
       },
       "col_A4_bt1_lp402535_eol10_max_4p73": {
         "budget_nom_mm": 7.78,
-        "stack_nom_mm": 7.3,
-        "nom_clear_mm": 0.48,
+        "stack_nom_mm": 7.284,
+        "nom_clear_mm": 0.496,
         "rss_tol_mm": 0.205,
-        "rss_clear_mm": 0.275,
+        "rss_clear_mm": 0.291,
         "wc_tol_mm": 0.45,
-        "wc_clear_mm": 0.03,
+        "wc_clear_mm": 0.046,
         "pass_nom": true,
         "pass_rss": true,
         "pass_wc": true,
@@ -1220,18 +1269,18 @@
     "j8_sim_swing_90deg": [],
     "max_shell_overlap_mm3": 0.0
   },
-  "total_printed_mass_asa_g": 8.86,
+  "total_printed_mass_asa_g": 8.85,
   "printed_parts": {
     "01_front_shell_terracotta": {
       "file": "01_front_shell_terracotta.stl",
-      "triangles": 32240,
-      "vertices": 16120,
+      "triangles": 32228,
+      "vertices": 16114,
       "watertight": true,
       "is_winding_consistent": true,
       "body_count": 1,
       "open_edges": 0,
       "non_manifold_edges": 0,
-      "volume_mm3": 2695.77,
+      "volume_mm3": 2686.92,
       "bbox_mm": [
         43.25,
         65.9,
@@ -1254,14 +1303,14 @@
     },
     "02_rear_shell_terracotta": {
       "file": "02_rear_shell_terracotta.stl",
-      "triangles": 57988,
-      "vertices": 28946,
+      "triangles": 58004,
+      "vertices": 28954,
       "watertight": true,
       "is_winding_consistent": true,
       "body_count": 1,
       "open_edges": 0,
       "non_manifold_edges": 0,
-      "volume_mm3": 5399.93,
+      "volume_mm3": 5396.75,
       "bbox_mm": [
         47.45,
         65.9,
@@ -1280,7 +1329,7 @@
       "stl": "cad/stl/02_rear_shell_terracotta.stl",
       "ams_slot": 1,
       "color_key": "terracotta",
-      "mass_asa_g": 5.78
+      "mass_asa_g": 5.77
     },
     "03_rear_belly_inlay_cream": {
       "file": "03_rear_belly_inlay_cream.stl",
@@ -1494,27 +1543,27 @@
     },
     "10_slider_sw3_privacy_sienna": {
       "file": "10_slider_sw3_privacy_sienna.stl",
-      "triangles": 464,
-      "vertices": 234,
+      "triangles": 484,
+      "vertices": 244,
       "watertight": true,
       "is_winding_consistent": true,
       "body_count": 1,
       "open_edges": 0,
       "non_manifold_edges": 0,
-      "volume_mm3": 43.87,
+      "volume_mm3": 45.04,
       "bbox_mm": [
         2.9,
-        10.5,
+        10.66,
         3.22
       ],
       "bbox_min_mm": [
         35.8,
-        25.6,
+        25.52,
         5.38
       ],
       "bbox_max_mm": [
         38.7,
-        36.1,
+        36.18,
         8.6
       ],
       "stl": "cad/stl/10_slider_sw3_privacy_sienna.stl",
@@ -1541,7 +1590,7 @@
     },
     "4": {
       "name": "Obsidian Black",
-      "hex": "#18181C",
+      "hex": "#1E1E22",
       "filament": "Bambu Lab ASA Black (45101) \u2014 internal CAM1 optical baffle only"
     }
   }

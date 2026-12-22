@@ -118,6 +118,11 @@ class TestDummyPcbAndReviewPack(unittest.TestCase):
                     "Metadata/model_settings.config",
                     "Metadata/project_settings.config",
                 }.issubset(set(zf.namelist())))
+                proj = json.loads(zf.read("Metadata/project_settings.config"))
+                self.assertEqual(proj["layer_height"], "0.12", f"{fname} layer_height")
+                self.assertEqual(
+                    proj["initial_layer_print_height"], "0.12", f"{fname} initial_layer_print_height"
+                )
                 root = ET.fromstring(zf.read("3D/3dmodel.model"))
                 mesh_objs = [
                     o for o in root.findall(".//c:resources/c:object", ns)

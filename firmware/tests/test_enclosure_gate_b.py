@@ -305,6 +305,30 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
         # P3-8: MK1 HW-09 south Poron web widened (0.39 -> >= 0.45 mm, pad/SPK1-limited)
         self.assertGreaterEqual(dfm["mk1_poron_south_web_mm"], 0.45)
 
+        # Shift-left Rev A.1d regression gates (P1-CAD-1, P1-CAD-2, P2-CAD-1..P2-CAD-5):
+        # P1-CAD-2: PCB Z-seat widened to 1.15 mm (Z=[4.16, 5.31]) clearing 1.00 / 1.05 / 1.10 mm PCBs
+        self.assertEqual(dfm["pcb_z_seat_span_mm"], [4.16, 5.31])
+        self.assertGreaterEqual(dfm["pcb_z_seat_gap_mm"], 1.12)
+        for thk_key in ("1.00mm", "1.05mm", "1.10mm"):
+            self.assertEqual(rca["pcb_thickness_gauge_overlaps_mm3"][thk_key], 0.0, thk_key)
+        # P1-CAD-1: Multi-step 3D kinematic assembly + guided parallel -Z clam-close = 0.000 mm^3
+        kaa = dfm["kinematic_assembly_audit"]
+        self.assertEqual(kaa["disp1_minus_z_front_load_max_overlap_mm3"], 0.0)
+        self.assertEqual(kaa["pcba_minus_z_dropin_max_overlap_mm3"], 0.0)
+        self.assertEqual(kaa["enc07_09_inboard_then_plus_x_max_overlap_mm3"], 0.0)
+        self.assertEqual(kaa["enc10_plus_z_dropin_max_overlap_mm3"], 0.0)
+        self.assertEqual(kaa["guided_parallel_minus_z_close_max_overlap_mm3"], 0.0)
+        # P2-CAD-2: ENC-10 +-1.93 mm matched outer-slot/track travel + rounded-rect nub >= 0.80 mm + +-1.80 mm drive
+        self.assertGreaterEqual(dfm["sw3_outer_slot_free_travel_mm"], 1.90)
+        self.assertGreaterEqual(dfm["sw3_track_free_travel_mm"], 1.90)
+        self.assertGreaterEqual(dfm["sw3_nub_min_wall_mm"], 0.80)
+        self.assertEqual(rca["sw3_independent_wc_drive_1p80mm_max_overlap_mm3"], 0.0)
+        # P2-CAD-3: HW-04 uses 0.114 mm 1-mil Kapton + 2-mil 3M 467MP
+        self.assertAlmostEqual(dfm["hw04_thickness_mm"], 0.114, places=3)
+        self.assertIn("467MP", dfm["hw04_spec"])
+        # P2-CAD-5: J1 WC 9.04x3.36 clears simultaneous +-0.15 mm X/Z PCB+shell shift
+        self.assertEqual(rca["j1_wc_plus_minus_0p15mm_shift_max_overlap_mm3"], 0.0)
+
     def test_03_all_14_z_stackup_columns_pass_nom_rss_and_full_linear_wc(self):
         zs = self.manifest["z_stackup"]
         self.assertTrue(zs["all_columns_pass_nom"])
@@ -465,6 +489,8 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
             proj = json.loads(zf.read("Metadata/project_settings.config"))
             self.assertEqual(len(proj["filament_colour"]), 4)
             self.assertEqual(proj["filament_type"], ["ASA", "ASA", "ASA", "ASA"])
+            self.assertEqual(proj["layer_height"], "0.12")
+            self.assertEqual(proj["initial_layer_print_height"], "0.12")
 
             root = ET.fromstring(zf.read("3D/3dmodel.model"))
             objs = {o.attrib["id"]: o for o in root.findall("m:resources/m:object", ns)}
@@ -539,9 +565,14 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
         # HW-01/HW-02/HW-04/HW-05/HW-07 Slim Option B & live McMaster-Carr SKU parity
         rows_by_id = {r["item_id"]: r for r in rows}
         self.assertIn("92000A004", rows_by_id["HW-01"]["ams_slot_or_vendor"])
+        self.assertIn("Z=3.20..9.20", rows_by_id["HW-01"]["spec_material"])
         self.assertIn("92120A150", rows_by_id["HW-02"]["ams_slot_or_vendor"])
-        self.assertIn("0.13 mm", rows_by_id["HW-04"]["spec_material"])
-        self.assertIn("kapton", rows_by_id["HW-04"]["spec_material"].lower())
+        self.assertIn("Z=3.20..6.20", rows_by_id["HW-02"]["notes"])
+        self.assertIn("Z=1.45..2.60", rows_by_id["HW-02"]["notes"])
+        self.assertIn("0.114 mm", rows_by_id["HW-04"]["spec_material"])
+        self.assertIn("467MP", rows_by_id["HW-04"]["spec_material"])
+        self.assertIn("B007Y7CU6E", rows_by_id["HW-04"]["ams_slot_or_vendor"])
+        self.assertIn("kapton", rows_by_id["HW-04"]["ams_slot_or_vendor"].lower())
         self.assertIn("0.50 mm", rows_by_id["HW-05"]["spec_material"])
         self.assertIn("0.00 mm z-foam above bt1", rows_by_id["HW-05"]["spec_material"].lower())
         self.assertIn("B0BRC2CX72", rows_by_id["HW-05"]["ams_slot_or_vendor"])
@@ -552,20 +583,31 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
         self.assertIn("86375K151", rows_by_id["HW-07"]["ams_slot_or_vendor"])
 
         bom_csv_txt = (ENC_DIR / "BOM-enclosure.csv").read_text().lower()
-        for banned in ("eptfe", "ip54", "ip55", "o-ring", "silicone gasket", "ferrite", "m1.4", "9473pc", "94459a110", "92095a102", "86375k161"):
+        for banned in ("eptfe", "ip54", "ip55", "o-ring", "silicone gasket", "ferrite", "m1.4", "9473pc", "94459a110", "92095a102", "86375k161", "9448hk", "468mp", "#18181c"):
             self.assertNotIn(banned, bom_csv_txt, f"Banned legacy item {banned!r} in BOM-enclosure.csv")
 
         bom_md = (ENC_DIR / "BOM-enclosure.md").read_text()
         docs_bom = (REPO_ROOT / "docs" / "BOM.md").read_text()
         spec_md = (REPO_ROOT / "docs" / "board-spec.md").read_text()
         assy_md = (ENC_DIR / "ASSEMBLY.md").read_text()
+        shop_md = (REPO_ROOT / "docs" / "SHOPPING_LIST.md").read_text()
         for iid in ("ENC-01", "ENC-10", "HW-01", "HW-08"):
             self.assertIn(iid, bom_md)
-        for phrase in ("38.00 × 55.40 × 14.00", "M1.6", "$3.95", "$2.65", "$7.59", "8.86 g"):
+        for phrase in ("38.00 × 55.40 × 14.00", "M1.6", "$3.95", "$2.65", "$7.59", "8.85 g"):
             self.assertIn(phrase, bom_md)
             self.assertIn(phrase, docs_bom)
         self.assertIn("38.00 × 55.40 × 14.00", spec_md)
         self.assertIn("38.00 × 55.40 × 14.00", assy_md)
+        self.assertIn("Guided Parallel `-Z` Clam-Close", assy_md)
+        self.assertNotIn("East-Hinge Clam-Close", assy_md)
+        self.assertNotIn("East-Hinge Clam-Close", shop_md)
+        self.assertNotIn("9448HK", assy_md)
+        self.assertNotIn("9448HK", bom_md)
+        hw04_shop_lines = [ln for ln in shop_md.splitlines() if "HW-04" in ln]
+        self.assertTrue(hw04_shop_lines)
+        for ln in hw04_shop_lines:
+            self.assertNotIn("9448HK", ln)
+            self.assertNotIn("468MP", ln)
 
         for p in (
             ENC_DIR / "ASSEMBLY.md",
@@ -630,14 +672,14 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
         mk1_riser = Pos(12.62, 2.59, 5.55) * Cylinder(0.38, 1.30, align=(Align.CENTER, Align.CENTER, Align.MIN))
         self.assertLess(max_overlap(mk1_inlet), 1e-4)
         self.assertLess(max_overlap(mk1_riser), 1e-4)
-        # 6. SW3 full-shutter (10.50 x 3.22 mm keeper X=[35.80,36.86]) 100% occludes external slot
-        #    (Y=30.85+-3.38, Z=6.80+-1.00) across all 3 detents (+-1.50 mm) & +-1.70 mm WC travel + inboard rail check
+        # 6. SW3 full-shutter (10.66 x 3.22 mm keeper X=[35.80,36.86]) 100% occludes external slot
+        #    (Y=30.85+-3.53, Z=6.80+-1.00) across all 3 detents (+-1.50 mm) & +-1.70 mm WC travel + +-1.80 mm drive
         sw3_solid = [
             s for s in shell_solids
             if s.bounding_box().max.X > 38.5 and abs(s.bounding_box().center().Y - 30.85) < 1.0
         ][0]
-        sw3_slot_probe = Pos(36.70, 30.85, 6.80) * Box(0.03, 6.76, 2.00, align=(Align.CENTER, Align.CENTER, Align.CENTER))
-        for dy in (-1.70, -1.50, 0.0, +1.50, +1.70):
+        sw3_slot_probe = Pos(36.70, 30.85, 6.80) * Box(0.03, 7.06, 2.00, align=(Align.CENTER, Align.CENTER, Align.CENTER))
+        for dy in (-1.80, -1.70, -1.50, 0.0, +1.50, +1.70, +1.80):
             moved = Pos(0, dy, 0) * sw3_solid
             # Keeper X=[35.80,36.86] fills 100% of slot minus blind 1.50x0.73 knob socket (Z=[5.80..6.53]),
             # and solid 1.25 mm nub roof X=[37.45,38.70] seals 100% of the blind knob socket behind it (0 through-gap).

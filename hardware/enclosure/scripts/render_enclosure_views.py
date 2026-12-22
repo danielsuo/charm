@@ -264,17 +264,17 @@ def render_closed_6view(glb_parts, manifest):
          "Flush CAM1 D7.0 window | 15xD1.2 SPK1 (21.6% OAR) | 1.05mm ASA wall | 0 NFC | 0% CF"),
         ("5. East Side Ortho (X+ Controls + SW3 + S4 Lug)",
          (165, 27.50, round(0.5 * outer_z, 3)), (0, 0, -1),
-         "SW1 Talk (9.5), SW2 Snap (15.6), SW4 Pwr (21.7), SW3 +/-2.0mm Full-Shutter (30.85), S4 (41.2)"),
+         "SW1 Talk (9.5), SW2 Snap (15.6), SW4 Pwr (21.7), SW3 +/-1.93mm Shutter (30.85), S4 (41.2)"),
         ("6. South-West 3/4 (J1 USB-C + B2 West Wall + Lanyard)",
          (-82, 128, -66), (0, 0, -1),
-         "J1 USB-C @ X=29.5, Z=5.15 (12.8x7.4x0.55 relief) | 40.1mm B2 West | SW Lanyard D2.2"),
+         "J1 USB-C @ X=29.5, Z=5.15 (12.8x7.4x0.50 relief) | 40.1mm B2 West | SW Lanyard D2.2"),
     ]
     W, H = 2160, 1400
     canvas = Image.new("RGB", (W, H), (240, 237, 232))
     add_title_banner(
         canvas,
-        f"CHARM REV A.1c (SLIM OPTION B) — BRONTO PEBBLE (38.00 x 55.40 x {outer_z:.2f} mm, -{15.80 - outer_z:.2f} mm, 0 NFC)",
-        f"Real Rev A.1c STEP (253 Solids) | 10 Watertight STLs ({mass_g:.2f} g ASA) | 0 / {pairs:,} B-Rep Collisions | 14/14 Nom, RSS & Full Linear WC",
+        f"CHARM REV A.1d (SLIM OPTION B) — BRONTO PEBBLE (38.00 x 55.40 x {outer_z:.2f} mm, -{15.80 - outer_z:.2f} mm, 0 NFC)",
+        f"Real Rev A.1d STEP (253 Solids) | 10 Watertight STLs ({mass_g:.2f} g ASA) | 0 / {pairs:,} B-Rep Collisions | 14/14 Nom, RSS & Full Linear WC",
     )
     tw, th = 700, 640
     for idx, (label, eye, up, note) in enumerate(views):
@@ -298,7 +298,7 @@ def render_exploded_and_harnesses(glb_parts, manifest):
             continue
         mc = m.copy()
         if name.startswith(("01_front_shell", "hw02_", "12_hw02")):
-            mc.apply_translation([0, 0, -24.0])  # HW-02 brass inserts stake into ENC-01 @ Z=3.05..6.05
+            mc.apply_translation([0, 0, -24.0])  # HW-02 brass inserts stake into ENC-01 @ Z=3.20..6.20
         elif name.startswith("disp1_") or name in ("hw07_disp1_psa_frame", "hw07_j4_poron_pad", "harness_disp1_fpc"):
             mc.apply_translation([0, 0, -12.0])  # DISP1 seats from -Z into ENC-01 before PCBA mates J4 from +Z
         elif name.startswith(("07_btn", "08_btn", "09_btn", "10_slider")):
@@ -354,13 +354,13 @@ def render_exploded_and_harnesses(glb_parts, manifest):
     canvas = Image.new("RGB", (W, H), (240, 237, 232))
     add_title_banner(
         canvas,
-        "CHARM REV A.1c SLIM B — EXPLODED ASSEMBLY (REAL 253-SOLID PCB STEP) & INTERNAL ROUTING",
-        "BT1 EEMB LP402535-PCM 320mAh (0mm Z-foam, +0.48/+0.275/+0.030mm @ 4.73 EOL) | M1 LRA | B2 40.1mm + East Coax | J8 SIM 90 deg",
+        "CHARM REV A.1d SLIM B — EXPLODED ASSEMBLY (REAL 253-SOLID PCB STEP) & INTERNAL ROUTING",
+        "BT1 EEMB LP402535-PCM 320mAh (0mm Z-foam, +0.496/+0.291/+0.046mm @ 4.73 EOL) | M1 LRA | B2 40.1mm + East Coax | J8 SIM 90 deg",
     )
     panel_frame(
         canvas, 15, 88, tile_exp,
-        "A. Full Z-Exploded Stack (10 Printed + Real Rev A.1c 8L PCB + LP402535/M1/B2/CAM1/SPK1 + 4x M1.6x6)",
-        "Front Bezel -> DISP1 (U34 +0.210 STEP / +0.010 WC) -> Rev A.1c PCB -> LP402535+RT1/CAM1+ENC-06/SPK1 -> M1+B2 -> Rear Lid",
+        "A. Full Z-Exploded Stack (10 Printed + Real Rev A.1d 8L PCB + LP402535/M1/B2/CAM1/SPK1 + 4x M1.6x6)",
+        "Front Bezel -> DISP1 (U34 +0.210 STEP / +0.010 WC) -> Rev A.1d PCB -> LP402535+RT1/CAM1+ENC-06/SPK1 -> M1+B2 -> Rear Lid",
     )
     panel_frame(
         canvas, 1085, 88, tile_int,
@@ -456,8 +456,8 @@ def render_cross_sections_2d(glb_parts, manifest):
     canvas = Image.new("RGB", (W, H), (240, 237, 232))
     add_title_banner(
         canvas,
-        "CHARM REV A.1c SLIM B — EXACT B-REP 2D CROSS-SECTIONS (REAL 253-SOLID STEP + 0.000 mm^3 DFM)",
-        f"38.00 x 55.40 x {outer_z:.2f} mm | PCB Z=4.17..5.17 (U34 +0.210 STEP/+0.010 WC) | U3+Kapton+LP402535 0mm Z-foam (+0.030 WC @ 4.73 EOL) | 1.05mm Lid",
+        "CHARM REV A.1d SLIM B — EXACT B-REP 2D CROSS-SECTIONS (REAL 253-SOLID STEP + 0.000 mm^3 DFM)",
+        f"38.00 x 55.40 x {outer_z:.2f} mm | PCB Z=4.17..5.17 (U34 +0.210 STEP/+0.010 WC) | U3+0.114mm 467MP+LP402535 0mm Z-foam (+0.046 WC @ 4.73 EOL) | 1.05mm Lid",
     )
 
     # Panel A: Y-Z Vertical Cutaway at X = 18.80 mm (Centerline: DISP1/J4 + SPK1 + U3/BT1 + J_BT1 + S3/S2 M1.6)
@@ -473,8 +473,8 @@ def render_cross_sections_2d(glb_parts, manifest):
             ("DISP1 Z=0..2.67", (26.0, 1.3), (20.0, -2.0), (30, 60, 140)),
             ("8L 1.0mm PCB Z=4.17..5.17", (41.0, 4.67), (41.0, -2.0), (18, 120, 48)),
             ("SPK1 30% + 15xD1.2", (7.55, 6.5), (-4.0, 15.6), (70, 75, 85)),
-            ("U3 + 0.13mm Kapton", (26.3, 6.5), (42.5, 6.5), (45, 95, 130)),
-            ("LP402535 (+0.48/+0.03 WC EOL)", (30.0, 10.2), (38.0, 15.6), (75, 80, 95)),
+            ("U3 + 0.114mm Kapton/467MP", (26.3, 6.5), (42.5, 6.5), (45, 95, 130)),
+            ("LP402535 (+0.50/+0.05 WC EOL)", (30.0, 10.2), (38.0, 15.6), (75, 80, 95)),
             ("1.05mm Solid ASA Lid (0 NFC)", (19.0, 13.45), (15.0, 15.6), (155, 45, 20)),
         ],
     )
@@ -508,7 +508,7 @@ def render_cross_sections_2d(glb_parts, manifest):
         callouts=[
             ("B2 L-Lip (0.83mm ASA)", (3.5, 13.05), (-2.5, 15.6), (165, 95, 15)),
             ("0.24mm Belly (0.81mm ASA)", (10.8, 13.88), (11.5, 15.6), (150, 80, 25)),
-            ("+0.91 fresh / +0.48 nom / +0.03 WC EOL", (18.0, 12.50), (25.0, 15.6), (18, 120, 48)),
+            ("+0.93 fresh / +0.50 nom / +0.05 WC EOL", (18.0, 12.50), (25.0, 15.6), (18, 120, 48)),
             ("SW3 Body (32.35..35.05)", (33.7, 5.90), (9.5, -2.0), (60, 65, 75)),
             ("SW3 +/-0.18Z + Inboard Rail", (36.55, 6.40), (26.5, -2.0), (166, 72, 29)),
         ],
@@ -589,7 +589,7 @@ def render_3mf_plate_preview(manifest):
     canvas = Image.new("RGB", (W, H), (240, 237, 232))
     add_title_banner(
         canvas,
-        "BAMBU LAB X1C + 4-SLOT AMS (.3mf) — CHARM REV A.1c SLIM B (0 NFC)",
+        "BAMBU LAB X1C + 4-SLOT AMS (.3mf) — CHARM REV A.1d SLIM B (0 NFC)",
         f"0.12 mm Layer | 0.24 mm 2-Layer Inlays | Arachne | Build-Plate-Only Supports (Lugs) | Neat ASA (0% CF) | Z_min=0.00 | {mass_g:.2f} g ASA",
     )
     panel_frame(

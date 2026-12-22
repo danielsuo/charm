@@ -719,7 +719,7 @@ def build_standalone_dummy_3mf(meshes_by_name: dict, out_path: pathlib.Path):
         "printer_model": "Bambu Lab X1 Carbon",
         "nozzle_diameter": ["0.4"],
         "layer_height": "0.12",
-        "initial_layer_print_height": "0.20",
+        "initial_layer_print_height": "0.12",
         "wall_generator": "arachne",
         "wall_loops": "3",
         "top_shell_layers": "5",
@@ -737,7 +737,7 @@ def build_standalone_dummy_3mf(meshes_by_name: dict, out_path: pathlib.Path):
         "filament_colour": ["#226244"],
         "notes": (
             "bcu_flat and bare_shim print 100% support-free flat on PEI; "
-            "full 2-sided dummy_pcb uses tiny 1.15mm snug build-plate supports under F.Cu. "
+            "full 2-sided dummy_pcb uses 2.40mm snug build-plate supports under PCB slab. "
             "Verify 35.10 x 52.50 x 1.00 mm substrate (R=1.00 mm corners, 0 NFC) with calipers before dry-fit."
         ),
     }
@@ -892,7 +892,7 @@ def build_combined_dryfit_3mf(meshes_by_name: dict, out_path: pathlib.Path):
         "printer_model": "Bambu Lab X1 Carbon",
         "nozzle_diameter": ["0.4"],
         "layer_height": "0.12",
-        "initial_layer_print_height": "0.20",
+        "initial_layer_print_height": "0.12",
         "wall_generator": "arachne",
         "wall_loops": "3",
         "top_shell_layers": "5",
@@ -928,10 +928,11 @@ def build_combined_dryfit_3mf(meshes_by_name: dict, out_path: pathlib.Path):
         "brim_type": "outer_only",
         "brim_width": "5",
         "notes": (
-            "Combined Bronto Pebble + Dummy PCB dry-fit plate. All 13 meshes flush at Z=0.000mm. "
-            "Build-plate-only snug supports support exterior elevated S1..S4 bosses (Z_bed=1.30/2.20 mm), "
-            "SW lanyard lug (Z_bed=4.40 mm), and 2-sided charm_rev_a_dummy_pcb while keeping all internal "
-            "enclosure cavities 100% support-free; ENC-05 co-prints flush (ID 8.24 mm > D8.16 mm) for top-in +Z HW-03."
+            "Combined Bronto Pebble + Dummy PCB dry-fit plate (0.12mm first layer for 2-layer 0.24mm inlays). "
+            "All 13 meshes flush at Z=0.000mm. Build-plate-only snug supports support exterior elevated S1..S4 "
+            "bosses (Z_bed=1.45 mm front / 1.55 mm rear), SW lanyard lug (Z_bed=3.63 mm), and 2-sided "
+            "charm_rev_a_dummy_pcb (Z_bed=2.40 mm) while keeping all internal enclosure cavities 100% "
+            "support-free; ENC-05 co-prints flush (ID 8.24 mm > D8.16 mm) for top-in +Z HW-03."
         ),
     }
     write_3mf_package(out_path, model, ms_root, project_cfg)
