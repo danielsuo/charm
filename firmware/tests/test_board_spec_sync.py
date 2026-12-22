@@ -1483,6 +1483,7 @@ def _pdn_build_graph(netname: str, h: float = 0.08) -> tuple:
                         _ag(u, _gn((li, ix + 1, iy)), g_sq)
                     if iy + 1 < ny and sm[ro + nx + ix]:
                         _ag(u, _gn((li, ix, iy + 1)), g_sq)
+    via_hubs: list[tuple[float, float, set[int]]] = []
     for vx, vy, _ in vlist:
         ci, cj = int(round((vx - xmin) / h)), int(round((vy - ymin) / h))
         rc = max(1, int(_math.ceil(0.10 / h)))
@@ -1500,13 +1501,14 @@ def _pdn_build_graph(netname: str, h: float = 0.08) -> tuple:
             hubs.append(hb)
         for li in range(7):
             _ag(hubs[li], hubs[li + 1], 1.0 / (_VIA_R_PER_MM * (_CU8_Z[li + 1] - _CU8_Z[li])))
-    out = (adj, nid, pmap, xmin, ymin, nx, ny, h)
+        via_hubs.append((vx, vy, set(hubs)))
+    out = (adj, nid, pmap, xmin, ymin, nx, ny, h, via_hubs)
     _pdn_graph_cache[netname] = out
     return out
 
 
 def _pdn_r_eff_2d(netname: str, src_pads: tuple[str, ...], dst_pads: tuple[str, ...]) -> float:
-    adj, nid, pmap, xmin, ymin, nx, ny, h = _pdn_build_graph(netname)
+    adj, nid, pmap, xmin, ymin, nx, ny, h, _ = _pdn_build_graph(netname)
     def _pnodes(plist: tuple[str, ...]) -> set[int]:
         out: set[int] = set()
         for pk in plist:
@@ -1589,6 +1591,47 @@ _pdn_errs = [
 ]
 assert not _pdn_errs, f"2D Gerber-copper Laplace PDN budget violations: {_pdn_errs}"
 
+# [Rev A.1d P2-PCB-2] Topological single-barrel PDN via-cut regression gate:
+# Removing ANY single via barrel on +VBAT, MODEM_3V8_PRE, or MODEM_VBAT must leave
+# all high-current source/sink/bulk-cap pads connected (closes all 4 Astra kn-041554 cuts).
+_PDN_HC_PATHS = {
+    "+VBAT": ("J_BT1.3", "U5.2", "U5.3", "C3.1", "C4.1", "U6.2", "U6.3"),
+    "MODEM_3V8_PRE": ("U8.4", "U8.5", "U13.1", "U13.2", "U13.4", "C14.1", "C15.1"),
+    "MODEM_VBAT": (
+        "U13.7", "U13.8", "U3.42", "U3.43",
+        "CBULK1.1", "CBULK2.1", "CBULK3.1", "CBULK4.1", "CBULK5.1",
+        "C18.1", "C19.1", "C46.1",
+    ),
+}
+_pdn_via_cuts: list[str] = []
+for _hc_net, _hc_pads in _PDN_HC_PATHS.items():
+    _hadj, _hnid, _hpmap, _hxmin, _hymin, _hnx, _hny, _hh, _hvhubs = _pdn_build_graph(_hc_net)
+    _hc_pad_nodes: dict[str, set[int]] = {}
+    for _pk in _hc_pads:
+        _ns: set[int] = set()
+        for _li, _x0, _y0, _x1, _y1 in _hpmap[_pk]:
+            for _iy in range(max(0, int(_math.ceil((_y0 - _hymin) / _hh))), min(_hny - 1, int(_math.floor((_y1 - _hymin) / _hh))) + 1):
+                for _ix in range(max(0, int(_math.ceil((_x0 - _hxmin) / _hh))), min(_hnx - 1, int(_math.floor((_x1 - _hxmin) / _hh))) + 1):
+                    _u = _hnid.get((_li, _ix, _iy))
+                    if _u is not None:
+                        _ns.add(_u)
+        assert _ns, f"No copper nodes for {_hc_net}:{_pk}"
+        _hc_pad_nodes[_pk] = _ns
+    _root_nodes = _hc_pad_nodes[_hc_pads[0]]
+    for _vx, _vy, _banned in _hvhubs:
+        _vis = set(_root_nodes)
+        _stk = list(_root_nodes)
+        while _stk:
+            _u = _stk.pop()
+            for _v in _hadj[_u]:
+                if _v not in _vis and _v not in _banned:
+                    _vis.add(_v)
+                    _stk.append(_v)
+        _iso = [_pk for _pk in _hc_pads[1:] if not (_hc_pad_nodes[_pk] & _vis)]
+        if _iso:
+            _pdn_via_cuts.append(f"{_hc_net}@({_vx:.3f},{_vy:.3f})->{_iso}")
+assert not _pdn_via_cuts, f"Single-barrel PDN via cuts found: {_pdn_via_cuts}"
+
 # F-03: All 4 U7/U8 TPS63020 buck-boost switch nodes >=0.65mm (max >=0.75mm) on B.Cu with 0 vias, verified in PCB + charm-B_Cu.gbl
 _gbl_txt = (GBR_DIR / "charm-B_Cu.gbl").read_text()
 _gbl_ap = {int(m.group(1)): float(m.group(2)) for m in re.finditer(r"%ADD(\d+)C,([0-9.]+)\*%", _gbl_txt)}
@@ -1613,13 +1656,86 @@ for _swn, _ws in _sw_gbl.items():
 assert _fp_pads("U13")["4"][0][4] == "MODEM_3V8_PRE"
 assert _fp_pads("R24")["1"][0][4] == "+3V3_DISP"
 
-# 90-ohm USB 2.0 diff pair (JLC08101H-3313 w=0.100mm, skew <0.50mm, 0 In1/In6 segments, coupled In2.Cu stripline trunk)
-usb_lens = {un: sum(_math.hypot(x2 - x1, y2 - y1) for x1, y1, x2, y2, w, ly, nn in all_segs if nn == un) for un in ("USB_D_P", "USB_D_N")}
+# [Rev A.1d P2-PCB-1] 90-ohm USB 2.0 diff pair: w=0.100mm, 0 In1/In6 segments,
+# true endpoint-to-endpoint A-arm (J1.A6/A7 -> U1.26/25) AND B-arm (J1.B6/B7 -> U1.26/25)
+# path skew <= 0.50mm (replaces legacy total-segment-sum proxy that masked 2.396mm B-arm skew),
+# and In3.Cu:GNSS_UART_TX kept clear of parallel broadside coupling under the In2.Cu USB trunk.
+import heapq as _heapq
+
 for _un in ("USB_D_P", "USB_D_N"):
     _usegs = [(w, ly) for _, _, _, _, w, ly, nn in all_segs if nn == _un]
     assert _usegs and all(abs(w - 0.100) < 0.002 and ly not in ("In1.Cu", "In6.Cu") for w, ly in _usegs)
-usb_skew = abs(usb_lens["USB_D_P"] - usb_lens["USB_D_N"])
-assert usb_skew < 0.50, f"USB diff skew {usb_skew:.3f}mm >= 0.50mm"
+
+
+def _pad_world_xy_ly(ref: str, pin: str) -> tuple[str, float, float]:
+    _blk = _fp_block(ref)
+    _flm = re.search(r'\(layer\s+"([^"]+)"\)', _blk)
+    _fam = re.search(r'\(at\s+([0-9.-]+)\s+([0-9.-]+)(?:\s+([0-9.-]+))?\)', _blk)
+    assert _flm and _fam
+    _fly = _flm.group(1)
+    _fx, _fy = float(_fam.group(1)), float(_fam.group(2))
+    _frot = float(_fam.group(3)) if _fam.group(3) else 0.0
+    _th = -_math.radians(_frot)
+    _lx, _ly, _, _, _ = _fp_pads(ref)[pin][0]
+    return (_fly, _fx + _lx * _math.cos(_th) - _ly * _math.sin(_th), _fy + _lx * _math.sin(_th) + _ly * _math.cos(_th))
+
+
+def _usb_endpoint_path_len(net: str, s_ref: str, s_pin: str, e_ref: str, e_pin: str) -> float:
+    _uadj: dict[tuple[str, float, float], list[tuple[tuple[str, float, float], float]]] = {}
+    def _ae(u, v, d):
+        _uadj.setdefault(u, []).append((v, d))
+        _uadj.setdefault(v, []).append((u, d))
+    for x1, y1, x2, y2, _, ly, nn in all_segs:
+        if nn == net:
+            u, v = (ly, round(x1, 3), round(y1, 3)), (ly, round(x2, 3), round(y2, 3))
+            _ae(u, v, _math.hypot(x2 - x1, y2 - y1))
+    _unodes = list(_uadj)
+    for vx, vy, _, _, vn in via_dims:
+        if vn == net:
+            _hits = [n for n in _unodes if _math.hypot(n[1] - vx, n[2] - vy) <= 0.05]
+            for _i in range(len(_hits)):
+                for _j in range(_i + 1, len(_hits)):
+                    _ae(_hits[_i], _hits[_j], 0.0)
+    _sly, _sx, _sy = _pad_world_xy_ly(s_ref, s_pin)
+    _ely, _ex, _ey = _pad_world_xy_ly(e_ref, e_pin)
+    _starts = [n for n in _uadj if n[0] == _sly and _math.hypot(n[1] - _sx, n[2] - _sy) <= 0.08]
+    _ends = {n for n in _uadj if n[0] == _ely and _math.hypot(n[1] - _ex, n[2] - _ey) <= 0.08}
+    _pq = [(0.0, n) for n in _starts]
+    _heapq.heapify(_pq)
+    _dist = {n: 0.0 for n in _starts}
+    while _pq:
+        _d, _u = _heapq.heappop(_pq)
+        if _u in _ends:
+            return _d
+        if _d > _dist.get(_u, 1e9):
+            continue
+        for _v, _w in _uadj.get(_u, ()):
+            _nd = _d + _w
+            if _nd < _dist.get(_v, 1e9):
+                _dist[_v] = _nd
+                _heapq.heappush(_pq, (_nd, _v))
+    raise AssertionError(f"No USB copper path for {net} {s_ref}.{s_pin} -> {e_ref}.{e_pin}")
+
+
+usb_len_a6 = _usb_endpoint_path_len("USB_D_P", "J1", "A6", "U1", "26")
+usb_len_a7 = _usb_endpoint_path_len("USB_D_N", "J1", "A7", "U1", "25")
+usb_len_b6 = _usb_endpoint_path_len("USB_D_P", "J1", "B6", "U1", "26")
+usb_len_b7 = _usb_endpoint_path_len("USB_D_N", "J1", "B7", "U1", "25")
+usb_skew_a = abs(usb_len_a6 - usb_len_a7)
+usb_skew_b = abs(usb_len_b6 - usb_len_b7)
+usb_skew = max(usb_skew_a, usb_skew_b)
+assert usb_skew_a <= 0.50, f"USB A-arm endpoint skew {usb_skew_a:.3f}mm > 0.50mm (A6={usb_len_a6:.3f}, A7={usb_len_a7:.3f})"
+assert usb_skew_b <= 0.50, f"USB B-arm endpoint skew {usb_skew_b:.3f}mm > 0.50mm (B6={usb_len_b6:.3f}, B7={usb_len_b7:.3f})"
+
+# In3.Cu:GNSS_UART_TX must not run parallel under the In2.Cu USB trunk (x=29.245/29.510, y=18..42);
+# only a clean 90-deg orthogonal crossing (|dy| < 0.01mm) may pass through x in [28.75, 29.95].
+for x1, y1, x2, y2, _, ly, nn in all_segs:
+    if nn == "GNSS_UART_TX" and ly == "In3.Cu" and max(y1, y2) >= 18.0 and min(y1, y2) <= 42.0:
+        if max(x1, x2) > 28.75 and min(x1, x2) < 29.95:
+            assert abs(y2 - y1) < 0.01, (
+                f"Non-orthogonal In3.Cu:GNSS_UART_TX segment under In2.Cu USB trunk: "
+                f"({x1:.3f},{y1:.3f})->({x2:.3f},{y2:.3f})"
+            )
 
 # 8f. F-02: All 57/57 polarized/multi-pin CPL rotations + 100% official EasyEDA 0-deg Pin-1 pad overlay (<=0.30mm) + 182 2-pin passives
 _cpl_map = {r["Designator"]: r for r in cpl_rows}
