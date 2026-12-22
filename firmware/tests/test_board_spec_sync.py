@@ -213,7 +213,7 @@ for doc_text in (SPEC, SPEC_V6):
     assert "ESP32-S3FN8" in doc_text and "APS6404L-3SQR-ZR" in doc_text
     assert "0x21" in doc_text and "OV5640" in doc_text
     assert "SMN-305-ARP7" in doc_text and "AT+QSIMDET=1,0" in doc_text and "AT+QSIMDET=1,1" not in doc_text
-    assert "35.10 × 52.50" in doc_text and "37.60 × 55.00 × 13.85" in doc_text
+    assert "35.10 × 52.50" in doc_text and "38.00 × 55.40 × 14.00" in doc_text
     for locked_part in REV_A1_LOCKED_PARTS:
         assert locked_part in doc_text, f"Missing Rev A.1 locked part {locked_part} in spec"
     for stale in RETIRED_REV_A1_TOKENS:
@@ -522,7 +522,7 @@ _spec_rc = {
 assert _spec_rc <= _bom_ref_set, f"Non-existent R*/C* refdes in docs/board-spec.md: {sorted(_spec_rc - _bom_ref_set)}"
 assert "A1=VIN" not in SPEC and not re.search(r"active[^|\n]{0,16}QOD", SPEC), "TPS22916CNYFPR is no-QOD, A1=VOUT/A2=VIN/B1=GND/B2=ON"
 assert "A1=VOUT, A2=VIN, B1=GND, B2=ON" in SPEC and "1.40 × 1.10 × 0.45 mm" in SPEC
-assert "INNER_Z = 12.80 mm" in SPEC and "1.05±0.12 mm" in SPEC and "w_RF = 0.150 mm" in SPEC and "(30.35, 1.25) .. (34.35, 5.50)" in SPEC
+assert "INNER_Z = 12.95 mm" in SPEC and "1.05±0.12 mm" in SPEC and "w_RF = 0.150 mm" in SPEC and "(30.35, 1.25) .. (34.35, 5.50)" in SPEC
 assert "SLUS810N" in HEADER and "SLUS974G" not in HEADER and "U7_VOUT" not in SPEC
 
 _kicad_cli = shutil.which("kicad-cli") or (
@@ -1921,8 +1921,8 @@ assert _ENC_MAN["kicad_pcb_datums"]["nfc_footprint_count"] == 0 and _ENC_MAN["ki
 assert _ENC_MAN["dfm"]["nfc_features"] == 0 and _ENC_MAN["z_stackup"]["nfc_z_mm"] == 0.0 and _DUMMY_MAN["nfc_envelopes_count"] == 0
 assert _ENC_MAN["kicad_pcb_datums"]["pcb_sha256"] == _hashlib.sha256(PCB_TEXT.encode()).hexdigest(), "Enclosure manifest stale vs charm.kicad_pcb"
 assert _ENC_MAN["wave2_step_audit"]["step_sha256"] == _hashlib.sha256((FAB_DIR / "charm-rev-a1.step").read_bytes()).hexdigest(), "Enclosure manifest stale vs charm-rev-a1.step"
-assert _ENC_MAN["dfm"]["core_xy_mm"] == [37.6, 55.0] and _ENC_MAN["dfm"]["outer_z_mm"] == 13.85
-assert _ENC_MAN["dfm"]["inner_rear_z_mm"] == 12.80 and _ENC_MAN["dfm"]["pcb_z_span_mm"] == [4.0, 5.0]
+assert _ENC_MAN["dfm"]["core_xy_mm"] == [38.0, 55.4] and _ENC_MAN["dfm"]["outer_z_mm"] == 14.0
+assert _ENC_MAN["dfm"]["inner_rear_z_mm"] == 12.95 and _ENC_MAN["dfm"]["pcb_z_span_mm"] == [4.17, 5.17]
 assert _ENC_MAN["kicad_pcb_datums"]["pcb_size_mm"] == [35.1, 52.5, 1.0]
 assert _ENC_MAN["kicad_pcb_datums"]["pcb_corner_r_mm"] == 1.0
 assert _ENC_MAN["collisions"]["max_shell_overlap_mm3"] == 0.0
@@ -1936,7 +1936,7 @@ for _ck in (
     assert _ENC_MAN["collisions"][_ck] == [], f"Enclosure B-Rep collision in {_ck}: {_ENC_MAN['collisions'][_ck]}"
 assert _ENC_MAN["apertures"]["all_open"] is True and _ENC_MAN["apertures"]["spk1_holes_open"] == "15/15"
 assert _ENC_MAN["z_stackup"]["all_columns_pass_nom"] is True and _ENC_MAN["z_stackup"]["all_columns_pass_rss"] is True
-assert _ENC_MAN["z_stackup"]["wc_pass_count"] == "13/14" and _ENC_MAN["z_stackup"]["bt1_z_foam_mm"] == 0.0 and _ENC_MAN["z_stackup"]["bt1_eol_foam_lockout"] is False
+assert _ENC_MAN["z_stackup"]["wc_pass_count"] == "14/14" and _ENC_MAN["z_stackup"]["bt1_z_foam_mm"] == 0.0 and _ENC_MAN["z_stackup"]["bt1_eol_foam_lockout"] is False
 assert len(_ENC_MAN["z_stackup"]["columns"]) == 14
 for _zk, _zv in _ENC_MAN["z_stackup"]["columns"].items():
     if _zk == "col_B6_disp1_se_touch_fpc_vs_u34_sot363":

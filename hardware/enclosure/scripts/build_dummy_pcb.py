@@ -45,9 +45,9 @@ DFM_STEP_PATH = CAD_DIR / "charm_bronto_pebble_dfm.step"
 EXPORTS_DIR = ENC_DIR / "exports"
 EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
-# Enclosure-frame PCB Z datum (matches Rev A.1b Slim Option B build_bronto_pebble.py: 37.60 x 55.00 x 13.85 mm)
-PCB_Z_F = 4.00  # F.Cu face (display side; 4.00 - 2.82 = 1.180 mm >= 1.13 mm clears U34 SOT-363!)
-PCB_Z_B = 5.00  # B.Cu face (battery/rear side; 1.000 mm 8L JLC08101H-3313)
+# Enclosure-frame PCB Z datum (matches Rev A.1c Slim Option B build_bronto_pebble.py: 38.00 x 55.40 x 14.00 mm)
+PCB_Z_F = 4.17  # F.Cu face (display side; 4.17 - 2.82 = 1.350 mm -> +0.210 mm real B-Rep clear to U34 SOT-363!)
+PCB_Z_B = 5.17  # B.Cu face (battery/rear side; 1.000 mm 8L JLC08101H-3313)
 PCB_THICKNESS = 1.00
 
 # Mechanically critical component Z heights (mm above mounting surface), keyed by RefDes.
@@ -104,12 +104,12 @@ BCU_HEIGHTS_MM = {
 }
 
 # Special-geometry B.Cu mechanical parts (XY strictly from charm.kicad_pcb; zero NFC!):
-# - J1: Mid-mount USB-C (MC-109-C16-EP16 C22374573, 3.16 mm shell, true Z_center=4.98 -> Z=3.40..6.56)
+# - J1: Mid-mount USB-C (MC-109-C16-EP16 C22374573, 3.16 mm shell, true Z_center=5.15 -> Z=3.57..6.73)
 # - SW1/SW2/SW4: EVQP7C01P right-edge tactile switches (1.35 mm tall + actuator stem X=36.62)
 # - SW3: K3-1311S-F1 3-pos right-edge privacy slider (1.40 mm tall + actuator knob X=35.05..36.55)
 # - SPK1 & M1: Off-board loose parts (0.20 mm engraved pad recesses for SPK1 spring contacts & M1 wire lands)
 J1_HEIGHT_MM = 3.16
-J1_Z_CENTER = 4.98
+J1_Z_CENTER = 5.15
 SW_TACT_HEIGHT_MM = 1.35
 SW3_HEIGHT_MM = 1.40
 SPK1_PAD_RECESS_DEPTH_MM = 0.20  # Engraved SPK1 & M1 pad markers (0.000 mm^3 overlap w/ real parts)
