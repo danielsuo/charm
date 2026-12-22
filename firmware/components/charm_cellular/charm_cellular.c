@@ -5,6 +5,7 @@
 
 #include "charm_cellular.h"
 
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,7 +38,9 @@ static esp_err_t ppp_uart_tx(void *h, void *buffer, size_t len)
     }
     int written = uart_write_bytes(CHARM_MODEM_UART_PORT, (const char *)buffer, len);
     if (written > 0) {
-        charm_cellular_note_uplink_tx(s_ppp_ctx, (int64_t)(esp_rtc_get_time_us() / 1000ULL));
+        charm_cellular_note_uplink_tx_bytes(s_ppp_ctx,
+                                            (int64_t)(esp_rtc_get_time_us() / 1000ULL),
+                                            (size_t)written);
     }
     return (written == (int)len) ? ESP_OK : ESP_FAIL;
 }
@@ -110,11 +113,17 @@ static void esp_ppp_stop(void)
 {
     s_ppp_rx_run = false;
     if (s_ppp_ctx) {
+        /* Rev A.1c (P2-2): Flush pending RF TX buckets before zeroing uplink TX state. */
+        if (s_ppp_ctx->on_tx_flush) {
+            s_ppp_ctx->on_tx_flush(s_ppp_ctx->on_tx_flush_ctx);
+        }
         portENTER_CRITICAL(&s_uplink_mux);
         s_ppp_ctx->has_uplink_tx = false;
         s_ppp_ctx->last_uplink_tx_ms = 0;
+        s_ppp_ctx->rf_tx_active_until_ms = 0;
         s_ppp_ctx->uplink_mask_last_sec = 0;
         s_ppp_ctx->uplink_pending_mask_60s = 0u;
+        memset(s_ppp_ctx->uplink_pending_ms_60s, 0, sizeof(s_ppp_ctx->uplink_pending_ms_60s));
         portEXIT_CRITICAL(&s_uplink_mux);
         s_ppp_ctx = NULL;
     }
@@ -255,13 +264,19 @@ static void clear_uplink_tx_state(charm_cellular_t *ctx)
     if (!ctx) {
         return;
     }
+    /* Rev A.1c (P2-2): Drain pending TX buckets into RTC duty before clearing state on teardown/quiesce. */
+    if (ctx->on_tx_flush) {
+        ctx->on_tx_flush(ctx->on_tx_flush_ctx);
+    }
 #if defined(ESP_PLATFORM)
     portENTER_CRITICAL(&s_uplink_mux);
 #endif
     ctx->has_uplink_tx = false;
     ctx->last_uplink_tx_ms = 0;
+    ctx->rf_tx_active_until_ms = 0;
     ctx->uplink_mask_last_sec = 0;
     ctx->uplink_pending_mask_60s = 0u;
+    memset(ctx->uplink_pending_ms_60s, 0, sizeof(ctx->uplink_pending_ms_60s));
 #if defined(ESP_PLATFORM)
     portEXIT_CRITICAL(&s_uplink_mux);
 #endif
@@ -329,6 +344,17 @@ void charm_cellular_set_tx_gate(charm_cellular_t *ctx,
     }
     ctx->tx_allowed = tx_allowed;
     ctx->tx_allowed_ctx = gate_ctx;
+}
+
+void charm_cellular_set_tx_flush_hook(charm_cellular_t *ctx,
+                                      void (*on_tx_flush)(void *ctx),
+                                      void *flush_ctx)
+{
+    if (!ctx) {
+        return;
+    }
+    ctx->on_tx_flush = on_tx_flush;
+    ctx->on_tx_flush_ctx = flush_ctx;
 }
 
 esp_err_t charm_cellular_power_on(charm_cellular_t *ctx)
@@ -414,39 +440,140 @@ bool charm_cellular_is_rf_tx_active(const charm_cellular_t *ctx)
     return (ctx->state != CHARM_MODEM_STATE_OFF) && !ctx->rf_quiesced;
 }
 
+static int64_t cell_saturating_add_ms(int64_t base_ms, uint32_t add_ms)
+{
+    if (base_ms > INT64_MAX - (int64_t)add_ms) {
+        return INT64_MAX;
+    }
+    return base_ms + (int64_t)add_ms;
+}
+
+static void pending_advance_to_sec_locked(charm_cellular_t *ctx, int64_t sec)
+{
+    if (ctx->uplink_pending_mask_60s == 0u) {
+        ctx->uplink_mask_last_sec = sec;
+        return;
+    }
+    if (sec <= ctx->uplink_mask_last_sec) {
+        return;
+    }
+    uint64_t delta = (uint64_t)sec - (uint64_t)ctx->uplink_mask_last_sec;
+    if (delta >= 60u) {
+        ctx->uplink_pending_mask_60s = 0u;
+        memset(ctx->uplink_pending_ms_60s, 0, sizeof(ctx->uplink_pending_ms_60s));
+    } else {
+        unsigned d = (unsigned)delta;
+        for (int i = 59; i >= (int)d; i--) {
+            ctx->uplink_pending_ms_60s[i] = ctx->uplink_pending_ms_60s[i - (int)d];
+        }
+        for (unsigned i = 0u; i < d; i++) {
+            ctx->uplink_pending_ms_60s[i] = 0u;
+        }
+        ctx->uplink_pending_mask_60s =
+            (ctx->uplink_pending_mask_60s << d) & CHARM_UPLINK_WINDOW_MASK;
+    }
+    ctx->uplink_mask_last_sec = sec;
+}
+
+static void pending_add_ms_locked(charm_cellular_t *ctx, int64_t sec, uint32_t add_ms)
+{
+    if (add_ms == 0u) {
+        return;
+    }
+    if (ctx->uplink_pending_mask_60s == 0u) {
+        ctx->uplink_mask_last_sec = sec;
+    } else if (sec > ctx->uplink_mask_last_sec) {
+        pending_advance_to_sec_locked(ctx, sec);
+    }
+    if (sec <= ctx->uplink_mask_last_sec) {
+        uint64_t age = (uint64_t)ctx->uplink_mask_last_sec - (uint64_t)sec;
+        if (age < 60u) {
+            uint32_t sum = (uint32_t)ctx->uplink_pending_ms_60s[age] + add_ms;
+            ctx->uplink_pending_ms_60s[age] = (sum > 1000u) ? 1000u : (uint16_t)sum;
+            ctx->uplink_pending_mask_60s |= (UINT64_C(1) << (unsigned)age);
+        }
+    }
+}
+
+uint32_t charm_cellular_estimate_rf_tx_ms(size_t byte_len)
+{
+    if (byte_len == 0u) {
+        return 0u;
+    }
+    uint64_t air_ms = ((uint64_t)byte_len * 8000ULL + (CHARM_LTE_RF_TX_CELL_EDGE_BPS - 1u)) /
+                      CHARM_LTE_RF_TX_CELL_EDGE_BPS;
+    uint64_t total = (uint64_t)CHARM_LTE_RF_TX_MIN_TAIL_MS + air_ms;
+    if (total > CHARM_LTE_RF_TX_MAX_BURST_MS) {
+        total = CHARM_LTE_RF_TX_MAX_BURST_MS;
+    }
+    return (uint32_t)total;
+}
+
 void charm_cellular_note_uplink_tx(charm_cellular_t *ctx, int64_t now_ms)
 {
     if (!ctx || !ctx->initialized || ctx->state != CHARM_MODEM_STATE_PPP_UP || ctx->rf_quiesced) {
         return;
     }
-    int64_t sec = (now_ms >= 0) ? (now_ms / 1000) : 0;
+    int64_t clamped_ms = (now_ms >= 0) ? now_ms : 0;
+    int64_t sec = clamped_ms / 1000;
+    int64_t active_until = cell_saturating_add_ms(clamped_ms, (uint32_t)CHARM_LTE_UPLINK_ACTIVE_WINDOW_MS);
 #if defined(ESP_PLATFORM)
     portENTER_CRITICAL(&s_uplink_mux);
 #endif
-    if (ctx->uplink_pending_mask_60s == 0u) {
-        ctx->uplink_mask_last_sec = sec;
-        ctx->uplink_pending_mask_60s = UINT64_C(1);
-    } else if (sec > ctx->uplink_mask_last_sec) {
-        int64_t delta = sec - ctx->uplink_mask_last_sec;
-        uint64_t shifted = (delta >= 60)
-                               ? 0u
-                               : ((ctx->uplink_pending_mask_60s << (unsigned)delta) &
-                                  CHARM_UPLINK_WINDOW_MASK);
-        ctx->uplink_pending_mask_60s = shifted | UINT64_C(1);
-        ctx->uplink_mask_last_sec = sec;
-    } else if (sec == ctx->uplink_mask_last_sec) {
-        ctx->uplink_pending_mask_60s |= UINT64_C(1);
-    } else {
-        int64_t age = ctx->uplink_mask_last_sec - sec;
-        if (age < 60) {
-            ctx->uplink_pending_mask_60s |= (UINT64_C(1) << (unsigned)age);
-        }
+    pending_add_ms_locked(ctx, sec, 1000u);
+    ctx->last_uplink_tx_ms = clamped_ms;
+    if (!ctx->has_uplink_tx || active_until > ctx->rf_tx_active_until_ms) {
+        ctx->rf_tx_active_until_ms = active_until;
     }
-    ctx->last_uplink_tx_ms = now_ms;
     ctx->has_uplink_tx = true;
 #if defined(ESP_PLATFORM)
     portEXIT_CRITICAL(&s_uplink_mux);
 #endif
+}
+
+void charm_cellular_note_uplink_tx_duration(charm_cellular_t *ctx, int64_t now_ms, uint32_t duration_ms)
+{
+    if (!ctx || !ctx->initialized || ctx->state != CHARM_MODEM_STATE_PPP_UP ||
+        ctx->rf_quiesced || duration_ms == 0u || now_ms < 0) {
+        return;
+    }
+    if (duration_ms > 60000u) {
+        duration_ms = 60000u;
+    }
+    int64_t raw_end = cell_saturating_add_ms(now_ms, duration_ms);
+#if defined(ESP_PLATFORM)
+    portENTER_CRITICAL(&s_uplink_mux);
+#endif
+    /* Charge only the non-overlapping RF TX extension past any in-flight PA tail so
+     * back-to-back UART writes never double-count wall-clock RF TX duration. */
+    int64_t eff_start = now_ms;
+    if (ctx->has_uplink_tx && ctx->rf_tx_active_until_ms > eff_start) {
+        eff_start = ctx->rf_tx_active_until_ms;
+    }
+    int64_t cur = eff_start;
+    while (cur < raw_end) {
+        int64_t cur_sec = cur / 1000;
+        int64_t next_boundary = (cur_sec < (INT64_MAX / 1000)) ? ((cur_sec + 1) * 1000) : INT64_MAX;
+        int64_t seg_end = (raw_end < next_boundary) ? raw_end : next_boundary;
+        pending_add_ms_locked(ctx, cur_sec, (uint32_t)(seg_end - cur));
+        cur = seg_end;
+    }
+    ctx->last_uplink_tx_ms = now_ms;
+    if (!ctx->has_uplink_tx || raw_end > ctx->rf_tx_active_until_ms) {
+        ctx->rf_tx_active_until_ms = raw_end;
+    }
+    ctx->has_uplink_tx = true;
+#if defined(ESP_PLATFORM)
+    portEXIT_CRITICAL(&s_uplink_mux);
+#endif
+}
+
+void charm_cellular_note_uplink_tx_bytes(charm_cellular_t *ctx, int64_t now_ms, size_t byte_len)
+{
+    if (byte_len == 0u) {
+        return;
+    }
+    charm_cellular_note_uplink_tx_duration(ctx, now_ms, charm_cellular_estimate_rf_tx_ms(byte_len));
 }
 
 bool charm_cellular_is_uplink_tx_active(const charm_cellular_t *ctx, int64_t now_ms)
@@ -459,19 +586,20 @@ bool charm_cellular_is_uplink_tx_active(const charm_cellular_t *ctx, int64_t now
 #endif
     bool has_tx = ctx->has_uplink_tx;
     int64_t last_ms = ctx->last_uplink_tx_ms;
+    int64_t active_until = ctx->rf_tx_active_until_ms;
 #if defined(ESP_PLATFORM)
     portEXIT_CRITICAL(&s_uplink_mux);
 #endif
     if (!has_tx || now_ms < last_ms) {
         return false;
     }
-    /* F3: Monotonic elapsed delta avoids the <200 ms integer-second boundary blind spot. */
-    return (now_ms - last_ms) < CHARM_LTE_UPLINK_ACTIVE_WINDOW_MS;
+    /* F3: Monotonic elapsed window covers sub-200 ms boundary bursts and cell-edge RF PA tail. */
+    return now_ms < active_until;
 }
 
 uint64_t charm_cellular_drain_uplink_tx_mask(charm_cellular_t *ctx, int64_t now_ms)
 {
-    if (!ctx || !ctx->initialized || ctx->state != CHARM_MODEM_STATE_PPP_UP || ctx->rf_quiesced) {
+    if (!ctx || !ctx->initialized) {
         return 0u;
     }
 #if defined(ESP_PLATFORM)
@@ -480,6 +608,7 @@ uint64_t charm_cellular_drain_uplink_tx_mask(charm_cellular_t *ctx, int64_t now_
     uint64_t pending = ctx->uplink_pending_mask_60s;
     int64_t last_sec = ctx->uplink_mask_last_sec;
     ctx->uplink_pending_mask_60s = 0u;
+    memset(ctx->uplink_pending_ms_60s, 0, sizeof(ctx->uplink_pending_ms_60s));
 #if defined(ESP_PLATFORM)
     portEXIT_CRITICAL(&s_uplink_mux);
 #endif
@@ -488,14 +617,70 @@ uint64_t charm_cellular_drain_uplink_tx_mask(charm_cellular_t *ctx, int64_t now_
     }
     int64_t now_sec = (now_ms >= 0) ? (now_ms / 1000) : 0;
     if (now_sec > last_sec) {
-        int64_t delta = now_sec - last_sec;
-        return (delta >= 60) ? 0u : ((pending << (unsigned)delta) & CHARM_UPLINK_WINDOW_MASK);
+        uint64_t delta = (uint64_t)now_sec - (uint64_t)last_sec;
+        return (delta >= 60u) ? 0u : ((pending << (unsigned)delta) & CHARM_UPLINK_WINDOW_MASK);
     }
     if (now_sec < last_sec) {
-        int64_t skew = last_sec - now_sec;
-        return (skew >= 60) ? 0u : ((pending >> (unsigned)skew) & CHARM_UPLINK_WINDOW_MASK);
+        uint64_t skew = (uint64_t)last_sec - (uint64_t)now_sec;
+        return (skew >= 60u) ? 0u : ((pending >> (unsigned)skew) & CHARM_UPLINK_WINDOW_MASK);
     }
     return pending & CHARM_UPLINK_WINDOW_MASK;
+}
+
+uint32_t charm_cellular_drain_uplink_tx_buckets(charm_cellular_t *ctx, int64_t now_ms,
+                                                uint16_t out_buckets_ms[60],
+                                                int64_t *out_anchor_ms)
+{
+    int64_t clamped_now = (now_ms >= 0) ? now_ms : 0;
+    if (out_buckets_ms) {
+        memset(out_buckets_ms, 0, 60u * sizeof(uint16_t));
+    }
+    if (out_anchor_ms) {
+        *out_anchor_ms = clamped_now;
+    }
+    if (!ctx || !ctx->initialized) {
+        return 0u;
+    }
+    uint16_t local_ms[60];
+#if defined(ESP_PLATFORM)
+    portENTER_CRITICAL(&s_uplink_mux);
+#endif
+    uint64_t pending = ctx->uplink_pending_mask_60s;
+    int64_t last_sec = ctx->uplink_mask_last_sec;
+    if (pending != 0u) {
+        memcpy(local_ms, ctx->uplink_pending_ms_60s, sizeof(local_ms));
+        ctx->uplink_pending_mask_60s = 0u;
+        memset(ctx->uplink_pending_ms_60s, 0, sizeof(ctx->uplink_pending_ms_60s));
+    }
+#if defined(ESP_PLATFORM)
+    portEXIT_CRITICAL(&s_uplink_mux);
+#endif
+    if (pending == 0u) {
+        return 0u;
+    }
+    int64_t now_sec = clamped_now / 1000;
+    int64_t anchor_sec = (last_sec > now_sec) ? last_sec : now_sec;
+    if (out_anchor_ms) {
+        *out_anchor_ms = (anchor_sec <= (INT64_MAX / 1000)) ? (anchor_sec * 1000) : INT64_MAX;
+    }
+    uint32_t total_ms = 0u;
+    for (unsigned i = 0u; i < 60u; i++) {
+        if (local_ms[i] == 0u) {
+            continue;
+        }
+        int64_t bucket_sec = last_sec - (int64_t)i;
+        if (bucket_sec <= anchor_sec) {
+            uint64_t age = (uint64_t)anchor_sec - (uint64_t)bucket_sec;
+            if (age < 60u) {
+                if (out_buckets_ms) {
+                    uint32_t sum = (uint32_t)out_buckets_ms[age] + (uint32_t)local_ms[i];
+                    out_buckets_ms[age] = (sum > 1000u) ? 1000u : (uint16_t)sum;
+                }
+                total_ms += (uint32_t)local_ms[i];
+            }
+        }
+    }
+    return total_ms;
 }
 
 esp_err_t charm_cellular_set_rf_quiesced(charm_cellular_t *ctx, bool quiesce)

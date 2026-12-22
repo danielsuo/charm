@@ -96,6 +96,11 @@ typedef struct {
     bool wipe_pending;
 } charm_radio_hysteresis_t;
 
+/* Conservative LTE Cat-1 bis cell-edge RF PA duration estimation from PPP UART writes. */
+#define CHARM_LTE_RF_TX_MIN_TAIL_MS       250u   /* Minimum HARQ/RLC PA tail past UART write */
+#define CHARM_LTE_RF_TX_MAX_BURST_MS      2000u  /* Upper cap per single PPP UART write */
+#define CHARM_LTE_RF_TX_CELL_EDGE_BPS     64000u /* Conservative 64 kbps cell-edge UL rate (8 B/ms) */
+
 typedef struct {
     const charm_modem_profile_t *profile;
     charm_exp_t *exp;
@@ -104,11 +109,15 @@ typedef struct {
     charm_modem_state_t state;
     void (*pre_power_on)(void *ctx);
     void *pre_power_on_ctx;
-    bool (*tx_allowed)(void *ctx); /* Rev A.1 cold-pack / V_OCV / Wi-Fi+audio / <=25% duty arbiter */
+    bool (*tx_allowed)(void *ctx); /* Rev A.1c cold-pack / OCV-or-loaded VCELL / Wi-Fi+audio / <=15s duty arbiter */
     void *tx_allowed_ctx;
+    void (*on_tx_flush)(void *ctx); /* Invoked before clearing pending uplink TX state on teardown/quiesce */
+    void *on_tx_flush_ctx;
     int64_t last_uplink_tx_ms;     /* Timestamp (ms) of most recent real PPP uplink write */
-    int64_t uplink_mask_last_sec;  /* Second anchor for un-drained uplink_pending_mask_60s */
+    int64_t rf_tx_active_until_ms; /* Monotonic ms until which modem RF PA is considered active (incl. tail) */
+    int64_t uplink_mask_last_sec;  /* Second anchor for un-drained uplink_pending_{mask,ms}_60s */
     uint64_t uplink_pending_mask_60s; /* Un-drained 1 s uplink TX buckets (bits [59:0]) */
+    uint16_t uplink_pending_ms_60s[60]; /* Un-drained per-second RF TX ms [0..1000] aligned to uplink_mask_last_sec */
     bool has_uplink_tx;            /* True once a real PPP uplink write occurred in active PPP_UP */
     bool rf_quiesced;     /* true when AT+CFUN=4 flight-mode quiesced PA for cold U31 GNSS switch */
     bool initialized;
@@ -133,6 +142,9 @@ void charm_cellular_set_pre_power_on_hook(charm_cellular_t *ctx,
 void charm_cellular_set_tx_gate(charm_cellular_t *ctx,
                                 bool (*tx_allowed)(void *ctx),
                                 void *gate_ctx);
+void charm_cellular_set_tx_flush_hook(charm_cellular_t *ctx,
+                                      void (*on_tx_flush)(void *ctx),
+                                      void *flush_ctx);
 
 esp_err_t charm_cellular_power_on(charm_cellular_t *ctx);
 esp_err_t charm_cellular_power_off(charm_cellular_t *ctx);
@@ -141,11 +153,20 @@ esp_err_t charm_cellular_hard_reset(charm_cellular_t *ctx);
 esp_err_t charm_cellular_set_rf_quiesced(charm_cellular_t *ctx, bool quiesce);
 /* U31 cold-switch predicate: true whenever the modem PA may be energized (any powered, un-quiesced state). */
 bool charm_cellular_is_rf_tx_active(const charm_cellular_t *ctx);
-/* Real PPP uplink TX activity tracker for 60 s <= 25% duty accounting (never counts idle/attach/DRX). */
+/* Real PPP uplink RF TX activity tracker for strict 60 s <= 15,000 ms duty accounting (never counts idle/DRX). */
+uint32_t charm_cellular_estimate_rf_tx_ms(size_t byte_len);
 void charm_cellular_note_uplink_tx(charm_cellular_t *ctx, int64_t now_ms);
+void charm_cellular_note_uplink_tx_duration(charm_cellular_t *ctx, int64_t now_ms, uint32_t duration_ms);
+void charm_cellular_note_uplink_tx_bytes(charm_cellular_t *ctx, int64_t now_ms, size_t byte_len);
 bool charm_cellular_is_uplink_tx_active(const charm_cellular_t *ctx, int64_t now_ms);
-/* Drain accumulated 1 s uplink TX buckets aligned to now_ms (bit i = second now_ms/1000 - i). */
+/* Drain accumulated 1 s uplink TX bitmask aligned to now_ms (bit i = second now_ms/1000 - i). */
 uint64_t charm_cellular_drain_uplink_tx_mask(charm_cellular_t *ctx, int64_t now_ms);
+/* Drain accumulated per-second RF TX millisecond buckets aligned to max(now_ms, pending tail).
+ * If out_anchor_ms is non-NULL, receives the bucket anchor timestamp (ms) for index 0.
+ * Returns total drained ms across the 60 s window. */
+uint32_t charm_cellular_drain_uplink_tx_buckets(charm_cellular_t *ctx, int64_t now_ms,
+                                                uint16_t out_buckets_ms[60],
+                                                int64_t *out_anchor_ms);
 
 /* Run the profile's AT initialization sequence up to PDP / registration check. */
 esp_err_t charm_cellular_connect_at(charm_cellular_t *ctx, bool enter_ppp);

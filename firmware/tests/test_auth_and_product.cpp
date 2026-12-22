@@ -435,7 +435,13 @@ static void test_product_control_extension()
     charm_camera_t cam;
     assert(charm_camera_init(&cam, &exp, &exp2, &cam_tr) == ESP_OK);
 
-    char tmpl[] = "/tmp/charm_pc_q_XXXXXX";
+    const char *tmp_root = std::getenv("TMPDIR");
+    if (!tmp_root || tmp_root[0] == '\0') {
+        tmp_root = "/tmp";
+    }
+    char tmpl[256];
+    int n = std::snprintf(tmpl, sizeof(tmpl), "%s/charm_pc_q_XXXXXX", tmp_root);
+    assert(n > 0 && static_cast<size_t>(n) < sizeof(tmpl));
     char *dir = mkdtemp(tmpl);
     assert(dir != nullptr);
     charm_sdcard_queue_t q;

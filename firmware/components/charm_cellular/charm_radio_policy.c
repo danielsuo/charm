@@ -43,10 +43,18 @@ charm_radio_state_t charm_radio_hysteresis_tick(charm_radio_hysteresis_t *h,
         } else if ((now_ms - h->transition_start_ms) >= (int64_t)CHARM_WIFI_OUTAGE_WAKE_MS) {
             if (cell && cell->initialized) {
                 if (cell->tx_allowed && !cell->tx_allowed(cell->tx_allowed_ctx)) {
-                    /* Hold in WIFI_OUTAGE_PENDING while Rev A.1 cold-pack/OCV/audio/duty gate vetoes LTE TX. */
+                    /* Hold in WIFI_OUTAGE_PENDING while Rev A.1c cold-pack/OCV/audio/duty/cooldown gate vetoes LTE TX. */
                     break;
                 }
-                (void)charm_cellular_connect_at(cell, true);
+                esp_err_t conn_err = charm_cellular_connect_at(cell, true);
+                if (conn_err != ESP_OK) {
+                    if (cell->state != CHARM_MODEM_STATE_OFF) {
+                        (void)charm_cellular_power_off(cell);
+                    }
+                    /* Back off for another outage window rather than hot-looping PWRKEY on attach failure. */
+                    h->transition_start_ms = now_ms;
+                    break;
+                }
             }
             h->gate_quiesced = false;
             h->state = CHARM_RADIO_CELLULAR_ACTIVE;
@@ -96,6 +104,10 @@ charm_radio_state_t charm_radio_hysteresis_tick(charm_radio_hysteresis_t *h,
             h->ppp_connected = false;
             h->gate_quiesced = false;
             if (cell && cell->initialized) {
+                /* Rev A.1c (P2-2): Flush any pending uplink TX buckets into RTC duty before teardown. */
+                if (cell->on_tx_flush) {
+                    cell->on_tx_flush(cell->on_tx_flush_ctx);
+                }
                 (void)charm_cellular_power_off(cell);
             }
         }

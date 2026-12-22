@@ -79,7 +79,21 @@ esp_err_t charm_exp_init_cfg(charm_exp_t *exp, const charm_i2c_ops_t *i2c,
 #endif
 
     /* Critical boot order: write Output and Polarity=0 BEFORE switching Config
-     * outputs out of Hi-Z POR so rails never glitch during bring-up. */
+     * outputs out of Hi-Z POR so rails never glitch during bring-up.
+     * Rev A.1c (P2-3): U26 stays powered from +3V3 across ESP32-S3 deep sleep and MCU resets;
+     * if CHG_CE (P1.1) was already configured as an output (CONFIG bit == 0) and latched HIGH
+     * (43.0 C thermal inhibit active), preserve CHG_CE HIGH so 45 s wakeups never briefly
+     * re-enable BQ24074 charging above 43 C or drop 43/40 C hysteresis. */
+    if (exp->addr7 == CHARM_I2C_ADDR_PCA9535_2 && (exp->output_mask & CHARM_EXP2_CHG_CE) != 0u) {
+        uint16_t prev_cfg = 0xFFFFu;
+        uint16_t prev_out = 0x0000u;
+        if (read_u16_reg(exp, PCA9535_REG_CONFIG0, &prev_cfg) == ESP_OK &&
+            read_u16_reg(exp, PCA9535_REG_OUTPUT0, &prev_out) == ESP_OK) {
+            if ((prev_cfg & CHARM_EXP2_CHG_CE) == 0u && (prev_out & CHARM_EXP2_CHG_CE) != 0u) {
+                exp->out_shadow |= CHARM_EXP2_CHG_CE;
+            }
+        }
+    }
     uint16_t input_mask = (uint16_t)(~exp->output_mask);
     esp_err_t err = write_u16_reg(exp, PCA9535_REG_OUTPUT0, exp->out_shadow);
     if (err == ESP_OK) {

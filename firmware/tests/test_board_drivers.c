@@ -26,6 +26,9 @@ typedef struct {
     uint8_t bmi_cfg_rx[8192];
     size_t bmi_cfg_bytes;
     bool bmi_force_init_fail;
+    bool bmi_fail_temp_read;
+    bool pca2_track_chg_ce_glitch;
+    bool pca2_chg_ce_glitched_low;
     uint8_t cam_regs[16];
     uint8_t ov5640_pid[2];
     uint8_t mux_mask;
@@ -85,7 +88,12 @@ static esp_err_t fake_i2c_write(void *ctx, uint8_t addr7, const uint8_t *tx, siz
     if (addr7 == CHARM_I2C_ADDR_PCA9535_2 && tx_len >= 2) {
         uint8_t reg = tx[0];
         for (size_t i = 1; i < tx_len && (reg + i - 1) < 8; i++) {
-            bus->pca2_regs[reg + i - 1] = tx[i];
+            uint8_t r = (uint8_t)(reg + i - 1);
+            bus->pca2_regs[r] = tx[i];
+            if (bus->pca2_track_chg_ce_glitch && r == PCA9535_REG_OUTPUT1 &&
+                (tx[i] & (uint8_t)(CHARM_EXP2_CHG_CE >> 8)) == 0u) {
+                bus->pca2_chg_ce_glitched_low = true;
+            }
         }
         if (reg == PCA9535_REG_CONFIG0) {
             bus->pca2_config_written_after_output = true;
@@ -240,6 +248,9 @@ static esp_err_t fake_i2c_write_read(void *ctx, uint8_t addr7,
     }
     if (addr7 == CHARM_I2C_ADDR_BMI270 && tx_len == 1) {
         uint8_t reg = tx[0];
+        if (bus->bmi_fail_temp_read && reg == 0x22u) {
+            return ESP_ERR_TIMEOUT;
+        }
         for (size_t i = 0; i < rx_len && (reg + i) < 128; i++) {
             rx[i] = bus->bmi_regs[reg + i];
         }
@@ -421,51 +432,117 @@ static void test_pca9535_boot_and_masks(void)
     assert(charm_power_update_chg_thermal_inhibit(&exp2, 410, &chg_inh) == ESP_OK && chg_inh);
     assert(charm_power_update_chg_thermal_inhibit(&exp2, 400, &chg_inh) == ESP_OK && !chg_inh);
     assert((charm_exp_get_output_shadow(&exp2) & CHARM_EXP2_CHG_CE) == 0u);
-    /* Rev A.1 Radio & Cold-Pack Arbiter (kn-039084 v5 §1.3 + Wave 4 PI-P2-03 3550 mV warm OCV floor;
-     * <= 25% 60 s uplink duty permitted, > 25% blocked). */
-    assert(charm_power_lte_tx_allowed(3550u, 150, true, false, 25u));
+    /* Rev A.1c Radio & Cold-Pack Arbiter (P2-2):
+     * - Strict '< 25%' check on legacy pct API (24% allowed, 25% = 15/60 s blocked so no 16th second).
+     * - Exact ms API: 14,999 ms allowed, 15,000 ms blocked; loaded VCELL vs unloaded OCV floors;
+     *   brown-out & POR cooldown enforcement. */
+    assert(charm_power_lte_tx_allowed(3550u, 150, true, false, 24u));
+    assert(!charm_power_lte_tx_allowed(3550u, 150, true, false, 25u)); /* 15/60 s blocks 16th second */
     assert(!charm_power_lte_tx_allowed(3549u, 150, true, false, 0u));
     assert(!charm_power_lte_tx_allowed(3699u, 149, true, false, 0u));
     assert(charm_power_lte_tx_allowed(3700u, 149, true, false, 0u));
     assert(!charm_power_lte_tx_allowed(4000u, 250, false, false, 0u)); /* USB-only no battery */
     assert(!charm_power_lte_tx_allowed(4000u, 250, true, true, 0u));   /* Wi-Fi / loud speaker mutex */
     assert(!charm_power_lte_tx_allowed(4000u, 250, true, false, 26u)); /* >25% 60s duty cap */
+
+    /* P2-2 exact ms boundary + loaded vs OCV voltage gate + cooldown gate. */
+    assert(charm_power_lte_tx_allowed_ex(3550u, false, 150, true, false, 14999u, false));
+    assert(!charm_power_lte_tx_allowed_ex(3550u, false, 150, true, false, 15000u, false));
+    assert(!charm_power_lte_tx_allowed_ex(3550u, false, 150, true, false, 0u, true)); /* cooldown */
+    assert(!charm_power_lte_tx_allowed_ex(3549u, false, 150, true, false, 0u, false)); /* OCV warm */
+    assert(!charm_power_lte_tx_allowed_ex(3699u, false, 149, true, false, 0u, false)); /* OCV cold */
+    assert(charm_power_lte_tx_allowed_ex(3200u, true, 150, true, false, 0u, false));   /* loaded warm OK */
+    assert(!charm_power_lte_tx_allowed_ex(3199u, true, 150, true, false, 0u, false));  /* loaded warm low */
+    assert(charm_power_lte_tx_allowed_ex(3250u, true, 149, true, false, 0u, false));   /* loaded cold OK */
+    assert(!charm_power_lte_tx_allowed_ex(3249u, true, 149, true, false, 0u, false));  /* loaded cold low */
+
     /* NEW-FW-03a: VBUS-charging deep-sleep caps RTC wake to <= 45 s for CHG_CE thermal guard. */
     assert(charm_power_sleep_wake_sec(0u, false) == 0u);
     assert(charm_power_sleep_wake_sec(0u, true) == CHARM_POWER_VBUS_SLEEP_WAKE_SEC);
     assert(charm_power_sleep_wake_sec(120u, true) == CHARM_POWER_VBUS_SLEEP_WAKE_SEC);
     assert(charm_power_sleep_wake_sec(20u, true) == 20u);
     assert(charm_power_sleep_wake_sec(120u, false) == 120u);
+
+    /* Sub-200 ms LTE burst accumulation & exact 14,999 ms / 15,000 ms boundary + 60 s wrap-around. */
+    charm_lte_duty_t ms_duty = {0};
+    charm_power_lte_duty_boot_ex(&ms_duty, NULL, CHARM_BOOT_COLD_OR_POR, 10000);
+    assert(charm_power_lte_duty_in_cooldown(&ms_duty, 10000));
+    assert(charm_power_lte_duty_in_cooldown(&ms_duty, 10000 + (int64_t)CHARM_LTE_COLD_BOOT_COOLDOWN_MS - 1));
+    assert(!charm_power_lte_duty_in_cooldown(&ms_duty, 10000 + (int64_t)CHARM_LTE_COLD_BOOT_COOLDOWN_MS));
+    for (int i = 0; i < 99; i++) {
+        /* 99 x 150 ms = 14,850 ms spread across 50 seconds */
+        (void)charm_power_lte_duty_record_tx_ms(&ms_duty, 40000 + i * 500, 150u, 40000 + i * 500 + 150);
+    }
+    assert(charm_power_lte_duty_active_ms(&ms_duty, 89650) == 14850u);
+    assert(charm_power_lte_duty_record_tx_ms(&ms_duty, 90000, 149u, 90149) == 14999u);
+    assert(charm_power_lte_tx_allowed_ex(3900u, false, 250, true, false,
+                                         charm_power_lte_duty_active_ms(&ms_duty, 90149), false));
+    assert(charm_power_lte_duty_record_tx_ms(&ms_duty, 90200, 1u, 90201) == 15000u);
+    assert(!charm_power_lte_tx_allowed_ex(3900u, false, 250, true, false,
+                                          charm_power_lte_duty_active_ms(&ms_duty, 90201), false));
+    /* Advancing past 60 s ages out early 150 ms bursts and re-opens the budget cleanly. */
+    assert(charm_power_lte_duty_active_ms(&ms_duty, 100500) < 15000u);
+    assert(charm_power_lte_duty_active_ms(&ms_duty, 151000) == 0u);
+
+    /* Legacy second-granularity duty API: 14 s -> 24% (allowed), 15 s -> 25% (blocked, no 16th second). */
     charm_lte_duty_t duty = {0};
-    for (int s = 0; s < 15; s++) {
+    for (int s = 0; s < 14; s++) {
         (void)charm_power_lte_duty_update(&duty, s * 1000, true);
     }
-    assert(charm_power_lte_duty_update(&duty, 14900, true) == 25u);  /* 15/60 s == 25% -> allowed */
-    assert(charm_power_lte_duty_update(&duty, 15000, true) == 27u);  /* 16/60 s == 27% -> blocked */
+    assert(charm_power_lte_duty_update(&duty, 13900, true) == 24u);  /* 14/60 s == 24% -> allowed */
+    assert(charm_power_lte_duty_update(&duty, 14000, true) == 25u);  /* 15/60 s == 25% -> blocked */
     assert(charm_power_lte_duty_update(&duty, 76000, false) == 0u);  /* Full 60 s quiet window clears */
 
     /* F3 regression: RTC_DATA_ATTR cold-boot vs deep-sleep wake persistence & sleep-elapsed aging. */
     charm_lte_duty_t rtc_duty;
-    memset(&rtc_duty, 0xA5, sizeof(rtc_duty)); /* Simulate uninitialized/garbage RTC RAM on POR */
-    charm_power_lte_duty_boot(&rtc_duty, false, 100000);
+    charm_lte_duty_t noinit_duty;
+    memset(&rtc_duty, 0xA5, sizeof(rtc_duty));    /* Simulate uninitialized/garbage RTC RAM on POR */
+    memset(&noinit_duty, 0x5A, sizeof(noinit_duty));
+    charm_power_lte_duty_boot_ex(&rtc_duty, &noinit_duty, CHARM_BOOT_COLD_OR_POR, 100000);
     assert(rtc_duty.initialized && rtc_duty.rtc_magic == CHARM_LTE_DUTY_RTC_MAGIC);
     assert(rtc_duty.active_mask_60s == 0u && rtc_duty.last_sec == 100);
-    assert(charm_power_lte_duty_update(&rtc_duty, 100000, false) == 0u);
+    assert(charm_power_lte_duty_in_cooldown(&rtc_duty, 100000));
+    assert(!charm_power_lte_duty_in_cooldown(&rtc_duty, 100000 + (int64_t)CHARM_LTE_COLD_BOOT_COOLDOWN_MS));
 
-    /* Record 15 active seconds (100..114 s -> 25%), then deep-sleep 5 s to 119 s: state persists,
-     * and 1 more TX immediately hits 16/60 = 27% (closing the TX -> deep-sleep -> TX bypass). */
+    /* Record 15 active seconds (100..114 s -> 25% / 15,000 ms), sync to NOINIT backup, then
+     * deep-sleep 5 s to 119 s: state persists and remains blocked at 25% (15,000 ms). */
     for (int s = 0; s < 15; s++) {
         (void)charm_power_lte_duty_update(&rtc_duty, (100 + s) * 1000, true);
     }
-    charm_power_lte_duty_boot(&rtc_duty, true, 119000);
+    charm_power_lte_duty_sync_backup(&rtc_duty, &noinit_duty);
+    charm_power_lte_duty_boot_ex(&rtc_duty, &noinit_duty, CHARM_BOOT_DEEP_SLEEP, 119000);
     assert(charm_power_lte_duty_update(&rtc_duty, 119000, false) == 25u);
-    assert(charm_power_lte_duty_update(&rtc_duty, 119000, true) == 27u);
+    assert(!charm_power_lte_tx_allowed(4000u, 250, true, false, 25u));
 
-    /* Sleep 45 s (119 -> 164 s): bits 15..19 age out past 60 s, leaving 11 active seconds (19%). */
+    /* Brown-out reset wipes RTC_DATA_ATTR (rtc_duty) while RTC_NOINIT_ATTR (noinit_duty) survives:
+     * must restore active duty AND enforce mandatory 60 s brown-out cooldown! */
+    memset(&rtc_duty, 0x00, sizeof(rtc_duty));
+    charm_power_lte_duty_boot_ex(&rtc_duty, &noinit_duty, CHARM_BOOT_BROWNOUT, 120000);
+    assert(charm_power_lte_duty_active_ms(&rtc_duty, 120000) == 15000u);
+    assert(charm_power_lte_duty_in_cooldown(&rtc_duty, 120000));
+    assert(charm_power_lte_duty_in_cooldown(&rtc_duty, 179999));
+    assert(!charm_power_lte_duty_in_cooldown(&rtc_duty, 180000));
+
+    /* Brown-out reset with CORRUPTED NOINIT backup: must NOT crash/trust corrupt RAM AND must still
+     * enforce mandatory 60 s brown-out cooldown so LTE cannot hammer an infinite brown-out loop! */
+    memset(&rtc_duty, 0x00, sizeof(rtc_duty));
+    noinit_duty.bucket_ms[0] ^= 0x1234u; /* invalidate FNV-1a checksum */
+    charm_power_lte_duty_boot_ex(&rtc_duty, &noinit_duty, CHARM_BOOT_BROWNOUT, 200000);
+    assert(charm_power_lte_duty_active_ms(&rtc_duty, 200000) == 0u);
+    assert(charm_power_lte_duty_in_cooldown(&rtc_duty, 200000));
+    assert(charm_power_lte_duty_in_cooldown(&rtc_duty, 259999));
+    assert(!charm_power_lte_duty_in_cooldown(&rtc_duty, 260000));
+
+    /* Sleep 45 s (119 -> 164 s): re-seed 16 active seconds (100..114 + 119 -> 16 s), then age 45 s -> 11 s (19%). */
+    charm_power_lte_duty_boot(&rtc_duty, false, 100000);
+    for (int s = 0; s < 15; s++) {
+        (void)charm_power_lte_duty_update(&rtc_duty, (100 + s) * 1000, true);
+    }
+    (void)charm_power_lte_duty_update(&rtc_duty, 119000, true);
     charm_power_lte_duty_boot(&rtc_duty, true, 164000);
     assert(charm_power_lte_duty_update(&rtc_duty, 164000, false) == 19u);
 
-    /* RTC clock-backwards anomaly on deep-sleep wake preserves active mask fail-safe and re-anchors. */
+    /* RTC clock-backwards anomaly on deep-sleep wake preserves active buckets fail-safe and re-anchors. */
     charm_power_lte_duty_boot(&rtc_duty, true, 5000);
     assert(rtc_duty.last_sec == 5);
     assert(charm_power_lte_duty_update(&rtc_duty, 5000, false) == 19u);
@@ -481,6 +558,24 @@ static void test_pca9535_boot_and_masks(void)
     rtc_duty.rtc_magic ^= 0xFFu;
     charm_power_lte_duty_boot(&rtc_duty, true, 142000);
     assert(rtc_duty.rtc_magic == CHARM_LTE_DUTY_RTC_MAGIC && rtc_duty.active_mask_60s == 0u);
+
+    /* P2-3 regression: U26 P1.1 CHG_CE=1 thermal inhibit MUST survive deep-sleep wake re-init
+     * with ZERO transient glitch to 0 on PCA9535 OUTPUT1! */
+    assert(charm_power_update_chg_thermal_inhibit(&exp2, 435, &chg_inh) == ESP_OK && chg_inh);
+    assert((bus.pca2_regs[PCA9535_REG_OUTPUT1] & (uint8_t)(CHARM_EXP2_CHG_CE >> 8)) != 0u);
+    bus.pca2_track_chg_ce_glitch = true;
+    bus.pca2_chg_ce_glitched_low = false;
+    charm_exp_t exp2_wake;
+    assert(charm_exp_init_cfg(&exp2_wake, &ops, CHARM_I2C_ADDR_PCA9535_2,
+                              CHARM_EXP2_OUTPUT_MASK, CHARM_EXP2_BOOT_OUTPUT_STATE) == ESP_OK);
+    bus.pca2_track_chg_ce_glitch = false;
+    assert(!bus.pca2_chg_ce_glitched_low);
+    assert((charm_exp_get_output_shadow(&exp2_wake) & CHARM_EXP2_CHG_CE) != 0u);
+    /* Restore CHG_CE=0 on exp2 for remaining button tests. */
+    assert(charm_power_update_chg_thermal_inhibit(&exp2_wake, 390, &chg_inh) == ESP_OK && !chg_inh);
+    charm_exp_deinit(&exp2_wake);
+    assert(charm_exp_init_cfg(&exp2, &ops, CHARM_I2C_ADDR_PCA9535_2,
+                              CHARM_EXP2_OUTPUT_MASK, CHARM_EXP2_BOOT_OUTPUT_STATE) == ESP_OK);
 
     /* P1 regression: U26 INT# clears on Tick 1 read before 2-tick debounce completes;
      * wait timeout MUST cap to <= CHARM_EXP_BTN_DEBOUNCE_WAIT_MS (10ms) while pending. */
@@ -743,10 +838,29 @@ static void test_i2c0_sensors_and_power(void)
     bus.bmi_regs[0x23u] = 0xE6u;
     assert(!charm_power_lte_tx_gate_check(&ops, false, 10u));
     bus.bmi_regs[0x23u] = 0x00u; /* 23.0 C */
-    assert(charm_power_lte_tx_gate_check(&ops, false, 25u));
+    assert(charm_power_lte_tx_gate_check(&ops, false, 24u));
+    assert(!charm_power_lte_tx_gate_check(&ops, false, 25u));
     assert(!charm_power_lte_tx_gate_check(&ops, false, 26u));
     assert(!charm_power_lte_tx_gate_check(&ops, true, 0u));
+    /* P2-2: loaded VCELL vs OCV via charm_power_lte_tx_gate_check_ex (3400 mV: blocked unloaded, allowed loaded). */
+    bus.fg_regs[0x02u] = 0xAAu; /* 0xAA00 * 78.125 uV = 3400 mV */
+    bus.fg_regs[0x03u] = 0x00u;
+    assert(!charm_power_lte_tx_gate_check_ex(&ops, false, false, 0u, false));
+    assert(charm_power_lte_tx_gate_check_ex(&ops, true, false, 14999u, false));
+    assert(!charm_power_lte_tx_gate_check_ex(&ops, true, false, 15000u, false));
+    assert(!charm_power_lte_tx_gate_check_ex(&ops, true, false, 0u, true));
+    /* P2-3: BMI270 temp I2C fault during charm_power_sample_status2 fail-safe asserts CHG_CE=1. */
     bus.fg_regs[0x02u] = 0xC8u; /* restore 4000 mV */
+    bus.bmi_fail_temp_read = true;
+    charm_power_status_t fault_pwr = {0};
+    assert(charm_power_sample_status2(&exp, &exp2, &ops, &fault_pwr) == ESP_OK);
+    assert(!fault_pwr.board_temp_valid && fault_pwr.chg_thermal_inhibited);
+    assert((charm_exp_get_output_shadow(&exp2) & CHARM_EXP2_CHG_CE) != 0u);
+    bus.bmi_fail_temp_read = false;
+    /* Cool read (23.0 C <= 40.0 C) clears CHG_CE=0 again. */
+    assert(charm_power_sample_status2(&exp, &exp2, &ops, &fault_pwr) == ESP_OK);
+    assert(fault_pwr.board_temp_valid && !fault_pwr.chg_thermal_inhibited);
+    assert((charm_exp_get_output_shadow(&exp2) & CHARM_EXP2_CHG_CE) == 0u);
 
     /* P0 #2: BMI270 INT1 must be active-LOW ((val & 0x02) == 0) to match EXT1 ANY_LOW. */
     assert(charm_power_prepare_deep_sleep(&exp, &ops, true, false) == ESP_OK);

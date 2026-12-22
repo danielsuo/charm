@@ -8,6 +8,7 @@
  * without modifying third_party/muse-gadget-sdk.
  */
 
+#include "audio_charm.h"
 #include "board_charm_v6.h"
 #include "charm_auth.h"
 #include "charm_camera.h"
@@ -15,6 +16,9 @@
 #include "charm_display.h"
 #include "charm_product_runtime.h"
 #include "charm_sdcard_queue.h"
+#include "power_policy.h"
+
+#include <string.h>
 
 static charm_product_runtime_t s_runtime = {0};
 
@@ -23,10 +27,166 @@ const charm_product_runtime_t *charm_product_runtime_get(void)
     return &s_runtime;
 }
 
+static void radio_ctrl_lock(const charm_board_radio_ctrl_t *ctrl)
+{
+    if (ctrl && ctrl->radio_lock) {
+        ctrl->radio_lock(ctrl->radio_lock_ctx);
+    }
+}
+
+static void radio_ctrl_unlock(const charm_board_radio_ctrl_t *ctrl)
+{
+    if (ctrl && ctrl->radio_unlock) {
+        ctrl->radio_unlock(ctrl->radio_lock_ctx);
+    }
+}
+
+static void duty_ctrl_lock(const charm_board_radio_ctrl_t *ctrl)
+{
+    if (ctrl && ctrl->duty_lock) {
+        ctrl->duty_lock(ctrl->duty_lock_ctx);
+    }
+}
+
+static void duty_ctrl_unlock(const charm_board_radio_ctrl_t *ctrl)
+{
+    if (ctrl && ctrl->duty_unlock) {
+        ctrl->duty_unlock(ctrl->duty_lock_ctx);
+    }
+}
+
+void charm_board_radio_ctrl_init(charm_board_radio_ctrl_t *ctrl,
+                                 charm_radio_hysteresis_t *radio,
+                                 charm_cellular_t *cell,
+                                 charm_lte_duty_t *duty,
+                                 charm_lte_duty_t *duty_noinit,
+                                 const charm_i2c_ops_t *i2c,
+                                 const charm_audio_t *audio,
+                                 charm_ctx_now_ms_fn_t rtc_now_ms,
+                                 void *rtc_now_ms_ctx,
+                                 charm_ctx_lock_fn_t radio_lock,
+                                 charm_ctx_lock_fn_t radio_unlock,
+                                 void *radio_lock_ctx,
+                                 charm_ctx_lock_fn_t duty_lock,
+                                 charm_ctx_lock_fn_t duty_unlock,
+                                 void *duty_lock_ctx)
+{
+    if (!ctrl) {
+        return;
+    }
+    memset(ctrl, 0, sizeof(*ctrl));
+    ctrl->radio = radio;
+    ctrl->cell = cell;
+    ctrl->duty = duty;
+    ctrl->duty_noinit = duty_noinit;
+    ctrl->i2c = i2c;
+    ctrl->audio = audio;
+    ctrl->rtc_now_ms = rtc_now_ms;
+    ctrl->rtc_now_ms_ctx = rtc_now_ms_ctx;
+    ctrl->radio_lock = radio_lock;
+    ctrl->radio_unlock = radio_unlock;
+    ctrl->radio_lock_ctx = radio_lock_ctx;
+    ctrl->duty_lock = duty_lock;
+    ctrl->duty_unlock = duty_unlock;
+    ctrl->duty_lock_ctx = duty_lock_ctx;
+    ctrl->wifi_connected_shadow = radio ? radio->wifi_connected : false;
+    ctrl->initialized = (radio != NULL && duty != NULL);
+    if (cell) {
+        charm_cellular_set_tx_gate(cell, charm_board_radio_ctrl_lte_tx_allowed, ctrl);
+        charm_cellular_set_tx_flush_hook(cell, charm_board_radio_ctrl_tx_flush, ctrl);
+    }
+}
+
+void charm_board_radio_ctrl_set_wifi_state(charm_board_radio_ctrl_t *ctrl, bool wifi_up)
+{
+    if (!ctrl || !ctrl->initialized) {
+        return;
+    }
+    /* Mutate only the mutex-guarded shadow here; ctrl->radio->wifi_connected is owned solely by
+     * charm_radio_hysteresis_tick() under s_radio_exec_mu to eliminate cross-task data races. */
+    radio_ctrl_lock(ctrl);
+    ctrl->wifi_connected_shadow = wifi_up;
+    radio_ctrl_unlock(ctrl);
+}
+
+bool charm_board_radio_ctrl_wifi_connected(charm_board_radio_ctrl_t *ctrl)
+{
+    if (!ctrl || !ctrl->initialized) {
+        return false;
+    }
+    radio_ctrl_lock(ctrl);
+    bool up = ctrl->wifi_connected_shadow;
+    radio_ctrl_unlock(ctrl);
+    return up;
+}
+
+uint32_t charm_board_radio_ctrl_sample_duty_ms(charm_board_radio_ctrl_t *ctrl)
+{
+    if (!ctrl || !ctrl->initialized || !ctrl->duty) {
+        return 0u;
+    }
+    int64_t rtc_now_ms = ctrl->rtc_now_ms ? ctrl->rtc_now_ms(ctrl->rtc_now_ms_ctx) : 0;
+    uint16_t drained_ms[60];
+    int64_t anchor_ms = rtc_now_ms;
+    if (ctrl->cell && ctrl->cell->initialized) {
+        (void)charm_cellular_drain_uplink_tx_buckets(ctrl->cell, rtc_now_ms,
+                                                     drained_ms, &anchor_ms);
+    } else {
+        memset(drained_ms, 0, sizeof(drained_ms));
+    }
+    duty_ctrl_lock(ctrl);
+    uint32_t active_ms = charm_power_lte_duty_merge_buckets(ctrl->duty, anchor_ms, drained_ms);
+    charm_power_lte_duty_sync_backup(ctrl->duty, ctrl->duty_noinit);
+    duty_ctrl_unlock(ctrl);
+    return active_ms;
+}
+
+void charm_board_radio_ctrl_tx_flush(void *ctx)
+{
+    (void)charm_board_radio_ctrl_sample_duty_ms((charm_board_radio_ctrl_t *)ctx);
+}
+
+bool charm_board_radio_ctrl_lte_tx_allowed(void *ctx)
+{
+    charm_board_radio_ctrl_t *ctrl = (charm_board_radio_ctrl_t *)ctx;
+    if (!ctrl || !ctrl->initialized || !ctrl->i2c) {
+        return false;
+    }
+    bool wifi_up = charm_board_radio_ctrl_wifi_connected(ctrl);
+    bool audio_up = (ctrl->audio && ctrl->audio->initialized && ctrl->audio->amp_enabled);
+    bool wifi_or_audio = wifi_up || audio_up;
+    int64_t rtc_now_ms = ctrl->rtc_now_ms ? ctrl->rtc_now_ms(ctrl->rtc_now_ms_ctx) : 0;
+    uint32_t active_ms = charm_board_radio_ctrl_sample_duty_ms(ctrl);
+    bool in_cooldown = false;
+    duty_ctrl_lock(ctrl);
+    in_cooldown = charm_power_lte_duty_in_cooldown(ctrl->duty, rtc_now_ms);
+    duty_ctrl_unlock(ctrl);
+    bool under_tx_load = ctrl->cell && charm_cellular_is_uplink_tx_active(ctrl->cell, rtc_now_ms);
+    return charm_power_lte_tx_gate_check_ex(ctrl->i2c, under_tx_load, wifi_or_audio,
+                                            active_ms, in_cooldown);
+}
+
+charm_radio_state_t charm_board_radio_ctrl_tick(charm_board_radio_ctrl_t *ctrl,
+                                                bool wifi_up,
+                                                int64_t now_ms)
+{
+    if (!ctrl || !ctrl->initialized || !ctrl->radio) {
+        return CHARM_RADIO_WIFI_ONLY;
+    }
+    charm_board_radio_ctrl_set_wifi_state(ctrl, wifi_up);
+    (void)charm_board_radio_ctrl_sample_duty_ms(ctrl);
+    charm_radio_state_t st = charm_radio_hysteresis_tick(ctrl->radio, wifi_up, now_ms, ctrl->cell);
+    radio_ctrl_lock(ctrl);
+    ctrl->wifi_connected_shadow = wifi_up;
+    ctrl->last_tick_ms = now_ms;
+    ctrl->has_ticked = true;
+    radio_ctrl_unlock(ctrl);
+    return st;
+}
+
 #if defined(ESP_PLATFORM)
 #include <stdlib.h>
 
-#include "audio_charm.h"
 #include "boards/muse_lcd_bands.h"
 #include "charm_gnss.h"
 #include "charm_pattern_ui.h"
@@ -38,17 +198,19 @@ const charm_product_runtime_t *charm_product_runtime_get(void)
 #include "expander_pca9535.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "freertos/task.h"
 #include "i2c0_devices.h"
 #include "muse_ble.h"
 #include "muse_board.h"
 #include "muse_ui.h"
-#include "power_policy.h"
 #include "psa/crypto.h"
 #include "storage_emmc.h"
 #if CONFIG_BT_NIMBLE_ENABLED
 #include "host/ble_gap.h"
 #include "host/ble_hs.h"
 #endif
+
+extern bool __real_muse_wifi_connected(void);
 
 static const char *TAG = "charm.muse_board";
 
@@ -62,12 +224,19 @@ static charm_sdcard_queue_t s_queue;
 static charm_modem_transport_t s_modem_tr;
 static charm_cellular_t s_cellular;
 static charm_radio_hysteresis_t s_radio;
+static charm_board_radio_ctrl_t s_radio_ctrl = {0};
+static SemaphoreHandle_t s_radio_mu = NULL;
+static SemaphoreHandle_t s_radio_exec_mu = NULL;
+static TaskHandle_t s_radio_task = NULL;
+static volatile bool s_radio_task_run = false;
+static int64_t s_last_radio_fallback_tick_ms = 0;
 static charm_gnss_transport_t s_gnss_tr;
 static charm_gnss_t s_gnss;
 static SemaphoreHandle_t s_gnss_mu = NULL;
 static int64_t s_last_gnss_poll_ms = 0;
 static int64_t s_last_thermal_poll_ms = 0;
 static RTC_DATA_ATTR charm_lte_duty_t s_lte_duty = {0};
+static RTC_NOINIT_ATTR charm_lte_duty_t s_lte_duty_noinit;
 static SemaphoreHandle_t s_lte_duty_mu = NULL;
 
 static int64_t charm_esp_rtc_now_ms(void)
@@ -75,30 +244,79 @@ static int64_t charm_esp_rtc_now_ms(void)
     return (int64_t)(esp_rtc_get_time_us() / 1000ULL);
 }
 
-static uint8_t charm_runtime_lte_duty_sample(void)
+static int64_t charm_esp_rtc_now_ms_cb(void *ctx)
 {
-    int64_t rtc_now_ms = charm_esp_rtc_now_ms();
-    uint64_t tx_mask = charm_cellular_drain_uplink_tx_mask(&s_cellular, rtc_now_ms);
+    (void)ctx;
+    return charm_esp_rtc_now_ms();
+}
+
+static void charm_radio_mu_lock(void *ctx)
+{
+    (void)ctx;
+    if (s_radio_mu) {
+        xSemaphoreTake(s_radio_mu, portMAX_DELAY);
+    }
+}
+
+static void charm_radio_mu_unlock(void *ctx)
+{
+    (void)ctx;
+    if (s_radio_mu) {
+        xSemaphoreGive(s_radio_mu);
+    }
+}
+
+static void charm_lte_duty_mu_lock(void *ctx)
+{
+    (void)ctx;
     if (s_lte_duty_mu) {
         xSemaphoreTake(s_lte_duty_mu, portMAX_DELAY);
     }
-    uint8_t duty_pct = charm_power_lte_duty_merge_mask(&s_lte_duty, rtc_now_ms, tx_mask);
+}
+
+static void charm_lte_duty_mu_unlock(void *ctx)
+{
+    (void)ctx;
     if (s_lte_duty_mu) {
         xSemaphoreGive(s_lte_duty_mu);
     }
-    return duty_pct;
 }
 
-/* Rev A.1 LTE RF TX gate (battery-present, V_OCV/cold-pack, Wi-Fi/speaker mutex, live <=25% 60 s duty).
- * Counts real PPP uplink TX activity only (never idle/attach/DRX) under s_lte_duty_mu (NEW-FW-04 / PI-P2-03). */
-static bool charm_runtime_lte_tx_allowed(void *ctx)
+static charm_boot_reason_t charm_map_reset_reason(esp_reset_reason_t r)
 {
-    (void)ctx;
-    const charm_i2c_ops_t *i2c = (const charm_i2c_ops_t *)board_charm_i2c_ops();
-    const charm_audio_t *audio = (const charm_audio_t *)board_charm_audio();
-    bool wifi_or_audio = s_radio.wifi_connected || (audio && audio->initialized && audio->amp_enabled);
-    uint8_t duty_pct = charm_runtime_lte_duty_sample();
-    return charm_power_lte_tx_gate_check(i2c, wifi_or_audio, duty_pct);
+    if (r == ESP_RST_DEEPSLEEP) {
+        return CHARM_BOOT_DEEP_SLEEP;
+    }
+    if (r == ESP_RST_BROWNOUT) {
+        return CHARM_BOOT_BROWNOUT;
+    }
+    if (r == ESP_RST_POWERON) {
+        return CHARM_BOOT_COLD_OR_POR;
+    }
+    return CHARM_BOOT_SW_OR_WDT;
+}
+
+static int64_t charm_esp_now_ms(void);
+
+static void charm_radio_supervisor_task(void *arg)
+{
+    (void)arg;
+    while (s_radio_task_run) {
+        bool wifi_up = __real_muse_wifi_connected();
+        int64_t now_ms = charm_esp_now_ms();
+        if (s_radio_exec_mu) {
+            xSemaphoreTake(s_radio_exec_mu, portMAX_DELAY);
+        }
+        if (s_radio_task_run && s_radio_ctrl.initialized) {
+            (void)charm_board_radio_ctrl_tick(&s_radio_ctrl, wifi_up, now_ms);
+        }
+        if (s_radio_exec_mu) {
+            xSemaphoreGive(s_radio_exec_mu);
+        }
+        vTaskDelay(pdMS_TO_TICKS(500));
+    }
+    s_radio_task = NULL;
+    vTaskDelete(NULL);
 }
 
 static void charm_runtime_gnss_lock(void)
@@ -380,10 +598,17 @@ static esp_err_t charm_muse_init(void)
     if (!s_lte_duty_mu) {
         s_lte_duty_mu = xSemaphoreCreateMutex();
     }
-    /* F3: Preserve s_lte_duty in RTC RAM across deep sleep and age out sleep seconds on wake;
-     * reinitialize cleanly on cold boot, POR, brownout, or non-deep-sleep reset. */
-    charm_power_lte_duty_boot(&s_lte_duty, esp_reset_reason() == ESP_RST_DEEPSLEEP,
-                              charm_esp_rtc_now_ms());
+    if (!s_radio_mu) {
+        s_radio_mu = xSemaphoreCreateMutex();
+    }
+    if (!s_radio_exec_mu) {
+        s_radio_exec_mu = xSemaphoreCreateMutex();
+    }
+    /* F3: Preserve s_lte_duty across deep sleep (RTC_DATA_ATTR) AND across brown-out/SW/WDT resets
+     * (checksummed RTC_NOINIT_ATTR backup with 60 s brown-out cooldown); zero only on verified POR. */
+    charm_power_lte_duty_boot_ex(&s_lte_duty, &s_lte_duty_noinit,
+                                 charm_map_reset_reason(esp_reset_reason()),
+                                 charm_esp_rtc_now_ms());
 
     (void)muse_gpio_button_init(&s_btn_exp_int, CHARM_GPIO_EXP_INT_N);
     (void)muse_gpio_button_init(&s_btn_power, CHARM_GPIO_BTN_POWER_N);
@@ -392,6 +617,12 @@ static esp_err_t charm_muse_init(void)
     charm_exp_t *exp = (charm_exp_t *)board_charm_expander();
     charm_exp_t *exp2 = (charm_exp_t *)board_charm_expander2();
     charm_audio_t *audio = (charm_audio_t *)board_charm_audio();
+    const charm_i2c_ops_t *i2c = (const charm_i2c_ops_t *)board_charm_i2c_ops();
+
+    /* Immediately refresh live U10 temperature -> U26 P1.1 CHG_CE (fail-safe inhibited on I2C fault)
+     * on every boot and deep-sleep wake before starting subsystems. */
+    charm_power_status_t boot_pwr = {0};
+    (void)charm_power_sample_status2(exp, exp2, i2c, &boot_pwr);
 
     charm_pattern_rec_t pat_rec = {0};
     muse_pass_rec_t pin_rec = {0};
@@ -428,10 +659,24 @@ static esp_err_t charm_muse_init(void)
                                       &s_modem_tr,
                                       CONFIG_CHARM_CELLULAR_DEFAULT_APN);
             charm_cellular_set_pre_power_on_hook(&s_cellular, charm_runtime_pre_lte_power_on, NULL);
-            charm_cellular_set_tx_gate(&s_cellular, charm_runtime_lte_tx_allowed, NULL);
         }
+        charm_board_radio_ctrl_init(&s_radio_ctrl, &s_radio, &s_cellular,
+                                    &s_lte_duty, &s_lte_duty_noinit,
+                                    i2c, audio,
+                                    charm_esp_rtc_now_ms_cb, NULL,
+                                    charm_radio_mu_lock, charm_radio_mu_unlock, NULL,
+                                    charm_lte_duty_mu_lock, charm_lte_duty_mu_unlock, NULL);
         charm_cellular_bind_hysteresis(&s_radio);
         charm_radio_bind_sdk_hook(&s_radio, &s_cellular);
+        if (!s_radio_task) {
+            s_radio_task_run = true;
+            if (xTaskCreate(charm_radio_supervisor_task, "charm_radio", 4096,
+                            NULL, 4, &s_radio_task) != pdPASS) {
+                s_radio_task = NULL;
+                s_radio_task_run = false;
+                ESP_LOGW(TAG, "charm_radio task create failed; using poll_buttons fallback");
+            }
+        }
 
 #if CONFIG_CHARM_GNSS_ENABLED
         if (charm_gnss_uart2_transport_init(&s_gnss_tr, CONFIG_CHARM_GNSS_BAUD_INIT) == ESP_OK &&
@@ -498,8 +743,21 @@ static unsigned charm_muse_poll_buttons(void)
     poll_auth_sensors(now_ms);
     if ((now_ms - s_last_gnss_poll_ms) >= 200) {
         s_last_gnss_poll_ms = now_ms;
+        bool wifi_up = __real_muse_wifi_connected();
+        charm_board_radio_ctrl_set_wifi_state(&s_radio_ctrl, wifi_up);
         bool lte_active = charm_cellular_is_rf_tx_active(&s_cellular);
-        (void)charm_runtime_lte_duty_sample();
+        (void)charm_board_radio_ctrl_sample_duty_ms(&s_radio_ctrl);
+        if (!s_radio_task && s_radio_ctrl.initialized &&
+            (now_ms - s_last_radio_fallback_tick_ms) >= 1000) {
+            s_last_radio_fallback_tick_ms = now_ms;
+            if (s_radio_exec_mu) {
+                xSemaphoreTake(s_radio_exec_mu, portMAX_DELAY);
+            }
+            (void)charm_board_radio_ctrl_tick(&s_radio_ctrl, wifi_up, now_ms);
+            if (s_radio_exec_mu) {
+                xSemaphoreGive(s_radio_exec_mu);
+            }
+        }
         charm_runtime_gnss_lock();
         if (s_gnss.initialized) {
             (void)charm_gnss_sync_rf_switch(&s_gnss, lte_active);
@@ -513,9 +771,12 @@ static unsigned charm_muse_poll_buttons(void)
         s_last_thermal_poll_ms = now_ms;
         const charm_i2c_ops_t *i2c = (const charm_i2c_ops_t *)board_charm_i2c_ops();
         int16_t temp_c_x10 = 0;
+        bool inh = ((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_CHG_CE) != 0u);
         if (i2c && charm_imu_read_temp_c_x10(i2c, &temp_c_x10) == ESP_OK) {
-            bool inh = ((charm_exp_get_output_shadow(exp2) & CHARM_EXP2_CHG_CE) != 0u);
             (void)charm_power_update_chg_thermal_inhibit(exp2, temp_c_x10, &inh);
+        } else {
+            /* Fail-safe: U10 temperature read fault inhibits charging (CHG_CE = 1). */
+            (void)charm_power_update_chg_thermal_inhibit(exp2, CHARM_CHG_THERMAL_INHIBIT_C_X10, &inh);
         }
     }
 
@@ -620,11 +881,18 @@ static esp_err_t charm_muse_power_off(void)
     charm_exp_t *exp = (charm_exp_t *)board_charm_expander();
     charm_exp_t *exp2 = (charm_exp_t *)board_charm_expander2();
     const charm_i2c_ops_t *i2c = (const charm_i2c_ops_t *)board_charm_i2c_ops();
-    /* NEW-FW-03c: Flush pending LTE duty buckets into RTC RAM, then gracefully power off
-     * LTE modem, GNSS, AMOLED display, and sleep eMMC (CMD5) before deep sleep. */
-    (void)charm_runtime_lte_duty_sample();
+    /* NEW-FW-03c / P1-1: Stop radio supervisor cleanly, flush pending LTE duty buckets into RTC RAM
+     * and RTC_NOINIT backup, then gracefully power off LTE modem, GNSS, AMOLED, and sleep eMMC (CMD5). */
+    s_radio_task_run = false;
+    if (s_radio_exec_mu) {
+        xSemaphoreTake(s_radio_exec_mu, portMAX_DELAY);
+    }
+    (void)charm_board_radio_ctrl_sample_duty_ms(&s_radio_ctrl);
     if (s_cellular.initialized && s_cellular.state != CHARM_MODEM_STATE_OFF) {
         (void)charm_cellular_power_off(&s_cellular);
+    }
+    if (s_radio_exec_mu) {
+        xSemaphoreGive(s_radio_exec_mu);
     }
     charm_runtime_gnss_lock();
     if (s_gnss.initialized && s_gnss.powered) {

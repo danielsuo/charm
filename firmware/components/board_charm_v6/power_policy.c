@@ -5,6 +5,7 @@
 
 #include "power_policy.h"
 
+#include <limits.h>
 #include <string.h>
 
 #if defined(ESP_PLATFORM)
@@ -55,8 +56,9 @@ bool charm_power_lte_tx_allowed(uint16_t v_ocv_mv, int16_t temp_c_x10,
                                 bool battery_present, bool wifi_or_loud_audio_active,
                                 uint8_t duty_60s_pct)
 {
+    /* Rev A.1c (P2-2): strict '< 25%' check so reaching 15/60 s (25%) blocks admitting a 16th second. */
     if (!battery_present || wifi_or_loud_audio_active ||
-        duty_60s_pct > CHARM_LTE_TX_MAX_DUTY_PCT) {
+        duty_60s_pct >= CHARM_LTE_TX_MAX_DUTY_PCT) {
         return false;
     }
     uint16_t min_ocv = (temp_c_x10 >= CHARM_LTE_TX_COLD_THRESH_C_X10)
@@ -65,7 +67,128 @@ bool charm_power_lte_tx_allowed(uint16_t v_ocv_mv, int16_t temp_c_x10,
     return v_ocv_mv >= min_ocv;
 }
 
+bool charm_power_lte_tx_allowed_ex(uint16_t vcell_mv, bool vcell_under_tx_load,
+                                   int16_t temp_c_x10, bool battery_present,
+                                   bool wifi_or_loud_audio_active,
+                                   uint32_t active_ms_60s, bool in_cooldown)
+{
+    if (!battery_present || wifi_or_loud_audio_active || in_cooldown ||
+        active_ms_60s >= CHARM_LTE_TX_MAX_ACTIVE_MS) {
+        return false;
+    }
+    uint16_t min_v = 0u;
+    if (vcell_under_tx_load) {
+        min_v = (temp_c_x10 >= CHARM_LTE_TX_COLD_THRESH_C_X10)
+                    ? CHARM_LTE_TX_MIN_LOADED_WARM_MV
+                    : CHARM_LTE_TX_MIN_LOADED_COLD_MV;
+    } else {
+        min_v = (temp_c_x10 >= CHARM_LTE_TX_COLD_THRESH_C_X10)
+                    ? CHARM_LTE_TX_MIN_OCV_WARM_MV
+                    : CHARM_LTE_TX_MIN_OCV_COLD_MV;
+    }
+    return vcell_mv >= min_v;
+}
+
 #define CHARM_LTE_DUTY_WINDOW_MASK ((UINT64_C(1) << 60) - UINT64_C(1))
+
+static uint32_t fnv1a_mix(uint32_t h, const void *data, size_t len)
+{
+    const uint8_t *p = (const uint8_t *)data;
+    for (size_t i = 0; i < len; i++) {
+        h ^= (uint32_t)p[i];
+        h *= 16777619u;
+    }
+    return h;
+}
+
+static uint8_t duty_raw_init_byte(const charm_lte_duty_t *d)
+{
+    /* Read underlying byte via memcpy to avoid C11 _Bool UB on uninitialized RTC_NOINIT_ATTR RAM. */
+    uint8_t b = 0u;
+    memcpy(&b, &d->initialized, sizeof(b));
+    return b;
+}
+
+static uint32_t duty_compute_checksum(const charm_lte_duty_t *d)
+{
+    uint32_t h = 2166136261u;
+    uint8_t init_b = (duty_raw_init_byte(d) == 1u) ? 1u : 0u;
+    h = fnv1a_mix(h, &d->rtc_magic, sizeof(d->rtc_magic));
+    h = fnv1a_mix(h, &d->last_sec, sizeof(d->last_sec));
+    h = fnv1a_mix(h, &d->cooldown_until_ms, sizeof(d->cooldown_until_ms));
+    h = fnv1a_mix(h, &d->active_mask_60s, sizeof(d->active_mask_60s));
+    h = fnv1a_mix(h, d->bucket_ms, sizeof(d->bucket_ms));
+    h = fnv1a_mix(h, &init_b, sizeof(init_b));
+    return h;
+}
+
+static bool duty_is_valid_strict(const charm_lte_duty_t *d)
+{
+    return d &&
+           d->rtc_magic == CHARM_LTE_DUTY_RTC_MAGIC &&
+           duty_raw_init_byte(d) == 1u &&
+           d->rtc_checksum == duty_compute_checksum(d);
+}
+
+static uint32_t duty_recompute_and_seal(charm_lte_duty_t *duty)
+{
+    uint64_t mask = 0u;
+    uint32_t total_ms = 0u;
+    for (unsigned i = 0u; i < 60u; i++) {
+        if (duty->bucket_ms[i] > 1000u) {
+            duty->bucket_ms[i] = 1000u;
+        }
+        if (duty->bucket_ms[i] > 0u) {
+            mask |= (UINT64_C(1) << i);
+            total_ms += (uint32_t)duty->bucket_ms[i];
+        }
+    }
+    duty->active_mask_60s = mask;
+    duty->rtc_magic = CHARM_LTE_DUTY_RTC_MAGIC;
+    duty->initialized = true;
+    duty->rtc_checksum = duty_compute_checksum(duty);
+    return total_ms;
+}
+
+static void duty_reset_clean(charm_lte_duty_t *duty, int64_t sec, int64_t cooldown_until_ms)
+{
+    memset(duty, 0, sizeof(*duty));
+    duty->rtc_magic = CHARM_LTE_DUTY_RTC_MAGIC;
+    duty->last_sec = sec;
+    duty->cooldown_until_ms = cooldown_until_ms;
+    duty->initialized = true;
+    duty->rtc_checksum = duty_compute_checksum(duty);
+}
+
+static void duty_advance_to_sec(charm_lte_duty_t *duty, int64_t sec)
+{
+    if (sec <= duty->last_sec) {
+        return;
+    }
+    uint64_t delta = (uint64_t)sec - (uint64_t)duty->last_sec;
+    if (delta >= 60u) {
+        memset(duty->bucket_ms, 0, sizeof(duty->bucket_ms));
+        duty->active_mask_60s = 0u;
+    } else {
+        unsigned d = (unsigned)delta;
+        for (int i = 59; i >= (int)d; i--) {
+            duty->bucket_ms[i] = duty->bucket_ms[i - (int)d];
+        }
+        for (unsigned i = 0u; i < d; i++) {
+            duty->bucket_ms[i] = 0u;
+        }
+        duty->active_mask_60s = (duty->active_mask_60s << d) & CHARM_LTE_DUTY_WINDOW_MASK;
+    }
+    duty->last_sec = sec;
+}
+
+static int64_t saturating_add_ms(int64_t base_ms, uint32_t add_ms)
+{
+    if (base_ms > INT64_MAX - (int64_t)add_ms) {
+        return INT64_MAX;
+    }
+    return base_ms + (int64_t)add_ms;
+}
 
 static charm_power_disp_bleed_fn_t s_disp_bleed_hook = NULL;
 static void *s_disp_bleed_hook_ctx = NULL;
@@ -96,6 +219,22 @@ static void power_set_disp_bleed(bool drive_low)
 #endif
 }
 
+void charm_power_lte_duty_sync_backup(const charm_lte_duty_t *duty, charm_lte_duty_t *noinit_backup)
+{
+    if (!duty || !noinit_backup) {
+        return;
+    }
+    *noinit_backup = *duty;
+}
+
+bool charm_power_lte_duty_in_cooldown(const charm_lte_duty_t *duty, int64_t now_ms)
+{
+    if (!duty || !duty->initialized || duty->cooldown_until_ms <= 0) {
+        return false;
+    }
+    return now_ms < duty->cooldown_until_ms;
+}
+
 void charm_power_lte_duty_boot(charm_lte_duty_t *duty, bool deep_sleep_wake, int64_t rtc_now_ms)
 {
     if (!duty) {
@@ -103,18 +242,155 @@ void charm_power_lte_duty_boot(charm_lte_duty_t *duty, bool deep_sleep_wake, int
     }
     int64_t sec = (rtc_now_ms >= 0) ? (rtc_now_ms / 1000) : 0;
     if (!deep_sleep_wake || !duty->initialized || duty->rtc_magic != CHARM_LTE_DUTY_RTC_MAGIC) {
-        memset(duty, 0, sizeof(*duty));
-        duty->rtc_magic = CHARM_LTE_DUTY_RTC_MAGIC;
-        duty->last_sec = sec;
-        duty->initialized = true;
+        duty_reset_clean(duty, sec, 0);
         return;
     }
     if (sec < duty->last_sec) {
-        /* RTC counter reset unexpectedly: keep active_mask_60s fail-safe and re-anchor last_sec. */
+        /* RTC counter reset unexpectedly: keep active buckets fail-safe and re-anchor last_sec. */
         duty->last_sec = sec;
+        (void)duty_recompute_and_seal(duty);
         return;
     }
     (void)charm_power_lte_duty_merge_mask(duty, rtc_now_ms, 0u);
+}
+
+void charm_power_lte_duty_boot_ex(charm_lte_duty_t *duty, charm_lte_duty_t *noinit_backup,
+                                  charm_boot_reason_t reason, int64_t rtc_now_ms)
+{
+    if (!duty) {
+        return;
+    }
+    int64_t now_clamped = (rtc_now_ms >= 0) ? rtc_now_ms : 0;
+    int64_t sec = now_clamped / 1000;
+    bool duty_ok = duty_is_valid_strict(duty);
+    bool backup_ok = duty_is_valid_strict(noinit_backup);
+
+    if (reason == CHARM_BOOT_DEEP_SLEEP) {
+        if (!duty_ok && backup_ok) {
+            *duty = *noinit_backup;
+            duty_ok = true;
+        }
+        if (!duty_ok) {
+            duty_reset_clean(duty, sec,
+                             saturating_add_ms(now_clamped, CHARM_LTE_COLD_BOOT_COOLDOWN_MS));
+        } else if (sec < duty->last_sec) {
+            duty->last_sec = sec;
+            (void)duty_recompute_and_seal(duty);
+        } else {
+            duty_advance_to_sec(duty, sec);
+            (void)duty_recompute_and_seal(duty);
+        }
+    } else if (reason == CHARM_BOOT_BROWNOUT) {
+        /* Restore surviving NOINIT window if intact, AND ALWAYS enforce mandatory 60 s brown-out
+         * cooldown so a 1.4 A LTE burst cannot trigger an infinite brown-out reset loop. */
+        int64_t min_cd = saturating_add_ms(now_clamped, CHARM_LTE_BROWNOUT_COOLDOWN_MS);
+        if (backup_ok) {
+            *duty = *noinit_backup;
+            if (sec < duty->last_sec) {
+                duty->last_sec = sec;
+            } else {
+                duty_advance_to_sec(duty, sec);
+            }
+            if (duty->cooldown_until_ms < min_cd) {
+                duty->cooldown_until_ms = min_cd;
+            }
+            (void)duty_recompute_and_seal(duty);
+        } else {
+            duty_reset_clean(duty, sec, min_cd);
+        }
+    } else if (reason == CHARM_BOOT_SW_OR_WDT) {
+        /* Preserve duty window across non-deep-sleep SW/WDT/panic resets via NOINIT backup. */
+        if (backup_ok) {
+            *duty = *noinit_backup;
+            if (sec < duty->last_sec) {
+                duty->last_sec = sec;
+            } else {
+                duty_advance_to_sec(duty, sec);
+            }
+            (void)duty_recompute_and_seal(duty);
+        } else {
+            duty_reset_clean(duty, sec,
+                             saturating_add_ms(now_clamped, CHARM_LTE_COLD_BOOT_COOLDOWN_MS));
+        }
+    } else {
+        /* CHARM_BOOT_COLD_OR_POR: apply conservative startup holdoff so even a PCM-trip full-POR
+         * brown-out cannot immediately re-hammer LTE. */
+        duty_reset_clean(duty, sec,
+                         saturating_add_ms(now_clamped, CHARM_LTE_COLD_BOOT_COOLDOWN_MS));
+    }
+
+    charm_power_lte_duty_sync_backup(duty, noinit_backup);
+}
+
+uint32_t charm_power_lte_duty_record_tx_ms(charm_lte_duty_t *duty, int64_t start_ms,
+                                           uint32_t duration_ms, int64_t now_ms)
+{
+    if (!duty) {
+        return 0u;
+    }
+    int64_t now_clamped = (now_ms >= 0) ? now_ms : 0;
+    if (duration_ms == 0u || start_ms < 0) {
+        return charm_power_lte_duty_active_ms(duty, now_clamped);
+    }
+    if (duration_ms > CHARM_LTE_TX_WINDOW_MS) {
+        duration_ms = CHARM_LTE_TX_WINDOW_MS;
+    }
+    int64_t end_ms = saturating_add_ms(start_ms, duration_ms);
+    int64_t anchor_ms = now_clamped;
+    if (end_ms > 0 && (end_ms - 1) > anchor_ms) {
+        anchor_ms = end_ms - 1;
+    }
+    int64_t anchor_sec = anchor_ms / 1000;
+    if (!duty->initialized || duty->rtc_magic != CHARM_LTE_DUTY_RTC_MAGIC) {
+        duty_reset_clean(duty, anchor_sec, 0);
+    } else {
+        duty_advance_to_sec(duty, anchor_sec);
+    }
+
+    int64_t cur = start_ms;
+    while (cur < end_ms) {
+        int64_t cur_sec = cur / 1000;
+        int64_t next_boundary = (cur_sec < (INT64_MAX / 1000)) ? ((cur_sec + 1) * 1000) : INT64_MAX;
+        int64_t seg_end = (end_ms < next_boundary) ? end_ms : next_boundary;
+        uint32_t seg_ms = (uint32_t)(seg_end - cur);
+        if (cur_sec <= duty->last_sec) {
+            uint64_t age = (uint64_t)duty->last_sec - (uint64_t)cur_sec;
+            if (age < 60u) {
+                uint32_t sum = (uint32_t)duty->bucket_ms[age] + seg_ms;
+                duty->bucket_ms[age] = (sum > 1000u) ? 1000u : (uint16_t)sum;
+            }
+        }
+        cur = seg_end;
+    }
+    return duty_recompute_and_seal(duty);
+}
+
+uint32_t charm_power_lte_duty_merge_buckets(charm_lte_duty_t *duty, int64_t now_ms,
+                                            const uint16_t buckets_ms[60])
+{
+    if (!duty) {
+        return 0u;
+    }
+    int64_t sec = (now_ms >= 0) ? (now_ms / 1000) : 0;
+    if (!duty->initialized || duty->rtc_magic != CHARM_LTE_DUTY_RTC_MAGIC) {
+        duty_reset_clean(duty, sec, 0);
+    } else {
+        duty_advance_to_sec(duty, sec);
+    }
+    if (buckets_ms) {
+        for (unsigned i = 0u; i < 60u; i++) {
+            if (buckets_ms[i] > 0u) {
+                uint32_t sum = (uint32_t)duty->bucket_ms[i] + (uint32_t)buckets_ms[i];
+                duty->bucket_ms[i] = (sum > 1000u) ? 1000u : (uint16_t)sum;
+            }
+        }
+    }
+    return duty_recompute_and_seal(duty);
+}
+
+uint32_t charm_power_lte_duty_active_ms(charm_lte_duty_t *duty, int64_t now_ms)
+{
+    return charm_power_lte_duty_merge_buckets(duty, now_ms, NULL);
 }
 
 uint8_t charm_power_lte_duty_merge_mask(charm_lte_duty_t *duty, int64_t now_ms,
@@ -125,28 +401,46 @@ uint8_t charm_power_lte_duty_merge_mask(charm_lte_duty_t *duty, int64_t now_ms,
     }
     int64_t sec = (now_ms >= 0) ? (now_ms / 1000) : 0;
     if (!duty->initialized || duty->rtc_magic != CHARM_LTE_DUTY_RTC_MAGIC) {
-        duty->rtc_magic = CHARM_LTE_DUTY_RTC_MAGIC;
-        duty->initialized = true;
-        duty->last_sec = sec;
-        duty->active_mask_60s = 0u;
-    } else if (sec > duty->last_sec) {
-        int64_t delta = sec - duty->last_sec;
-        duty->active_mask_60s =
-            (delta >= 60)
-                ? 0u
-                : ((duty->active_mask_60s << (unsigned)delta) & CHARM_LTE_DUTY_WINDOW_MASK);
-        duty->last_sec = sec;
+        duty_reset_clean(duty, sec, 0);
+    } else {
+        duty_advance_to_sec(duty, sec);
     }
-    duty->active_mask_60s |= (active_mask_60s & CHARM_LTE_DUTY_WINDOW_MASK);
-    uint32_t active_secs =
-        (uint32_t)__builtin_popcountll(duty->active_mask_60s & CHARM_LTE_DUTY_WINDOW_MASK);
-    /* Ceil-round (active_secs / 60) * 100 so 15/60 s -> 25% (allowed) and 16/60 s -> 27% (blocked). */
-    return (uint8_t)((active_secs * 100u + 59u) / 60u);
+    uint64_t m = active_mask_60s & CHARM_LTE_DUTY_WINDOW_MASK;
+    for (unsigned i = 0u; i < 60u; i++) {
+        if ((m & (UINT64_C(1) << i)) != 0u) {
+            duty->bucket_ms[i] = 1000u;
+        }
+    }
+    uint32_t total_ms = duty_recompute_and_seal(duty);
+    /* Ceil-round (total_ms / 60000) * 100 so 14 s -> 24% (allowed) and 15 s -> 25% (blocked). */
+    return (uint8_t)((total_ms * 100u + 59999u) / 60000u);
 }
 
 uint8_t charm_power_lte_duty_update(charm_lte_duty_t *duty, int64_t now_ms, bool lte_tx_active)
 {
     return charm_power_lte_duty_merge_mask(duty, now_ms, lte_tx_active ? UINT64_C(1) : 0u);
+}
+
+bool charm_power_lte_tx_gate_check_ex(const charm_i2c_ops_t *i2c,
+                                      bool vcell_under_tx_load,
+                                      bool wifi_or_loud_audio_active,
+                                      uint32_t active_ms_60s,
+                                      bool in_cooldown)
+{
+    if (!i2c) {
+        return false;
+    }
+    charm_fg_reading_t fg = {0};
+    if (charm_fg_read(i2c, &fg) != ESP_OK) {
+        return false; /* Fail-safe: block LTE TX when U6 MAX17048 is unreachable / pack absent. */
+    }
+    bool battery_present = (fg.vcell_mv >= CHARM_BATTERY_PRESENT_MIN_MV);
+    /* Fail-safe to cold threshold (<15.0 C -> 3700 mV OCV / 3250 mV loaded) if U10 temp unavailable. */
+    int16_t temp_c_x10 = 0;
+    (void)charm_imu_read_temp_c_x10(i2c, &temp_c_x10);
+    return charm_power_lte_tx_allowed_ex(fg.vcell_mv, vcell_under_tx_load, temp_c_x10,
+                                         battery_present, wifi_or_loud_audio_active,
+                                         active_ms_60s, in_cooldown);
 }
 
 bool charm_power_lte_tx_gate_check(const charm_i2c_ops_t *i2c,
@@ -232,6 +526,14 @@ esp_err_t charm_power_sample_status2(charm_exp_t *exp, charm_exp_t *exp2,
             }
 #else
             (void)prev;
+#endif
+        } else {
+            /* Rev A.1c (P2-3): BQ24074 hardware TS hot trip spreads up to 51.0 C (> 45 C cell max);
+             * treat an unreadable/invalid U10 BMI270 temperature sensor as HOT and fail-safe inhibit CHG_CE. */
+            out->board_temp_valid = false;
+            (void)charm_power_update_chg_thermal_inhibit(exp2, CHARM_CHG_THERMAL_INHIBIT_C_X10, &inhibited);
+#if defined(ESP_PLATFORM)
+            ESP_LOGW(TAG, "U10 BMI270 temp unavailable — fail-safe asserting U5 BQ24074 /CE thermal inhibit");
 #endif
         }
         out->chg_thermal_inhibited = inhibited;

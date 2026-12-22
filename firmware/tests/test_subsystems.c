@@ -17,6 +17,7 @@
 #include "charm_display.h"
 #include "charm_gnss.h"
 #include "charm_pattern.h"
+#include "charm_product_runtime.h"
 #include "charm_sdcard_queue.h"
 #include "expander_pca9535.h"
 #include "power_policy.h"
@@ -411,20 +412,20 @@ static void test_cellular_profiles(charm_exp_t *exp)
         assert(charm_radio_hysteresis_tick(&rh, false, dg.now_ms, &cell3) == CHARM_RADIO_CELLULAR_ACTIVE);
         assert(!cell3.rf_quiesced && dg.last_duty_pct == 0u);
     }
-    /* Active PPP_UP: 15 s of continuous uplink writes -> 25% (allowed), 16th s -> 27% > 25% (veto + teardown). */
+    /* Active PPP_UP (P2-2 strict <= 15 s / 60 s): 14 s -> 24% (allowed), 15th s -> 25% (veto + teardown, no 16th s). */
     cell3.state = CHARM_MODEM_STATE_PPP_UP;
-    for (int s = 0; s < 15; s++) {
+    for (int s = 0; s < 14; s++) {
         dg.now_ms = 2300000 + (int64_t)s * 1000 + 200;
         charm_cellular_note_uplink_tx(&cell3, dg.now_ms);
         assert(charm_cellular_is_uplink_tx_active(&cell3, dg.now_ms));
         assert(charm_radio_hysteresis_tick(&rh, false, dg.now_ms, &cell3) == CHARM_RADIO_CELLULAR_ACTIVE);
         assert(cell3.state == CHARM_MODEM_STATE_PPP_UP);
     }
-    assert(dg.last_duty_pct == 25u);
-    dg.now_ms = 2315200;
+    assert(dg.last_duty_pct == 24u);
+    dg.now_ms = 2314200;
     charm_cellular_note_uplink_tx(&cell3, dg.now_ms);
     assert(charm_radio_hysteresis_tick(&rh, false, dg.now_ms, &cell3) == CHARM_RADIO_WIFI_OUTAGE_PENDING);
-    assert(dg.last_duty_pct == 27u);
+    assert(dg.last_duty_pct == 25u);
     assert(cell3.state == CHARM_MODEM_STATE_OFF && !cell3.has_uplink_tx);
     charm_cellular_set_tx_gate(&cell3, NULL, NULL);
 
@@ -603,7 +604,13 @@ static void test_camera(sub_pca_t *pca, charm_exp_t *exp, charm_exp_t *exp2)
 
 static void test_sdcard_queue(void)
 {
-    char tmpl[] = "/tmp/charm_q_test_XXXXXX";
+    const char *tmp_root = getenv("TMPDIR");
+    if (!tmp_root || tmp_root[0] == '\0') {
+        tmp_root = "/tmp";
+    }
+    char tmpl[256];
+    int n = snprintf(tmpl, sizeof(tmpl), "%s/charm_q_test_XXXXXX", tmp_root);
+    assert(n > 0 && (size_t)n < sizeof(tmpl));
     char *dir = mkdtemp(tmpl);
     assert(dir != NULL);
 
@@ -906,6 +913,214 @@ static void test_gnss(sub_pca_t *pca, charm_exp_t *exp, charm_exp_t *exp2)
     charm_gnss_deinit(&gnss);
 }
 
+/* End-to-end host regression test for production charm_board_radio_ctrl_* wiring in charm_board_muse.c:
+ * proves periodic tick drives charm_radio_hysteresis_tick() + charm_cellular_connect_at(), leaf locks
+ * stay balanced/non-nested, live F3 ms buckets + RTC_NOINIT backup enforce strict 14,999/15,000 ms,
+ * loaded-vs-OCV VCELL gate works under active TX, and brown-out cooldown blocks immediate LTE re-hammer. */
+typedef struct {
+    uint16_t vcell_mv;
+    int16_t temp_c_x10;
+    int64_t rtc_now_ms;
+    int radio_lock_depth;
+    int duty_lock_depth;
+    int radio_lock_calls;
+    int duty_lock_calls;
+    bool nested_lock_violation;
+} prod_ctrl_env_t;
+
+static int64_t prod_ctrl_rtc_now_ms(void *ctx)
+{
+    return ((prod_ctrl_env_t *)ctx)->rtc_now_ms;
+}
+
+static void prod_ctrl_radio_lock(void *ctx)
+{
+    prod_ctrl_env_t *e = (prod_ctrl_env_t *)ctx;
+    if (e->radio_lock_depth != 0 || e->duty_lock_depth != 0) {
+        e->nested_lock_violation = true;
+    }
+    e->radio_lock_depth++;
+    e->radio_lock_calls++;
+}
+
+static void prod_ctrl_radio_unlock(void *ctx)
+{
+    prod_ctrl_env_t *e = (prod_ctrl_env_t *)ctx;
+    assert(e->radio_lock_depth == 1);
+    e->radio_lock_depth--;
+}
+
+static void prod_ctrl_duty_lock(void *ctx)
+{
+    prod_ctrl_env_t *e = (prod_ctrl_env_t *)ctx;
+    if (e->duty_lock_depth != 0 || e->radio_lock_depth != 0) {
+        e->nested_lock_violation = true;
+    }
+    e->duty_lock_depth++;
+    e->duty_lock_calls++;
+}
+
+static void prod_ctrl_duty_unlock(void *ctx)
+{
+    prod_ctrl_env_t *e = (prod_ctrl_env_t *)ctx;
+    assert(e->duty_lock_depth == 1);
+    e->duty_lock_depth--;
+}
+
+static esp_err_t prod_ctrl_i2c_write(void *ctx, uint8_t addr7, const uint8_t *tx, size_t len)
+{
+    (void)ctx;
+    (void)addr7;
+    (void)tx;
+    (void)len;
+    return ESP_OK;
+}
+
+static esp_err_t prod_ctrl_i2c_write_read(void *ctx, uint8_t addr7,
+                                          const uint8_t *tx, size_t tx_len,
+                                          uint8_t *rx, size_t rx_len)
+{
+    prod_ctrl_env_t *e = (prod_ctrl_env_t *)ctx;
+    if (addr7 == CHARM_I2C_ADDR_MAX17048 && tx_len == 1 && tx[0] == 0x02u && rx_len >= 4) {
+        /* MAX17048 VCELL: raw = (vcell_mv * 12800) / 1000 = vcell_mv * 64 / 5 (78.125 uV/LSB). */
+        uint32_t raw = ((uint32_t)e->vcell_mv * 64u + 2u) / 5u;
+        if (raw > 0xFFFFu) {
+            raw = 0xFFFFu;
+        }
+        rx[0] = (uint8_t)(raw >> 8);
+        rx[1] = (uint8_t)(raw & 0xFFu);
+        rx[2] = 80u;
+        rx[3] = 0u;
+        return ESP_OK;
+    }
+    if (addr7 == CHARM_I2C_ADDR_BMI270 && tx_len == 1 && tx[0] == 0x22u && rx_len >= 2) {
+        /* BMI270 temp: raw = (temp_c_x10 - 230) * 512 / 10. */
+        int32_t raw = ((int32_t)e->temp_c_x10 - 230) * 512 / 10;
+        uint16_t u = (uint16_t)(int16_t)raw;
+        rx[0] = (uint8_t)(u & 0xFFu);
+        rx[1] = (uint8_t)(u >> 8);
+        return ESP_OK;
+    }
+    return ESP_ERR_NOT_FOUND;
+}
+
+static void test_production_radio_ctrl_e2e(charm_exp_t *exp)
+{
+    prod_ctrl_env_t env = {
+        .vcell_mv = 3950u,
+        .temp_c_x10 = 230,
+        .rtc_now_ms = 50000,
+    };
+    charm_i2c_ops_t sensor_i2c = {
+        .write = prod_ctrl_i2c_write,
+        .write_read = prod_ctrl_i2c_write_read,
+        .ctx = &env,
+    };
+    mock_modem_t mm = {0};
+    charm_modem_transport_t tr = {
+        .send_at = mock_modem_send_at,
+        .set_pwrkey = mock_modem_pwrkey,
+        .delay_ms = mock_modem_delay,
+        .ctx = &mm,
+    };
+    charm_cellular_t cell;
+    assert(charm_cellular_init(&cell, exp, charm_modem_profile_cat1_bis(), &tr, "iot.1nce.net") == ESP_OK);
+    charm_radio_hysteresis_t radio;
+    charm_radio_hysteresis_init(&radio);
+    charm_audio_t audio = {0};
+    audio.initialized = true;
+    audio.amp_enabled = false;
+
+    charm_lte_duty_t rtc_duty;
+    charm_lte_duty_t noinit_duty;
+    memset(&rtc_duty, 0xCC, sizeof(rtc_duty));
+    memset(&noinit_duty, 0x33, sizeof(noinit_duty));
+    charm_power_lte_duty_boot_ex(&rtc_duty, &noinit_duty, CHARM_BOOT_COLD_OR_POR, env.rtc_now_ms);
+
+    charm_board_radio_ctrl_t ctrl;
+    charm_board_radio_ctrl_init(&ctrl, &radio, &cell, &rtc_duty, &noinit_duty,
+                                &sensor_i2c, &audio,
+                                prod_ctrl_rtc_now_ms, &env,
+                                prod_ctrl_radio_lock, prod_ctrl_radio_unlock, &env,
+                                prod_ctrl_duty_lock, prod_ctrl_duty_unlock, &env);
+
+    /* 1. Cold-boot cooldown (30 s) blocks LTE during first 30 s; clears at +30 s. */
+    assert(!charm_board_radio_ctrl_lte_tx_allowed(&ctrl));
+    env.rtc_now_ms = 50000 + (int64_t)CHARM_LTE_COLD_BOOT_COOLDOWN_MS;
+    assert(charm_board_radio_ctrl_lte_tx_allowed(&ctrl));
+
+    /* 2. Production tick drives 120 s Wi-Fi outage -> charm_cellular_connect_at() -> PPP_UP! */
+    assert(charm_board_radio_ctrl_tick(&ctrl, true, 80000) == CHARM_RADIO_WIFI_ONLY);
+    assert(charm_board_radio_ctrl_wifi_connected(&ctrl));
+    assert(charm_board_radio_ctrl_tick(&ctrl, false, 81000) == CHARM_RADIO_WIFI_OUTAGE_PENDING);
+    assert(!charm_board_radio_ctrl_wifi_connected(&ctrl));
+    env.rtc_now_ms = 201000;
+    assert(charm_board_radio_ctrl_tick(&ctrl, false, 201000) == CHARM_RADIO_CELLULAR_ACTIVE);
+    assert(cell.state == CHARM_MODEM_STATE_PPP_UP);
+    assert(has_cmd(&mm, "AT+QSIMDET=1,0"));
+    assert(has_cmd(&mm, "AT+CGDCONT=1,\"IP\",\"iot.1nce.net\""));
+    assert(has_cmd(&mm, "ATD*99#"));
+
+    /* 3. Loaded-VCELL vs OCV gate via production controller: at 3400 mV warm, idle is blocked (<3550 mV),
+     * while active TX burst is allowed (>=3200 mV loaded sustain floor). */
+    assert(charm_cellular_estimate_rf_tx_ms(0u) == 0u);
+    assert(charm_cellular_estimate_rf_tx_ms(64u) >= CHARM_LTE_RF_TX_MIN_TAIL_MS);
+    env.vcell_mv = 3400u;
+    assert(!charm_board_radio_ctrl_lte_tx_allowed(&ctrl));
+    charm_cellular_note_uplink_tx_duration(&cell, 201000, 150u); /* flush hook syncs RTC + NOINIT */
+    env.rtc_now_ms = 201100;
+    assert(charm_board_radio_ctrl_lte_tx_allowed(&ctrl));
+    env.vcell_mv = 3950u;
+
+    /* 4. Exact sub-200 ms F3 duty throttling through production flush hook + tick:
+     * 150 ms already recorded; add 98 x 150 ms (= 14,700 ms) + 149 ms = 14,999 ms (allowed),
+     * then +1 ms = 15,000 ms (blocked -> production tick tears down active PPP_UP!). */
+    for (int i = 0; i < 98; i++) {
+        int64_t t = 202000 + (int64_t)i * 400;
+        env.rtc_now_ms = t + 150;
+        charm_cellular_note_uplink_tx_duration(&cell, t, 150u);
+    }
+    env.rtc_now_ms = 242149;
+    charm_cellular_note_uplink_tx_duration(&cell, 242000, 149u);
+    assert(charm_board_radio_ctrl_sample_duty_ms(&ctrl) == 14999u);
+    assert(charm_board_radio_ctrl_lte_tx_allowed(&ctrl));
+    assert(charm_board_radio_ctrl_tick(&ctrl, false, 242149) == CHARM_RADIO_CELLULAR_ACTIVE);
+    assert(cell.state == CHARM_MODEM_STATE_PPP_UP);
+
+    /* +1 ms hits exact 15,000 ms -> strictly blocked and torn down by production tick! */
+    env.rtc_now_ms = 242201;
+    charm_cellular_note_uplink_tx_duration(&cell, 242200, 1u);
+    assert(charm_board_radio_ctrl_sample_duty_ms(&ctrl) == 15000u);
+    assert(!charm_board_radio_ctrl_lte_tx_allowed(&ctrl));
+    assert(charm_board_radio_ctrl_tick(&ctrl, false, 242201) == CHARM_RADIO_WIFI_OUTAGE_PENDING);
+    assert(cell.state == CHARM_MODEM_STATE_OFF);
+
+    /* 5. Brown-out reset wipes RTC_DATA_ATTR while RTC_NOINIT_ATTR survives: production controller
+     * must hold off LTE TX for the full 60 s brown-out cooldown even after duty buckets expire. */
+    memset(&rtc_duty, 0x00, sizeof(rtc_duty));
+    env.rtc_now_ms = 243000;
+    charm_power_lte_duty_boot_ex(&rtc_duty, &noinit_duty, CHARM_BOOT_BROWNOUT, env.rtc_now_ms);
+    assert(charm_board_radio_ctrl_sample_duty_ms(&ctrl) == 15000u);
+    assert(!charm_board_radio_ctrl_lte_tx_allowed(&ctrl));
+    env.rtc_now_ms = 302999; /* 59.999 s after brown-out: buckets aged out, cooldown STILL blocks! */
+    assert(!charm_board_radio_ctrl_lte_tx_allowed(&ctrl));
+    env.rtc_now_ms = 303000; /* 60.000 s after brown-out: cooldown clears -> LTE re-allowed */
+    assert(charm_board_radio_ctrl_lte_tx_allowed(&ctrl));
+
+    /* 6. Wi-Fi recovery (300 s stable) through production tick powers off modem cleanly. */
+    assert(charm_board_radio_ctrl_tick(&ctrl, false, 303000) == CHARM_RADIO_CELLULAR_ACTIVE);
+    assert(cell.state == CHARM_MODEM_STATE_PPP_UP);
+    assert(charm_board_radio_ctrl_tick(&ctrl, true, 304000) == CHARM_RADIO_WIFI_RECOVERING);
+    env.rtc_now_ms = 604000;
+    assert(charm_board_radio_ctrl_tick(&ctrl, true, 604000) == CHARM_RADIO_WIFI_ONLY);
+    assert(cell.state == CHARM_MODEM_STATE_OFF);
+
+    /* Verify leaf-lock discipline: both locks exercised, balanced, and NEVER nested. */
+    assert(env.radio_lock_calls > 0 && env.duty_lock_calls > 0);
+    assert(env.radio_lock_depth == 0 && env.duty_lock_depth == 0);
+    assert(!env.nested_lock_violation);
+}
+
 int main(void)
 {
     sub_pca_t pca = {0};
@@ -922,6 +1137,7 @@ int main(void)
 
     test_pattern_lock_core();
     test_cellular_profiles(&exp);
+    test_production_radio_ctrl_e2e(&exp);
     test_display(&exp);
     test_camera(&pca, &exp, &exp2);
     test_sdcard_queue();

@@ -269,16 +269,28 @@ extern "C" {
 #define CHARM_BATTERY_MAX_MAH            320u
 #define CHARM_BATTERY_SHUTDOWN_MV        3250
 
-/* Rev A.1b Radio & Cold-Pack Arbiter (kn-039084 v5 §1.3 + Rev A.1b Slim Option B):
- *  - Mutual exclusion: LTE TX inhibited during concurrent Wi-Fi TX or high-volume U9 speaker audio (P_in <= 4.22 W, I_BAT < 1.57 A < 2.0 A J_BT1).
- *  - U6 MAX17048 unloaded V_OCV >= 3550 mV at >= 15.0 C (Wave 4 PI-P2-03 4-corner V_SYS >= 2.80 V margin), >= 3700 mV below 15.0 C (U10 BMI270 + U1 temp + U3 AT+QTEMP), battery-present required.
- *  - <= 25% 60 s rolling LTE uplink duty cycle on 2C-rated EEMB LP402535-PCM; prefer >= 824 MHz bands (B2/B4/B66/B25/B5/B26) with B12/B13 fallback on B2 BW4GFNX39-15B1.
+/* Rev A.1c Radio & Cold-Pack Arbiter (kn-039084 v5 §1.3 + Rev A.1c EEMB ZJQM-RD-SPC-H3735 audit):
+ *  - Mutual exclusion: LTE TX inhibited during concurrent Wi-Fi TX or high-volume U9 speaker audio
+ *    (P_in <= 4.22 W -> I_BAT = 0.89-0.94 A typ [3.0 W] / 1.31-1.39 A WC [4.22 W] = 2.8-4.3C on 320 mAh; < 2.0 A J_BT1).
+ *  - U6 MAX17048 voltage gate distinguishes unloaded OCV (pre-TX admission: >= 3550 mV warm >= 15.0 C,
+ *    >= 3700 mV cold < 15.0 C) from active-TX loaded VCELL (sustain floor: >= 3200 mV warm / >= 3250 mV cold,
+ *    accounting for ~200-450 mV cell+PCM IR droop while keeping V_U8 >= 2.80 V and V_term >= 3.00 V).
+ *  - Strict <= 15,000 ms / 60,000 ms (<= 15/60 s, 25.0%) rolling LTE RF TX cap on EEMB LP402535-PCM
+ *    (ZJQM-RD-SPC-H3735 2026-11-07: 2.0C5A = 640 mA nom / 600 mA min continuous discharge, no published pulse spec;
+ *    60 s battery-side RMS = 0.47-0.71 A w/ 0.17 A idle [0.44-0.69 A TX-only] — bench-verify 15 s 0.9/1.4 A pulses
+ *    at 10/25/45 C at bring-up). Prefer >= 824 MHz bands (B2/B4/B66/B25/B5/B26) with B12/B13 fallback on B2 BW4GFNX39-15B1.
  *  - F1 B39162B4327P810 (C2650956) widens GNSS passband to full GPS+BDS+GLO+GAL ($PCAS04,7). */
 #define CHARM_BATTERY_PRESENT_MIN_MV     2500u      /* Below 2.50 V (PCM UVLO) treated as battery absent/disconnected */
-#define CHARM_LTE_TX_MIN_OCV_WARM_MV     3550u
-#define CHARM_LTE_TX_MIN_OCV_COLD_MV     3700u
+#define CHARM_LTE_TX_MIN_OCV_WARM_MV     3550u      /* Pre-TX unloaded OCV floor (>= 15.0 C) */
+#define CHARM_LTE_TX_MIN_OCV_COLD_MV     3700u      /* Pre-TX unloaded OCV floor (< 15.0 C) */
+#define CHARM_LTE_TX_MIN_LOADED_WARM_MV  3200u      /* Active-TX loaded VCELL sustain floor (>= 15.0 C, ~350 mV IR droop) */
+#define CHARM_LTE_TX_MIN_LOADED_COLD_MV  3250u      /* Active-TX loaded VCELL sustain floor (< 15.0 C, ~450 mV cold IR droop) */
 #define CHARM_LTE_TX_COLD_THRESH_C_X10   150        /* 15.0 C cold-pack threshold */
-#define CHARM_LTE_TX_MAX_DUTY_PCT        25u        /* <= 25% 60 s rolling LTE uplink duty cycle */
+#define CHARM_LTE_TX_MAX_DUTY_PCT        25u        /* Strict <= 25.0% (15 s / 60 s) rolling LTE uplink duty cap */
+#define CHARM_LTE_TX_MAX_ACTIVE_MS       15000u     /* Strict <= 15,000 ms active LTE RF TX per 60,000 ms rolling window */
+#define CHARM_LTE_TX_WINDOW_MS           60000u     /* 60,000 ms rolling LTE RF TX duty window */
+#define CHARM_LTE_BROWNOUT_COOLDOWN_MS   60000u     /* Mandatory 60 s LTE TX holdoff after ESP_RST_BROWNOUT */
+#define CHARM_LTE_COLD_BOOT_COOLDOWN_MS  30000u     /* Conservative 30 s LTE TX holdoff on POR / wiped-RTC reset */
 #define CHARM_GNSS_DEFAULT_PCAS04_MASK   7u         /* $PCAS04,7: GPS + BDS + GLONASS (+ Galileo via B39162B4327P810) */
 
 esp_err_t board_charm_init(void);
