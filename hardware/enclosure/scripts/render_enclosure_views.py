@@ -297,10 +297,12 @@ def render_exploded_and_harnesses(glb_parts, manifest):
         if name in ("sim_j8_swing_90deg", "j8_sim_open_90deg"):
             continue
         mc = m.copy()
-        if name.startswith(("01_front_shell", "hw02_", "12_hw02")):
-            mc.apply_translation([0, 0, -24.0])  # HW-02 brass inserts stake into ENC-01 @ Z=3.20..6.20
+        if name.startswith("11_front_bezel_frame"):
+            mc.apply_translation([0, 0, -34.0])  # ENC-11 flat front bezel frame bonds onto ENC-01 @ Z=1.50..1.55
+        elif name.startswith(("01_front_shell", "hw02_", "12_hw02")):
+            mc.apply_translation([0, 0, -22.0])  # HW-02 brass inserts stake into ENC-01 @ Z=3.20..6.20
         elif name.startswith("disp1_") or name in ("hw07_disp1_psa_frame", "hw07_j4_poron_pad", "harness_disp1_fpc"):
-            mc.apply_translation([0, 0, -12.0])  # DISP1 seats from -Z into ENC-01 before PCBA mates J4 from +Z
+            mc.apply_translation([0, 0, -11.0])  # DISP1 seats from -Z into ENC-01 before PCBA mates J4 from +Z
         elif name.startswith(("07_btn", "08_btn", "09_btn", "10_slider")):
             mc.apply_translation([12.0, 0, 0.0])
         elif name.startswith("w2_") or name in ("hw09_mk1_foam_ring", "hw06_spk1_foam_ring"):
@@ -332,7 +334,7 @@ def render_exploded_and_harnesses(glb_parts, manifest):
         name = k.removeprefix("enc_")
         if name.startswith(("02_rear", "03_rear", "04_rear", "05_cam", "06_cam", "hw03_", "13_hw03", "hw01_", "11_hw01", "hw02_", "12_hw02")):
             continue
-        if name == "01_front_shell_terracotta":
+        if name in ("01_front_shell_terracotta", "11_front_bezel_frame_terracotta"):
             internal.append((m.copy(), (rgba[0], rgba[1], rgba[2], 70)))
         elif name in ("sim_j8_swing_90deg", "j8_sim_open_90deg"):
             internal.append((m.copy(), (80, 170, 255, 65)))
@@ -354,13 +356,13 @@ def render_exploded_and_harnesses(glb_parts, manifest):
     canvas = Image.new("RGB", (W, H), (240, 237, 232))
     add_title_banner(
         canvas,
-        "CHARM REV A.1d SLIM B — EXPLODED ASSEMBLY (REAL 253-SOLID PCB STEP) & INTERNAL ROUTING",
+        "CHARM REV A.1e SLIM B — EXPLODED ASSEMBLY (REAL 253-SOLID REV A.1d PCB STEP) & INTERNAL ROUTING",
         "BT1 EEMB LP402535-PCM 320mAh (0mm Z-foam, +0.496/+0.291/+0.046mm @ 4.73 EOL) | M1 LRA | B2 40.1mm + East Coax | J8 SIM 90 deg",
     )
     panel_frame(
         canvas, 15, 88, tile_exp,
-        "A. Full Z-Exploded Stack (10 Printed + Real Rev A.1d 8L PCB + LP402535/M1/B2/CAM1/SPK1 + 4x M1.6x6)",
-        "Front Bezel -> DISP1 (U34 +0.210 STEP / +0.010 WC) -> Rev A.1d PCB -> LP402535+RT1/CAM1+ENC-06/SPK1 -> M1+B2 -> Rear Lid",
+        "A. Full Z-Exploded Stack (11 Zero-Support Printed + Real Rev A.1d 8L PCB + LP402535/M1/B2/CAM1/SPK1 + 4x M1.6x6)",
+        "ENC-11 Bezel -> ENC-01 -> DISP1 (U34 +0.210 STEP/+0.010 WC) -> Rev A.1d PCB -> LP402535/CAM1/SPK1 -> M1+B2 -> ENC-02",
     )
     panel_frame(
         canvas, 1085, 88, tile_int,
@@ -594,8 +596,8 @@ def render_3mf_plate_preview(manifest):
     )
     panel_frame(
         canvas, 15, 88, tile_iso,
-        "1. X1C PEI Plate 3/4 Preview (All 10 Parts Directly From .3mf, Z_min=0.00 mm)",
-        "Rear 4-part AMS assembly face-down + Front Bezel face-down + Baffle + 4 Flange-Flat Controls",
+        "1. X1C PEI Plate 3/4 Preview (All 11 Parts Directly From .3mf, Z_min=0.00 mm)",
+        "Rear 4-part AMS assembly face-down + ENC-01 Mid-Frame + ENC-11 Bezel Frame + Baffle + 4 Zero-Support Controls",
     )
     panel_frame(
         canvas, 985, 88, tile_bot,

@@ -584,9 +584,23 @@ def build_dummy_pcb_solids(pcb_1mm, footprints):
         )
         dummy_full = sols[0]
 
+    # 3x widely-spaced D1.92 mm (R=0.96 mm) 1.75 mm-filament self-indexing registration through-holes
+    # in component-clear bare PCB zones (>= 1.85 mm clear of all 52 F.Cu/B.Cu components & CAM1/MK1):
+    #   - Keeps BOTH split halves 100% dead-flat on Z_bed=0.000 mm (~1,750 mm^2 PEI contact, 0.00 mm^2 overhang, 0 loose micro-pins)
+    #   - Insert three 1 mm flush-trimmed snips of standard 1.75 mm ASA filament to lock XY registration to +/-0.085 mm!
+    SPLIT_ALIGNMENT_HOLES_ENCL = [
+        (28.50, 19.00),  # North-East (>= 2.60 mm clear of all F.Cu/B.Cu parts)
+        (14.00, 37.00),  # Mid-West   (>= 1.85 mm clear of all F.Cu/B.Cu parts)
+        (33.00, 41.00),  # South-East (>= 4.14 mm clear of all F.Cu/B.Cu parts)
+    ]
+    for hx, hy in SPLIT_ALIGNMENT_HOLES_ENCL:
+        hcut = bd.Cylinder(0.96, 20.0).move(bd.Location((hx, hy, PCB_Z_MID)))
+        dummy_full = (dummy_full - hcut).solids()[0]
+        pcb_1mm = (pcb_1mm - hcut).solids()[0]
+
     # Split full 2-sided Dummy PCB cleanly along the exact mid-plane Z = PCB_Z_MID (4.670 mm) into TWO 100%
-    # ZERO-SUPPORT flat-printed mating halves (each has ~1,700 mm^2 dead-flat Z_bed=0 split-face contact;
-    # pressing them flat-to-flat reconstructs the exact 1.000 mm 2-sided dummy PCB + full 3.16 mm sunken J1!):
+    # ZERO-SUPPORT flat-printed mating halves (each has ~1,750 mm^2 dead-flat Z_bed=0 split-face contact;
+    # registering via the 3x D1.92 mm 1.75 mm-filament alignment holes reconstructs the exact 1.000 mm 2-sided PCBA!):
     fcu_half_cut = dummy_full - box_at(-10.0, -10.0, PCB_Z_MID, 60.0, 70.0, 30.0)
     fcu_half_sols = fcu_half_cut.solids()
     assert len(fcu_half_sols) == 1 and fcu_half_sols[0].is_valid, "dummy_fcu_half Z<=PCB_Z_MID split failed"
@@ -910,12 +924,12 @@ def build_combined_dryfit_3mf(meshes_by_name: dict, out_path: pathlib.Path):
         (bezel_id, "11_front_bezel_frame_terracotta", DEMO_SLOT, [(bezel_id, "11_front_bezel_frame_terracotta", DEMO_SLOT)])
     )
 
-    # --- 4. Row 2 (Y = 132 mm): Small Parts Row (ENC-06..10, all Slot 4, L-flat SW1/2/4, >= 19 mm XY spacing) ---
+    # --- 4. Row 2 (Y = 132 mm): Small Parts Row (ENC-06..10, all Slot 4, -Z-down SW1/2/4, >= 19 mm XY spacing) ---
     small_parts = [
         ("06_cam_inner_baffle_black",     66.0, 132.0,  0.0,   0.0),
-        ("07_btn_sw1_talk_cream",         92.0, 132.0, 90.0,   0.0),
-        ("08_btn_sw2_snap_terracotta",   114.0, 132.0, 90.0,   0.0),
-        ("09_btn_sw4_pwr_terracotta",    136.0, 132.0, 90.0,   0.0),
+        ("07_btn_sw1_talk_cream",         92.0, 132.0,  0.0,   0.0),
+        ("08_btn_sw2_snap_terracotta",   114.0, 132.0,  0.0,   0.0),
+        ("09_btn_sw4_pwr_terracotta",    136.0, 132.0,  0.0,   0.0),
         ("10_slider_sw3_privacy_sienna", 162.0, 132.0,  0.0, -90.0),
     ]
     for pname, tx, ty, rx, ry in small_parts:

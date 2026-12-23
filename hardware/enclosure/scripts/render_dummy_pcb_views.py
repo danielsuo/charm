@@ -272,9 +272,9 @@ def render_all_in_one_plate_sheet(all_in_one_3mf: pathlib.Path, manifest: dict):
         "01_front_shell_terracotta": ("ENC-01 Front Mid-Frame (S4)", (126.0, 34.0)),
         "11_front_bezel_frame_terracotta": ("ENC-11 Bezel Frame (S4)", (185.0, 38.0)),
         "06_cam_inner_baffle_black": ("ENC-06 (S4)", (66.0, 118.0)),
-        "07_btn_sw1_talk_cream": ("ENC-07 L-flat", (92.0, 144.0)),
-        "08_btn_sw2_snap_terracotta": ("ENC-08 L-flat", (114.0, 118.0)),
-        "09_btn_sw4_pwr_terracotta": ("ENC-09 L-flat", (136.0, 144.0)),
+        "07_btn_sw1_talk_cream": ("ENC-07 -Z flat", (92.0, 144.0)),
+        "08_btn_sw2_snap_terracotta": ("ENC-08 -Z flat", (114.0, 118.0)),
+        "09_btn_sw4_pwr_terracotta": ("ENC-09 -Z flat", (136.0, 144.0)),
         "10_slider_sw3_privacy_sienna": ("ENC-10 SW3 (S4)", (166.0, 118.0)),
         "charm_rev_a_dummy_pcb_fcu_half": ("Dummy PCB F.Cu Half (S4)", (64.0, 224.0)),
         "charm_rev_a_dummy_pcb_bcu_half": ("Dummy PCB B.Cu Half (S4)", (122.0, 224.0)),
@@ -319,7 +319,7 @@ def render_all_in_one_plate_sheet(all_in_one_3mf: pathlib.Path, manifest: dict):
         (rp_x + 16, rp_y + rp_h - 76),
         "Single-Color Fitment Demo: ALL 14/14 meshes mapped to AMS Slot 4 (zero swaps, enable_prime_tower=0)\n"
         "100% Zero-Support FDM: enable_support=0 | brim_type=no_brim | skirt_loops=0 | raft_layers=0 | 0.12 / 0.12 mm\n"
-        "Overhangs >45 deg reduced 99.77% (2,052.5 -> 4.80 mm^2 total; 11/14 meshes 0.00 mm^2); 0 / 14,568 B-Rep collisions",
+        "Overhangs >45 deg: 2,052.5 -> 33.91 mm^2 (-98.35%; 29.11 mm^2 4x M1.6 stepped bridges + 4.80 mm^2 <=5.6mm bridges; 11/14 = 0.00 mm^2)",
         fill=(56, 62, 74), font=f_sm,
     )
 
@@ -425,7 +425,7 @@ def main():
         (PAD, 54),
         f"Exact Rev A.1e Outline: 35.10 x 52.50 x 1.00 mm (R=1.00)  |  {manifest['component_envelopes_count']} Envelopes (0 NFC)  |  "
         f"0 / {col['concept_a_shell_solids_checked']} Shell & 0 / {col['offboard_modules_checked']} Off-Board Collisions (0.000 mm^3)  |  "
-        f"Z=0 Bed Contact: 1759 (F.Cu) / 1763 (B.Cu) / 1697 (Shim) mm^2",
+        f"Z=0 Bed Contact: 1750 (F.Cu) / 1754 (B.Cu) / 1688 (Shim) mm^2  |  3x D1.92 mm Filament Alignment Holes",
         fill=(72, 82, 96), font=f_sub,
     )
 

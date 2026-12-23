@@ -1306,14 +1306,14 @@
     },
     "02_rear_shell_terracotta": {
       "file": "02_rear_shell_terracotta.stl",
-      "triangles": 41816,
-      "vertices": 20866,
+      "triangles": 39936,
+      "vertices": 19926,
       "watertight": true,
       "is_winding_consistent": true,
       "body_count": 1,
       "open_edges": 0,
       "non_manifold_edges": 0,
-      "volume_mm3": 5567.23,
+      "volume_mm3": 5568.95,
       "bbox_mm": [
         47.45,
         65.9,
@@ -1456,16 +1456,16 @@
     },
     "07_btn_sw1_talk_cream": {
       "file": "07_btn_sw1_talk_cream.stl",
-      "triangles": 36,
-      "vertices": 20,
+      "triangles": 32,
+      "vertices": 18,
       "watertight": true,
       "is_winding_consistent": true,
       "body_count": 1,
       "open_edges": 0,
       "non_manifold_edges": 0,
-      "volume_mm3": 14.16,
+      "volume_mm3": 14.84,
       "bbox_mm": [
-        2.39,
+        2.59,
         3.4,
         2.7
       ],
@@ -1475,7 +1475,7 @@
         5.6
       ],
       "bbox_max_mm": [
-        38.45,
+        38.65,
         11.2,
         8.3
       ],
@@ -1486,16 +1486,16 @@
     },
     "08_btn_sw2_snap_terracotta": {
       "file": "08_btn_sw2_snap_terracotta.stl",
-      "triangles": 36,
-      "vertices": 20,
+      "triangles": 32,
+      "vertices": 18,
       "watertight": true,
       "is_winding_consistent": true,
       "body_count": 1,
       "open_edges": 0,
       "non_manifold_edges": 0,
-      "volume_mm3": 13.32,
+      "volume_mm3": 13.97,
       "bbox_mm": [
-        2.39,
+        2.59,
         3.2,
         2.7
       ],
@@ -1505,7 +1505,7 @@
         5.6
       ],
       "bbox_max_mm": [
-        38.45,
+        38.65,
         17.2,
         8.3
       ],
@@ -1516,16 +1516,16 @@
     },
     "09_btn_sw4_pwr_terracotta": {
       "file": "09_btn_sw4_pwr_terracotta.stl",
-      "triangles": 36,
-      "vertices": 20,
+      "triangles": 32,
+      "vertices": 18,
       "watertight": true,
       "is_winding_consistent": true,
       "body_count": 1,
       "open_edges": 0,
       "non_manifold_edges": 0,
-      "volume_mm3": 12.49,
+      "volume_mm3": 13.1,
       "bbox_mm": [
-        2.39,
+        2.59,
         3.0,
         2.7
       ],
@@ -1535,7 +1535,7 @@
         5.6
       ],
       "bbox_max_mm": [
-        38.45,
+        38.65,
         23.2,
         8.3
       ],

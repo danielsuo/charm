@@ -407,47 +407,59 @@ def main():
     b_map = {r["name"]: r for r in before_stats}
     a_map = {r["name"]: r for r in after_stats}
 
+    # Grouped rows so Before >45 deg and After >45 deg columns SUM EXACTLY to total plate!
     table_rows = [
-        ("ENC-01 Front Mid-Frame", "01_front_shell_terracotta", "01_front_shell_terracotta",
-         "Split flat ENC-11 bezel; inverted flat on Z=4.17 rim + 45 deg rim chamfer; residual 0.55 mm^2 = short USB-C relief bridge"),
-        ("ENC-11 Front Bezel Frame (NEW)", None, "11_front_bezel_frame_terracotta",
-         "Dead-flat Z=[0..1.55] display bezel frame (0.00 mm^2 overhang); bonds cleanly onto ENC-01"),
-        ("ENC-02 Rear Shell", "02_rear_shell_terracotta", "02_rear_shell_terracotta",
-         "45 deg bottom chamfer, 45 deg boss/lanyard/dowel/hold-down corbels, 0.12mm 1-layer M1.6 bridges; residual 3.64 mm^2 = <=5.1mm bridges"),
-        ("ENC-03/04/05 Rear Inlays", "03_rear_belly_inlay_cream", "03_rear_belly_inlay_cream",
-         "0.24 mm (2-layer) flat Z=0 inlays — 0.00 mm^2 overhang before & after"),
-        ("ENC-06 Camera Baffle", "06_cam_inner_baffle_black", "06_cam_inner_baffle_black",
-         "Flipped flange-down (Z=0 flat 8.5x8.5 mm flange, 0.00 mm^2 overhang)"),
-        ("ENC-07/08/09 SW1/2/4 Buttons", "07_btn_sw1_talk_cream", "07_btn_sw1_talk_cream",
-         "L-flat orientation (flat -Z flange face on PEI bed; 3x identical: 3.36 -> 0.00 mm^2 each)"),
-        ("ENC-10 SW3 Privacy Slider", "10_slider_sw3_privacy_sienna", "10_slider_sw3_privacy_sienna",
-         "Oriented flat rail back on bed; residual 0.61 mm^2 = tiny 0.68x0.90 mm knob-socket bridge"),
-        ("Dummy PCB (Split F.Cu + B.Cu)", "charm_rev_a_dummy_pcb", "charm_rev_a_dummy_pcb_fcu_half",
-         "Replaced floating 2-sided upright PCB (1,485 mm^2) with flat F.Cu + B.Cu 0.50 mm halves (0.00 mm^2 each!)"),
-        ("Dummy PCB 1.0 mm Bare Shim", "charm_rev_a_dummy_pcb_bare_shim", "charm_rev_a_dummy_pcb_bare_shim",
-         "Broad-face flat Z=0 outline/hole shim (1,697 mm^2 PEI contact, 0.00 mm^2 overhang)"),
+        ("ENC-01 Front Mid-Frame", ["01_front_shell_terracotta"], ["01_front_shell_terracotta"],
+         "Split flat ENC-11 bezel; prints un-flipped on Z=1.55 + 45 deg rim chamfer; residual 0.55 mm^2 = cav_north_fcu east ceiling"),
+        ("ENC-11 Front Bezel Frame (NEW)", [], ["11_front_bezel_frame_terracotta"],
+         "Dead-flat Z=[0..1.50] display bezel + 4x conical locating pins Z=[1.50..2.02] (0.00 mm^2 overhang)"),
+        ("ENC-02 Rear Shell", ["02_rear_shell_terracotta"], ["02_rear_shell_terracotta"],
+         "45 deg bottom chamfer, flush Z=14 bosses/lug, 42.6 deg CAM1 cone, 4x flat Z=9.20 2-layer stepped M1.6 bridges (29.11 mm^2) + 3.64 mm^2 <=5.1mm bridges"),
+        ("ENC-03/04/05 Rear Inlays (3x)", ["03_rear_belly_inlay_cream", "04_rear_dorsal_spots_sienna", "05_cam_trim_ring_cream"],
+         ["03_rear_belly_inlay_cream", "04_rear_dorsal_spots_sienna", "05_cam_trim_ring_cream"],
+         "0.24 mm (2-layer) / 0.80 mm flat Z=0 flush inlays — 0.00 mm^2 overhang before & after"),
+        ("ENC-06 Camera Baffle", ["06_cam_inner_baffle_black"], ["06_cam_inner_baffle_black"],
+         "Flange-down flat on Z=0 (8.5x8.5 mm flange, 0.00 mm^2 overhang)"),
+        ("ENC-07/08/09 SW1/2/4 Buttons (3x)", ["07_btn_sw1_talk_cream", "08_btn_sw2_snap_terracotta", "09_btn_sw4_pwr_terracotta"],
+         ["07_btn_sw1_talk_cream", "08_btn_sw2_snap_terracotta", "09_btn_sw4_pwr_terracotta"],
+         "-Z-down solid 1.97x(3.4/3.2/3.0) mm base (5.9..6.7 mm^2, H=2.70 mm) + 43.65 deg flange ramp (0.00 mm^2 overhang)"),
+        ("ENC-10 SW3 Privacy Slider", ["10_slider_sw3_privacy_sienna"], ["10_slider_sw3_privacy_sienna"],
+         "Flat rail-back on PEI; residual 0.61 mm^2 = tiny 0.68x0.90 mm knob-socket bridge"),
+        ("Dummy PCB (Split F.Cu + B.Cu)", ["charm_rev_a_dummy_pcb", "charm_rev_a_dummy_pcb_bcu_flat"],
+         ["charm_rev_a_dummy_pcb_fcu_half", "charm_rev_a_dummy_pcb_bcu_half"],
+         "Replaced floating 2-sided upright PCB + bcu_flat w/ dead-flat 0.50 mm halves + 3x D1.92 mm filament holes (0.00 mm^2)"),
+        ("Dummy PCB 1.0 mm Bare Shim", ["charm_rev_a_dummy_pcb_bare_shim"], ["charm_rev_a_dummy_pcb_bare_shim"],
+         "Broad-face flat Z=0 outline/hole shim w/ 3x D1.92 mm filament holes (1,688 mm^2 PEI contact, 0.00 mm^2)"),
     ]
 
-    cols_x = [40, 280, 415, 550, 685]
+    cols_x = [40, 290, 420, 545, 670]
     headers = ["Part / Sub-Assembly", "Before >45°", "After >45°", "After >60°", "FDM-Native Zero-Support Fix"]
     hy = ty + 46
     for cx_pos, htxt in zip(cols_x, headers):
         draw.text((cx_pos, hy), htxt, fill=(32, 38, 48), font=f_tbl_h)
     draw.line([(36, hy + 20), (W - 36, hy + 20)], fill=(180, 184, 192), width=1)
 
+    sum_b45 = 0.0
+    sum_a45 = 0.0
     ry = hy + 28
-    for idx, (label, bkey, akey, note) in enumerate(table_rows):
+    for idx, (label, bkeys, akeys, note) in enumerate(table_rows):
         if idx % 2 == 1:
             draw.rectangle([34, ry - 3, W - 34, ry + 22], fill=(244, 245, 248))
-        b_val = f"{b_map[bkey]['gt45']:,.2f} mm^2" if (bkey and bkey in b_map) else "— (new)"
-        a45_v = a_map[akey]["gt45"] if akey in a_map else 0.0
-        a60_v = a_map[akey]["gt60"] if akey in a_map else 0.0
+        b_num = sum(b_map[k]["gt45"] for k in bkeys if k in b_map)
+        a45_v = sum(a_map[k]["gt45"] for k in akeys if k in a_map)
+        a60_v = sum(a_map[k]["gt60"] for k in akeys if k in a_map)
+        sum_b45 += b_num
+        sum_a45 += a45_v
+        b_val = f"{b_num:,.2f} mm^2" if bkeys else "— (new)"
         draw.text((cols_x[0], ry), label, fill=(28, 34, 44), font=f_tbl)
-        draw.text((cols_x[1], ry), b_val, fill=(168, 36, 42) if (bkey and b_map.get(bkey, {}).get("gt45", 0) > 1.0) else (80, 88, 98), font=f_tbl)
+        draw.text((cols_x[1], ry), b_val, fill=(168, 36, 42) if b_num > 1.0 else (80, 88, 98), font=f_tbl)
         draw.text((cols_x[2], ry), f"{a45_v:.2f} mm^2", fill=(28, 124, 72) if a45_v < 4.0 else (180, 96, 20), font=f_tbl)
         draw.text((cols_x[3], ry), f"{a60_v:.2f} mm^2", fill=(28, 124, 72) if a60_v < 4.0 else (180, 96, 20), font=f_tbl)
         draw.text((cols_x[4], ry), note, fill=(52, 58, 68), font=f_tbl)
         ry += 28
+
+    assert abs(sum_b45 - tot_b45) < 0.05, f"Before table sum {sum_b45:.2f} != {tot_b45:.2f}"
+    assert abs(sum_a45 - tot_a45) < 0.05, f"After table sum {sum_a45:.2f} != {tot_a45:.2f}"
 
     draw.line([(36, ry + 2), (W - 36, ry + 2)], fill=(120, 126, 136), width=2)
     ry += 10

@@ -128,6 +128,7 @@ class TestDummyPcbAndReviewPack(unittest.TestCase):
                     "Metadata/project_settings.config",
                 }.issubset(set(zf.namelist())))
                 proj = json.loads(zf.read("Metadata/project_settings.config"))
+                self.assertEqual(proj["printer_model"], "Bambu Lab X1 Carbon", f"{fname} printer_model")
                 self.assertEqual(proj["layer_height"], "0.12", f"{fname} layer_height")
                 self.assertEqual(
                     proj["initial_layer_print_height"], "0.12", f"{fname} initial_layer_print_height"
@@ -225,7 +226,7 @@ class TestDummyPcbAndReviewPack(unittest.TestCase):
                         )
 
     def test_zero_support_fdm_overhang_gate(self):
-        """Fail-closed pure-stdlib overhang audit over every mesh in the fitment-demo & production .3mf plates."""
+        """Fail-closed pure-stdlib overhang, floating-island & bed-contact audit across all 3 .3mf plates."""
         ns = {"c": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
         # Overhang angle from vertical: theta = arcsin(-nz), so >47 deg => nz < -sin(47 deg), >60 deg => nz < -sin(60 deg)
         sin47 = math.sin(math.radians(47.0))  # 45 deg FDM threshold + 2 deg STL tessellation chord margin
@@ -233,6 +234,7 @@ class TestDummyPcbAndReviewPack(unittest.TestCase):
 
         for mf_path in (
             EXPORTS_DIR / "charm_rev_a_all_in_one_x1c_ams.3mf",
+            EXPORTS_DIR / "charm_rev_a_dummy_pcb_x1c.3mf",
             ENC_DIR / "cad" / "charm_bronto_pebble_x1c_ams.3mf",
         ):
             with zipfile.ZipFile(mf_path, "r") as zf:
@@ -255,7 +257,8 @@ class TestDummyPcbAndReviewPack(unittest.TestCase):
                         max(p[2] for p in vs),
                     ))
 
-            total_ov45 = 0.0
+            total_non_cbore_ov45 = 0.0
+            total_all_ov45 = 0.0
             zero_ov_count = 0
             for o in mesh_objs:
                 nm = o.attrib.get("name", "")
@@ -263,14 +266,27 @@ class TestDummyPcbAndReviewPack(unittest.TestCase):
                     (float(v.attrib["x"]), float(v.attrib["y"]), float(v.attrib["z"]))
                     for v in o.findall("./c:mesh/c:vertices/c:vertex", ns)
                 ]
-                ov45 = 0.0
-                ov60 = 0.0
-                for t in o.findall("./c:mesh/c:triangles/c:triangle", ns):
-                    p0 = verts[int(t.attrib["v1"])]
-                    p1 = verts[int(t.attrib["v2"])]
-                    p2 = verts[int(t.attrib["v3"])]
-                    if max(p0[2], p1[2], p2[2]) <= 0.05:
-                        continue
+                tris = [
+                    (int(t.attrib["v1"]), int(t.attrib["v2"]), int(t.attrib["v3"]))
+                    for t in o.findall("./c:mesh/c:triangles/c:triangle", ns)
+                ]
+                # Check true downward floating islands via connected-component BFS over equal-Z plateaus:
+                # a true floating island is a plateau at Z > 0.05 mm with NO downward edge (znb < z0 - 1e-3)
+                # and downward-facing area (nzn < -0.5, > 0.01 mm^2); interior pocket floors face UP (nzn > +0.5)
+                # and flat bridges connect to vertical walls going downward!
+                adj: list[list[int]] = [[] for _ in range(len(verts))]
+                down_area = [0.0] * len(verts)
+                bed_area = 0.0
+                ov45_non_cbore = 0.0
+                ov60_non_cbore = 0.0
+                ov45_all = 0.0
+
+                for i0, i1, i2 in tris:
+                    adj[i0].extend((i1, i2))
+                    adj[i1].extend((i0, i2))
+                    adj[i2].extend((i0, i1))
+                    p0, p1, p2 = verts[i0], verts[i1], verts[i2]
+
                     ux, uy, uz = p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]
                     vx, vy, vz = p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]
                     nx = uy * vz - uz * vy
@@ -279,7 +295,16 @@ class TestDummyPcbAndReviewPack(unittest.TestCase):
                     nlen = math.sqrt(nx * nx + ny * ny + nz * nz)
                     if nlen < 1e-12:
                         continue
+                    area = 0.5 * nlen
                     nzn = nz / nlen
+                    if max(p0[2], p1[2], p2[2]) <= 0.05:
+                        if nzn < -0.95:
+                            bed_area += area
+                        continue
+                    if nzn < -0.50:
+                        down_area[i0] += area
+                        down_area[i1] += area
+                        down_area[i2] += area
                     if nzn >= -sin47:
                         continue
                     cx = (p0[0] + p1[0] + p2[0]) / 3.0
@@ -290,22 +315,71 @@ class TestDummyPcbAndReviewPack(unittest.TestCase):
                         for x1, y1, x2, y2, ztop in inlay_bboxes
                     ):
                         continue
-                    area = 0.5 * nlen
-                    ov45 += area
+                    ov45_all += area
+                    # Explicitly whitelist ENC-02's 4x S1..S4 2-layer sequential stepped M1.6 pan-head
+                    # counterbore bridges (Z_bed = 4.80, 5.04, 5.28 mm, <= 3.09 mm straight chord bridge).
+                    if nm == "02_rear_shell_terracotta" and nzn < -0.99 and any(
+                        abs(cz - zb) < 0.03 for zb in (4.80, 5.04, 5.28)
+                    ):
+                        continue
+                    ov45_non_cbore += area
                     if nzn < -sin60:
-                        ov60 += area
-                total_ov45 += ov45
-                if ov45 < 0.01:
+                        ov60_non_cbore += area
+
+                # Every standalone part must have >= 5.5 mm^2 first-layer bed contact for reliable no-brim ASA adhesion
+                self.assertGreaterEqual(
+                    bed_area, 5.5, f"{mf_path.name}:{nm} bed contact {bed_area:.2f} mm^2 < 5.5 mm^2 (no-brim risk)"
+                )
+                # True downward floating-island check (0 floating components at Z > 0.05 mm; zero whitelists!)
+                visited = [False] * len(verts)
+                floating_islands = 0
+                for start in range(len(verts)):
+                    if visited[start] or verts[start][2] <= 0.05:
+                        continue
+                    z0 = verts[start][2]
+                    stack = [start]
+                    visited[start] = True
+                    comp_down = 0.0
+                    has_lower_anchor = False
+                    while stack:
+                        u = stack.pop()
+                        comp_down += down_area[u]
+                        for nb in adj[u]:
+                            znb = verts[nb][2]
+                            if znb < z0 - 1e-3:
+                                has_lower_anchor = True
+                            elif not visited[nb] and abs(znb - z0) <= 1e-3:
+                                visited[nb] = True
+                                stack.append(nb)
+                    if not has_lower_anchor and comp_down > 0.01:
+                        floating_islands += 1
+                self.assertEqual(
+                    floating_islands, 0, f"{mf_path.name}:{nm} has {floating_islands} downward floating islands"
+                )
+
+                total_non_cbore_ov45 += ov45_non_cbore
+                total_all_ov45 += ov45_all
+                if ov45_all < 0.01:
                     zero_ov_count += 1
-                self.assertLess(ov45, 5.0, f"{mf_path.name}:{nm} >45 deg overhang {ov45:.2f} mm^2 >= 5.0 mm^2")
-                self.assertLess(ov60, 3.5, f"{mf_path.name}:{nm} >60 deg overhang {ov60:.2f} mm^2 >= 3.5 mm^2")
-            self.assertLess(total_ov45, 6.0, f"{mf_path.name} total >45 deg overhang {total_ov45:.2f} mm^2 >= 6.0 mm^2")
+                self.assertLess(
+                    ov45_non_cbore, 5.0, f"{mf_path.name}:{nm} non-cbore >45 deg overhang {ov45_non_cbore:.2f} >= 5.0 mm^2"
+                )
+                self.assertLess(
+                    ov60_non_cbore, 3.5, f"{mf_path.name}:{nm} non-cbore >60 deg overhang {ov60_non_cbore:.2f} >= 3.5 mm^2"
+                )
+            self.assertLess(
+                total_non_cbore_ov45, 6.0, f"{mf_path.name} non-cbore >45 deg overhang {total_non_cbore_ov45:.2f} >= 6.0 mm^2"
+            )
+            self.assertLess(
+                total_all_ov45, 36.0, f"{mf_path.name} total >45 deg overhang (incl. 4x M1.6 bridges) {total_all_ov45:.2f} >= 36.0 mm^2"
+            )
             self.assertGreaterEqual(zero_ov_count, len(mesh_objs) - 3, f"{mf_path.name}: expected >= N-3 zero-overhang meshes")
 
     def test_review_pack_pdfs_pngs_and_render_present(self):
         for rname in (
             "05_dummy_pcb_and_dryfit_plate.png",
             "06_all_in_one_x1c_ams_plate_preview.png",
+            "07_fdm_printability_overhang_audit.png",
         ):
             rp = RENDER_DIR / rname
             self.assertTrue(rp.exists() and rp.stat().st_size > 100_000, f"Missing/small render: {rp}")

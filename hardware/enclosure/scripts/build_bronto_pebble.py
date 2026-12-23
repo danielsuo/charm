@@ -1532,17 +1532,24 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
         front_shell = fuse_connected(front_shell, tab, f"{fname}_tab", min_gain_mm3=5.0)
         front_shell = cut_clean(front_shell, bore, f"{fname}_insert_bore", require_cut=True)
 
-        # ENC-02 mating D4.66 mm dowel socket + D1.85 mm screw clearance + D3.60 mm pan-head counterbore
-        # w/ 43.0-deg self-supporting conical transition (R=1.80 @ Z=9.40 -> R=0.925 @ Z=8.48):
-        #   - 0.00 mm^2 >45-deg counterbore overhang (zero support ever enters an M1.6 screw pocket!)
-        #   - At Z=9.22 (screw head bottom, R=1.60), cone radius is 1.629 mm > 1.600 mm -> 0.000 mm^3 collision & exact Z=9.20 seat!
+        # ENC-02 mating D4.66 mm dowel socket + D1.85 mm screw clearance + D3.60 mm FLAT-SHOULDER pan-head counterbore
+        # at Z = 9.20 mm using the standard zero-support FDM 2-layer sequential stepped bridge:
+        #   - Z=[9.20..14.00] (Z_bed=[0.00..4.80]): open D3.60 mm counterbore -> TRUE FLAT 90-deg bearing shoulder at
+        #     Z = 9.20 mm for McMaster 92000A004 flat-underside pan head (ISO 7045 d_k=2.90..3.20 mm; zero hoop wedging!)
+        #   - Z=[8.96..9.20]  (Z_bed=[4.80..5.04], 2 layers): 3.60 x 1.85 mm straight-bridged slot (<= 1.85 mm span!)
+        #   - Z=[8.72..8.96]  (Z_bed=[5.04..5.28], 2 layers): 1.85 x 1.85 mm orthogonal bridge square (<= 1.85 mm span!)
+        #   - Z=[6.20..8.72]  (Z_bed=[5.28..7.80]): open D1.85 mm screw clearance bore (zero supports, zero punch-through!)
         sock = cyl_z(fx, fy, M16_SOCK_R, SPLIT_Z - 0.05, M16_TAB_Z_TOP + 0.10)
-        clr = cyl_z(fx, fy, M16_CLEAR_R, M16_TAB_Z_TOP, 8.50)
+        clr = cyl_z(fx, fy, M16_CLEAR_R, M16_TAB_Z_TOP, 8.74)
+        step1_slot = single_solid(
+            box_at(fx - M16_CBORE_R, fy - M16_CLEAR_R, 8.96, fx + M16_CBORE_R, fy + M16_CLEAR_R, 9.22)
+            & cyl_z(fx, fy, M16_CBORE_R, 8.95, 9.23),
+            f"{fname}_step1_slot",
+        )
+        step2_sq = box_at(fx - M16_CLEAR_R, fy - M16_CLEAR_R, 8.72, fx + M16_CLEAR_R, fy + M16_CLEAR_R, 8.98)
         cbore = single_solid(
-            cyl_z(fx, fy, M16_CBORE_R, 9.40, M16_BOSS_Z[1] + 0.50).fuse(
-                cone_z(fx, fy, M16_CLEAR_R, M16_CBORE_R, 8.48, 9.42)
-            ),
-            f"{fname}_cbore_cone",
+            cyl_z(fx, fy, M16_CBORE_R, M16_CBORE_Z, M16_BOSS_Z[1] + 0.50).fuse(step1_slot).fuse(step2_sq),
+            f"{fname}_cbore_stepped_bridge",
         )
         rear_shell = cut_clean(rear_shell, sock, f"{fname}_sock", require_cut=True)
         rear_shell = cut_clean(rear_shell, clr, f"{fname}_clear", require_cut=True)
@@ -1621,23 +1628,32 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
         "cam_baffle",
     )
 
-    # ENC-07/08/09 Captive Side Tactile Button Caps (closes ME-13 + R1 P0 + Rev A.1e 0.00 mm^2 FDM overhang):
-    #   - Coplanar Y_min flat face across BOTH cap_pill & cap_flange so rotating +90 deg around X lays the entire
-    #     L-section dead-flat on Z_bed=0.00 (0.00 mm^2 overhang + continuous in-plane XY filament loops across neck!).
-    #   - cap_pill X=[36.68..38.45] (1.77 mm solid), Z=[5.60..7.30] (+0.06 mm pre-gap to X=36.62 EVQP7C01P stem)
-    #   - cap_flange X=[36.06..36.92] (0.86 mm >= 0.80 mm solid X!), Z=[6.68..8.30] (+0.14 mm above SW1/2/4 body
-    #     Z=6.54 & +1.51 mm above PCB Z=5.17) -> 0.59 mm full unobstructed -X stem compression!
+    # ENC-07/08/09 Captive Side Tactile Button Caps (closes ME-13 + R1 P0 + R2 P1-2 no-brim ASA bed adhesion):
+    #   - Prints -Z-down (rx=0, ry=0, Z=5.60 dead-flat on Z_bed=0.00, H=2.70 mm, AR=0.79..0.90 < 1.0!):
+    #     full solid 1.97 x (3.40/3.20/3.00) mm rectangular base = 6.70 / 6.30 / 5.91 mm^2 raw bed contact
+    #     (>= 4.77 mm^2 post-0.12-mm elephant-foot, >= 1.73 mm min width = 4 full extrusion loops -> rock-solid no-brim!).
+    #   - cap_pill X=[36.68..38.65] (1.97 mm solid, +0.85 mm proud < ENC-10 0.90 mm), Z=[5.60..7.30] (+0.06 mm pre-gap
+    #     to X=36.62 EVQP7C01P stem); top +Z outer edge chamfered 0.30 mm while -Z bed base stays full-width flat.
+    #   - cap_flange X=[36.06..36.92] (0.86 mm >= 0.80 mm solid X), Z=[7.30..8.30] (+0.85 mm positive +Z retention above
+    #     Z_slot_top=7.45) joined by a 43.65-deg self-supporting underside ramp (Z=6.65..7.30, dx=0.62/dz=0.65 -> 0.00 mm^2
+    #     >45-deg overhang, staying +0.11 mm above SW1/2/4 body Z=6.54 across full 0.59 mm -X stem compression!).
     btn_parts: dict[str, tuple[bd.Solid, str, int, bool]] = {}
     for bname, _, sy, blen, fpad, bcol, slot in btn_defs:
-        cap_pill = box_at(36.68, sy - 0.5 * blen, 5.60, CORE_X2 + 0.65, sy + 0.5 * blen, 7.30)
-        press_edges = [
+        cap_pill = box_at(36.68, sy - 0.5 * blen, 5.60, CORE_X2 + 0.85, sy + 0.5 * blen, 7.30)
+        top_press_edges = [
             e for e in cap_pill.edges()
-            if e.center().X > CORE_X2 + 0.60 and abs(e.center().Y - sy) < 0.05
+            if e.center().X > CORE_X2 + 0.80 and e.center().Z > 7.00 and abs(e.center().Y - sy) < 0.05
         ]
-        cap_pill = single_solid(cap_pill.chamfer(0.30, None, press_edges), f"{bname}_pill")
+        cap_pill = single_solid(cap_pill.chamfer(0.30, None, top_press_edges), f"{bname}_pill")
         fhalf = round(0.5 * blen + fpad, 3)
-        cap_flange = box_at(36.06, sy - fhalf, 6.68, 36.92, sy + fhalf, 8.30)
-        btn_solid = single_solid(cap_pill.fuse(cap_flange), bname)
+        cap_flange = box_at(36.06, sy - fhalf, 7.30, 36.92, sy + fhalf, 8.30)
+        with bd.BuildPart() as _bp_bramp:
+            pl_r = bd.Plane(origin=(0.0, sy + fhalf, 0.0), x_dir=(1, 0, 0), z_dir=(0, -1, 0))
+            with bd.BuildSketch(pl_r):
+                bd.Polygon([(36.68, 6.65), (36.92, 6.65), (36.92, 7.32), (36.06, 7.32), (36.06, 7.30)], align=None)
+            bd.extrude(amount=2.0 * fhalf)
+        flange_ramp = single_solid(_bp_bramp.part, f"{bname}_ramp")
+        btn_solid = single_solid(cap_pill.fuse(cap_flange).fuse(flange_ramp), bname)
         btn_parts[bname] = (btn_solid, bcol, slot, True)
 
     # ENC-10 Captive Full-Shutter SW3 3-Pos Privacy Slider Cap (closes ME-02 + P2-4 + Rev A.1d +/-1.93 mm drive):

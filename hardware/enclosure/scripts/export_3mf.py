@@ -164,13 +164,14 @@ def build_3mf():
     )
 
     # --- Plate Placement 4: Small Trim, Baffle & Captive Button/Slider Parts ---
-    # SW1/SW2/SW4 rotate +90 deg around X so their coplanar Y_min L-section rests dead-flat on Z=0.00 (0.00 mm^2 overhang!).
+    # SW1/SW2/SW4 print -Z-down (rx=0, ry=0) on their full solid 1.97 x (3.40/3.20/3.00) mm base (H=2.70 mm, AR<0.90,
+    # 0.00 mm^2 overhang via 43.65-deg flange ramp, rock-solid no-brim ASA bed contact!).
     # SW3 rotates -90 deg around Y so its wide keeper rests flat on Z=0.00 with 43 deg chamfered fork socket.
     small_parts = [
         ("06_cam_inner_baffle_black",     86.0, 174.0,  0.0,   0.0),
-        ("07_btn_sw1_talk_cream",        106.0, 174.0, 90.0,   0.0),
-        ("08_btn_sw2_snap_terracotta",   124.0, 174.0, 90.0,   0.0),
-        ("09_btn_sw4_pwr_terracotta",    142.0, 174.0, 90.0,   0.0),
+        ("07_btn_sw1_talk_cream",        106.0, 174.0,  0.0,   0.0),
+        ("08_btn_sw2_snap_terracotta",   124.0, 174.0,  0.0,   0.0),
+        ("09_btn_sw4_pwr_terracotta",    142.0, 174.0,  0.0,   0.0),
         ("10_slider_sw3_privacy_sienna", 162.0, 174.0,  0.0, -90.0),
     ]
     for pname, tx, ty, rx, ry in small_parts:

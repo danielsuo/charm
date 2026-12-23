@@ -42,7 +42,7 @@ All McMaster-Carr catalog numbers below were verified against live `mcmaster.com
 ## 3. Complete Rev A.1d Slim Option B Unit Enclosure Roll-Up & Total Device Mass Budget
 
 - **Total Enclosure Cost (excl. optional `HW-08` lanyard):** **`$3.95`** (`N=1` in-house X1C ASA; **`$4.70`** incl. `HW-08`) · **`$6.47`** (`N=1` JLCPCB SLA) · **`$2.65`** (`N=10` X1C ASA) · **`$7.59`** (`N=100` commercial MJF PA12).
-- **Total Assembled Device Mass (excl. optional `2.20 g` lanyard):** **`31.6 g`** (`8.98 g` printed ASA + `1.20 g` `HW-01..HW-07` + **`7.1 g` `BT1` `EEMB LP402535-PCM` `320 mAh`** + `5.8 g` `DISP1` `DO0180FMST08` + `6.3 g` populated 8L Rev A.1e PCBA + `0.7 g` `SPK1` + `0.6 g` `M1` `LD0832AA-0099F` + `0.5 g` `CAM1` `OV5640-FF` + `0.3 g` `B2` `BW4GFNX39-15B1` + `RT1`/leads) — `-2.0 g` lighter and `-1.80 mm` slimmer than Rev A.1 baseline.
+- **Total Assembled Device Mass (excl. optional `2.20 g` lanyard):** **`31.6 g`** (`8.98 g` printed ASA + `1.20 g` `HW-01..HW-07` + **`7.1 g` `BT1` `EEMB LP402535-PCM` `320 mAh`** + `5.8 g` `DISP1` `DO0180FMST08` + `6.3 g` populated 8L Rev A.1d PCBA + `0.7 g` `SPK1` + `0.6 g` `M1` `LD0832AA-0099F` + `0.5 g` `CAM1` `OV5640-FF` + `0.3 g` `B2` `BW4GFNX39-15B1` + `RT1`/leads) — `-2.0 g` lighter and `-1.80 mm` slimmer than Rev A.1 baseline.
 
 ## 4. 4-Slot AMS RF-Safe Neat-ASA Filament Palette & Single-Plate `.3mf` Assignment
 
