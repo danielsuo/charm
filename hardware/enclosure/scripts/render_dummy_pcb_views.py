@@ -177,28 +177,25 @@ def render_all_in_one_plate_sheet(all_in_one_3mf: pathlib.Path, manifest: dict):
 
     draw.text(
         (24, 14),
-        "CHARM REV A.1d SLIM B — ALL-IN-ONE SINGLE-PLATE BAMBU X1C + 4-SLOT AMS (.3mf)",
+        "CHARM REV A.1e SLIM B — ZERO-SUPPORT SINGLE-PLATE FITMENT DEMO (BAMBU X1C, AMS SLOT 4)",
         fill=(248, 246, 242), font=f_title,
     )
     draw.text(
         (24, 52),
-        f"charm_rev_a_all_in_one_x1c_ams.3mf  |  13/13 Printable STLs (10 Build Items) on Plate 1  |  "
-        f"Z_min = 0.000 mm  |  Min XY Gap = {min_gap:.2f} mm (5 mm Brim-Safe)  |  0.12 / 0.12 mm  |  4x Neat ASA (260/100/50 C)  |  17.52 g",
+        f"charm_rev_a_all_in_one_x1c_ams.3mf  |  14/14 Zero-Support STLs (11 Build Items) on Plate 1  |  "
+        f"Z_min = 0.000 mm  |  Min XY Gap = {min_gap:.2f} mm  |  Single-Color AMS Slot 4  |  0 Supports / 0 Brim / 0 Skirt / 0 Prime Tower",
         fill=(198, 204, 214), font=f_sub,
     )
 
-    # Legend swatches in top-right of banner
+    # Legend swatch in top-right of banner (single-color Slot 4 fitment demo)
     legend = [
-        ("S1 Terracotta", (222, 112, 54)),
-        ("S2 Cream", (245, 203, 160)),
-        ("S3 Sienna", (166, 72, 29)),
-        ("S4 Black", (46, 52, 60)),
+        ("Slot 4 Only (All 14 Meshes)", (46, 52, 60)),
     ]
-    lx = W - 540
+    lx = W - 260
     for txt, rgb in legend:
         draw.rounded_rectangle([lx, 18, lx + 18, 36], radius=4, fill=rgb, outline=(220, 224, 230), width=1)
         draw.text((lx + 24, 19), txt, fill=(238, 240, 244), font=f_sm)
-        lx += 132
+        lx += 220
 
     # --- Left Panel: Labeled 1:1 Top-Down 256 x 256 mm X1C Bed Map ---
     lp_x, lp_y, lp_w, lp_h = 24, 112, 916, 876
@@ -206,7 +203,7 @@ def render_all_in_one_plate_sheet(all_in_one_3mf: pathlib.Path, manifest: dict):
     draw.rectangle([lp_x, lp_y, lp_x + lp_w, lp_y + 38], fill=(38, 43, 52))
     draw.text(
         (lp_x + 14, lp_y + 10),
-        "1. Top-Down 256 x 256 mm X1C Bed Map (.3mf Meshes + 5 mm Brim & Exclusions)",
+        "1. Top-Down 256 x 256 mm X1C Bed Map (14 Zero-Support Meshes, Slot 4, No Brim/Tower)",
         fill=(246, 244, 240), font=f_hdr,
     )
 
@@ -242,17 +239,8 @@ def render_all_in_one_plate_sheet(all_in_one_3mf: pathlib.Path, manifest: dict):
     draw.rectangle([p_cut_tl, p_cut_br], fill=(224, 152, 152), outline=(186, 56, 56), width=2)
     draw.text((bx0 + 62, p_strip_tl[1] + 28), "X1C Front Cutter (X<18,Y<28) & Lidar / Purge Strip (Y<28) — CLEAR", fill=(132, 34, 34), font=f_sm)
 
-    # Rear-right Prime Tower (20 x 20 mm @ (222, 222)) + 5 mm brim ([207, 237]^2)
-    ptb_tl, ptb_br = b2p(207, 237), b2p(237, 207)
-    draw.rectangle([ptb_tl, ptb_br], fill=(208, 224, 246), outline=(88, 136, 204), width=1)
-    pt_tl, pt_br = b2p(212, 232), b2p(232, 212)
-    draw.rectangle([pt_tl, pt_br], fill=(74, 122, 188), outline=(36, 72, 132), width=2)
-    draw.text((ptb_tl[0] - 28, ptb_br[1] + 6), "Prime Tower (222,222)\n20x20 + 5mm brim", fill=(36, 72, 132), font=f_xs)
-
-    # Draw 5 mm brim envelopes around each build item first
-    for _, _, (x1, y1, x2, y2), _ in items:
-        btl, bbr = b2p(x1 - 5.0, y2 + 5.0), b2p(x2 + 5.0, y1 - 5.0)
-        draw.rectangle([btl, bbr], outline=(130, 140, 154), width=1)
+    # Zero prime tower & zero brim (single-color Slot 4 zero-support fitment demo)
+    draw.text((bx0 + bed_px - 220, by0 + 14), "0 Prime Tower (Single-Color Slot 4)\n0 Supports / 0 Brim / 0 Skirt / 0 Raft", fill=(42, 92, 54), font=f_xs)
 
     # Rasterize top-down exact .3mf triangles directly onto bed map (sorted by Z so top faces show cleanly)
     for _, _, _, mlist in items:
@@ -278,18 +266,19 @@ def render_all_in_one_plate_sheet(all_in_one_3mf: pathlib.Path, manifest: dict):
             pts = [b2p(float(tri_v[k, 0]), float(tri_v[k, 1])) for k in range(3)]
             draw.polygon(pts, fill=fill_c)
 
-    # Crisp non-overlapping callout labels for all 10 build items
+    # Crisp non-overlapping callout labels for all 11 build items (14 meshes, all Slot 4)
     label_specs = {
-        "Bronto_Pebble_Rear_Shell_AMS_Assembly": ("ENC-02..05 Rear AMS (S1/2/3)", (89.0, 34.0)),
-        "01_front_shell_terracotta": ("ENC-01 Front Shell (S1)", (158.0, 34.0)),
-        "06_cam_inner_baffle_black": ("ENC-06 (S4)", (76.0, 114.5)),
-        "07_btn_sw1_talk_cream": ("ENC-07 (S2)", (98.0, 141.5)),
-        "08_btn_sw2_snap_terracotta": ("ENC-08 (S1)", (118.0, 114.5)),
-        "09_btn_sw4_pwr_terracotta": ("ENC-09 (S1)", (138.0, 141.5)),
-        "10_slider_sw3_privacy_sienna": ("ENC-10 (S3)", (168.0, 114.5)),
-        "charm_rev_a_dummy_pcb": ("Dummy PCB 2-Sided (S4)", (68.0, 217.5)),
-        "charm_rev_a_dummy_pcb_bcu_flat": ("B.Cu Flat (S4)", (120.0, 217.5)),
-        "charm_rev_a_dummy_pcb_bare_shim": ("1.0mm Shim (S4)", (172.0, 217.5)),
+        "Bronto_Pebble_Rear_Shell_AMS_Assembly": ("ENC-02..05 Rear Shell (S4)", (62.0, 34.0)),
+        "01_front_shell_terracotta": ("ENC-01 Front Mid-Frame (S4)", (126.0, 34.0)),
+        "11_front_bezel_frame_terracotta": ("ENC-11 Bezel Frame (S4)", (185.0, 38.0)),
+        "06_cam_inner_baffle_black": ("ENC-06 (S4)", (66.0, 118.0)),
+        "07_btn_sw1_talk_cream": ("ENC-07 L-flat", (92.0, 144.0)),
+        "08_btn_sw2_snap_terracotta": ("ENC-08 L-flat", (114.0, 118.0)),
+        "09_btn_sw4_pwr_terracotta": ("ENC-09 L-flat", (136.0, 144.0)),
+        "10_slider_sw3_privacy_sienna": ("ENC-10 SW3 (S4)", (166.0, 118.0)),
+        "charm_rev_a_dummy_pcb_fcu_half": ("Dummy PCB F.Cu Half (S4)", (64.0, 224.0)),
+        "charm_rev_a_dummy_pcb_bcu_half": ("Dummy PCB B.Cu Half (S4)", (122.0, 224.0)),
+        "charm_rev_a_dummy_pcb_bare_shim": ("1.0mm Bare Shim (S4)", (180.0, 224.0)),
     }
     for iname, _, (x1, y1, x2, y2), _ in items:
         if iname not in label_specs:
@@ -328,9 +317,9 @@ def render_all_in_one_plate_sheet(all_in_one_3mf: pathlib.Path, manifest: dict):
     # Footer summary inside right panel
     draw.text(
         (rp_x + 16, rp_y + rp_h - 76),
-        "AMS Material Compatibility: 4/4 slots uniform Neat RF-Safe ASA (0% CF/GF) — 260 C nozzle / 100 C bed / 50 C chamber\n"
-        "Zero PLA/PETG bed-temp mismatch | Dummy PCB gauges use Slot 4 Black ASA (matched 99.5% XY shrink for true dry-fit)\n"
-        "Supports: snug build-plate-only (exterior S1..S4 bosses, SW lanyard lug, full 2-sided Dummy PCB slab; 0 internal supports)",
+        "Single-Color Fitment Demo: ALL 14/14 meshes mapped to AMS Slot 4 (zero swaps, enable_prime_tower=0)\n"
+        "100% Zero-Support FDM: enable_support=0 | brim_type=no_brim | skirt_loops=0 | raft_layers=0 | 0.12 / 0.12 mm\n"
+        "Overhangs >45 deg reduced 99.77% (2,052.5 -> 4.80 mm^2 total; 11/14 meshes 0.00 mm^2); 0 / 14,568 B-Rep collisions",
         fill=(56, 62, 74), font=f_sm,
     )
 
@@ -349,36 +338,36 @@ def main():
     verify_plate_no_xy_overlap(combined_3mf, min_gap_mm=12.0)
     render_all_in_one_plate_sheet(all_in_one_3mf, manifest)
 
-    dummy_mesh = trimesh.load_mesh(str(EXPORTS_DIR / "charm_rev_a_dummy_pcb.stl"), force="mesh")
-    dc = 0.5 * (dummy_mesh.bounds[0] + dummy_mesh.bounds[1])
+    bcu_mesh = trimesh.load_mesh(str(EXPORTS_DIR / "charm_rev_a_dummy_pcb_bcu_half.stl"), force="mesh")
+    fcu_mesh = trimesh.load_mesh(str(EXPORTS_DIR / "charm_rev_a_dummy_pcb_fcu_half.stl"), force="mesh")
+    bc = 0.5 * (bcu_mesh.bounds[0] + bcu_mesh.bounds[1])
+    fc = 0.5 * (fcu_mesh.bounds[0] + fcu_mesh.bounds[1])
 
-    # Panel 1: Dummy PCB B.Cu (Rear/Tall Components) Isometric
+    # Panel 1: Zero-Support Flat Dummy PCB B.Cu Half (0.00 mm^2 overhang, 1,763 mm^2 PEI contact)
     p1 = render_meshes(
-        [(dummy_mesh, PCB_GREEN)],
+        [(bcu_mesh, PCB_GREEN)],
         width=820, height=620,
-        eye=(dc[0] + 58.0, dc[1] + 44.0, dc[2] + 52.0),
-        target=tuple(dc),
+        eye=(bc[0] + 58.0, bc[1] + 44.0, bc[2] + 52.0),
+        target=tuple(bc),
         up=(0.0, -1.0, 0.0),
         ssaa=2, pad=0.08,
     )
 
-    # Panel 2: Dummy PCB F.Cu (Display Side + Open MK1 Acoustic Port + CAM1 Cutout) Isometric
+    # Panel 2: Zero-Support Flat Dummy PCB F.Cu Half (0.00 mm^2 overhang, 1,759 mm^2 PEI contact)
     p2 = render_meshes(
-        [(dummy_mesh, PCB_GREEN)],
+        [(fcu_mesh, PCB_GREEN)],
         width=820, height=620,
-        eye=(dc[0] - 58.0, dc[1] + 44.0, dc[2] - 54.0),
-        target=tuple(dc),
+        eye=(fc[0] + 58.0, fc[1] + 44.0, fc[2] + 52.0),
+        target=tuple(fc),
         up=(0.0, -1.0, 0.0),
         ssaa=2, pad=0.08,
     )
 
-    # Panel 3: Dry-Fit Verification — Dummy PCB seated inside Rev A.1 Rear Shell (translucent terracotta)
-    # Transform dummy_mesh back into enclosure coordinates (substrate Z=[3.95..4.95], X_min=1.25, Y_min=1.25)
-    dummy_encl = dummy_mesh.copy()
-    # F.Cu max height is 1.15 mm -> Z_min_encl = 3.95 - 1.15 = 2.80 mm
-    dummy_encl.apply_translation([1.25 - float(dummy_encl.bounds[0][0]),
-                                  1.25 - float(dummy_encl.bounds[0][1]),
-                                  2.80 - float(dummy_encl.bounds[0][2])])
+    # Panel 3: Dry-Fit Verification — Mated Dummy PCB B.Cu + F.Cu halves seated inside Rev A.1e Rear Shell
+    bcu_encl = bcu_mesh.copy()
+    bcu_encl.apply_translation([1.25 - float(bcu_encl.bounds[0][0]),
+                                1.25 - float(bcu_encl.bounds[0][1]),
+                                4.67 - float(bcu_encl.bounds[0][2])])
     rear_shell = trimesh.load_mesh(str(CAD_DIR / "stl" / "02_rear_shell_terracotta.stl"), force="mesh")
     btn_parts = [
         (trimesh.load_mesh(str(CAD_DIR / "stl" / "07_btn_sw1_talk_cream.stl"), force="mesh"), (245, 203, 160, 255)),
@@ -386,7 +375,7 @@ def main():
         (trimesh.load_mesh(str(CAD_DIR / "stl" / "09_btn_sw4_pwr_terracotta.stl"), force="mesh"), (222, 112, 54, 255)),
         (trimesh.load_mesh(str(CAD_DIR / "stl" / "10_slider_sw3_privacy_sienna.stl"), force="mesh"), (166, 72, 29, 255)),
     ]
-    dryfit_list = [(dummy_encl, PCB_GREEN)] + btn_parts + [(rear_shell, (222, 112, 54, 105))]
+    dryfit_list = [(bcu_encl, PCB_GREEN)] + btn_parts + [(rear_shell, (222, 112, 54, 105))]
     p3 = render_meshes(
         dryfit_list,
         width=820, height=620,
@@ -421,31 +410,30 @@ def main():
     canvas = Image.new("RGB", (W, H), (249, 248, 246))
     draw = ImageDraw.Draw(canvas)
 
-    f_title = get_font(28, bold=True)
+    f_title = get_font(24, bold=True)
     f_sub = get_font(16, bold=False)
     f_lbl = get_font(15, bold=True)
     f_ftr = get_font(14, bold=False)
 
     draw.text(
         (PAD, 18),
-        "Charm Rev A.1d (Slim B) — 1:1 Printable Dummy PCB (35.10x52.50x1.00 mm, 0 NFC) & Dry-Fit Plate",
+        "Charm Rev A.1e (Slim B) — 100% Zero-Support Split Dummy PCB (35.10x52.50x1.00 mm) & Slot-4 Fitment Plate",
         fill=(24, 28, 36), font=f_title,
     )
-    st_full = manifest["stls"]["charm_rev_a_dummy_pcb"]
     col = manifest["brep_collisions"]
     draw.text(
         (PAD, 54),
-        f"Exact Rev A.1d Outline: 35.10 x 52.50 x 1.00 mm (R=1.00)  |  {manifest['component_envelopes_count']} Envelopes (0 NFC)  |  "
+        f"Exact Rev A.1e Outline: 35.10 x 52.50 x 1.00 mm (R=1.00)  |  {manifest['component_envelopes_count']} Envelopes (0 NFC)  |  "
         f"0 / {col['concept_a_shell_solids_checked']} Shell & 0 / {col['offboard_modules_checked']} Off-Board Collisions (0.000 mm^3)  |  "
-        f"Z=0 Bed Contact: 280 (U3) / 1751 / 1697 mm^2",
+        f"Z=0 Bed Contact: 1759 (F.Cu) / 1763 (B.Cu) / 1697 (Shim) mm^2",
         fill=(72, 82, 96), font=f_sub,
     )
 
     panels = [
         (p1, "A. Dummy PCB B.Cu — J1 USB-C, U3 EG800Q, C9/R_ISO1/C13, J6/J8, J_BT1, SPK1/M1 Lands, SW1-4"),
         (p2, "B. Dummy PCB F.Cu — J4 AMOLED B2B, U1, U_EMMC1, U5, U34/U35/FB2, ANT2 W3008, MK1 Port"),
-        (p3, "C. Rev A.1d Slim B Dry-Fit — Dummy PCB in 38.0x55.4x14.0 Shell (0.000 mm^3 Overlap)"),
-        (p4, "D. All-in-One X1C 4-Slot AMS Plate (.3mf, 13 Meshes @ Z=0, >=15.8 mm Gap)"),
+        (p3, "C. Rev A.1e Slim B Dry-Fit — Split Dummy PCB in 38.0x55.4x14.0 Shell (0.000 mm^3 Overlap)"),
+        (p4, "D. Zero-Support Slot-4 Fitment Demo Plate (.3mf, 14 Meshes @ Z=0, >=18.5 mm Gap)"),
     ]
     for idx, (im, label) in enumerate(panels):
         col_i = idx % 2
@@ -459,7 +447,7 @@ def main():
     draw.text(
         (PAD, H - FTR + 14),
         "Exports: hardware/enclosure/exports/{charm_rev_a_all_in_one_x1c_ams.3mf, charm_rev_a_dryfit_x1c_ams.3mf, "
-        "charm_rev_a_dummy_pcb_x1c.3mf, charm_rev_a_dummy_pcb*.stl}  |  All-in-One ASA: 17.52 g",
+        "charm_rev_a_dummy_pcb_x1c.3mf, charm_rev_a_dummy_pcb*.stl}  |  Single-Color AMS Slot 4 (0 Supports, 0 Brim, 0 Tower)",
         fill=(84, 92, 104), font=f_ftr,
     )
 

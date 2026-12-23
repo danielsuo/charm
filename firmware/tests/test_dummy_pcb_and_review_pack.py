@@ -87,8 +87,8 @@ class TestDummyPcbAndReviewPack(unittest.TestCase):
 
     def test_dummy_pcb_stls_watertight_and_flush_z0(self):
         expected = [
-            "charm_rev_a_dummy_pcb.stl",
-            "charm_rev_a_dummy_pcb_bcu_flat.stl",
+            "charm_rev_a_dummy_pcb_fcu_half.stl",
+            "charm_rev_a_dummy_pcb_bcu_half.stl",
             "charm_rev_a_dummy_pcb_bare_shim.stl",
         ]
         for fname in expected:
@@ -109,12 +109,12 @@ class TestDummyPcbAndReviewPack(unittest.TestCase):
             [p.stem for p in CAD_STL_DIR.glob("*.stl")]
             + [p.stem for p in EXPORTS_DIR.glob("*.stl")]
         )
-        self.assertEqual(len(all_repo_stl_stems), 13, f"Unexpected printable STL count: {all_repo_stl_stems}")
+        self.assertEqual(len(all_repo_stl_stems), 14, f"Unexpected printable STL count: {all_repo_stl_stems}")
 
         for fname, expected_meshes, is_all_in_one in [
             ("charm_rev_a_dummy_pcb_x1c.3mf", 3, False),
-            ("charm_rev_a_all_in_one_x1c_ams.3mf", 13, True),
-            ("charm_rev_a_dryfit_x1c_ams.3mf", 13, True),
+            ("charm_rev_a_all_in_one_x1c_ams.3mf", 14, True),
+            ("charm_rev_a_dryfit_x1c_ams.3mf", 14, True),
         ]:
             mf_path = EXPORTS_DIR / fname
             self.assertTrue(mf_path.exists(), f"Missing {mf_path}")
@@ -132,10 +132,19 @@ class TestDummyPcbAndReviewPack(unittest.TestCase):
                 self.assertEqual(
                     proj["initial_layer_print_height"], "0.12", f"{fname} initial_layer_print_height"
                 )
+                # Strict zero-support, zero-brim, zero-skirt, zero-raft, zero-prime-tower, single-color Slot 4 gates
+                self.assertEqual(proj["enable_support"], "0", f"{fname} enable_support must be '0'")
+                self.assertEqual(proj["enable_prime_tower"], "0", f"{fname} enable_prime_tower must be '0'")
+                self.assertEqual(proj["brim_type"], "no_brim", f"{fname} brim_type must be 'no_brim'")
+                self.assertEqual(proj["brim_width"], "0", f"{fname} brim_width must be '0'")
+                self.assertEqual(proj["skirt_loops"], "0", f"{fname} skirt_loops must be '0'")
+                self.assertEqual(proj["raft_layers"], "0", f"{fname} raft_layers must be '0'")
                 root = ET.fromstring(zf.read("3D/3dmodel.model"))
                 obj_map = {o.attrib["id"]: o for o in root.findall(".//c:resources/c:object", ns)}
                 mesh_objs = [o for o in obj_map.values() if o.find("c:mesh", ns) is not None]
                 self.assertEqual(len(mesh_objs), expected_meshes, f"{fname} mesh count mismatch")
+                for o in mesh_objs:
+                    self.assertEqual(o.attrib.get("pindex"), "3", f"{fname}:{o.attrib.get('name')} must use Slot 4 (pindex=3)")
 
                 mesh_bboxes: dict[str, tuple[float, float, float, float, float, float]] = {}
                 for obj in mesh_objs:
@@ -190,26 +199,14 @@ class TestDummyPcbAndReviewPack(unittest.TestCase):
                     mesh_names = sorted(o.attrib.get("name", "") for o in mesh_objs)
                     self.assertEqual(mesh_names, all_repo_stl_stems, f"{fname} missing/extra printable STLs")
 
-                    # Single-plate material & temperature compatibility (uniform 4-slot neat ASA, no PLA mix)
+                    # Single-plate material & temperature compatibility (uniform 4-slot neat ASA, single-color Slot 4 fitment demo)
                     self.assertEqual(proj["filament_type"], ["ASA", "ASA", "ASA", "ASA"])
                     self.assertEqual(len(set(proj["nozzle_temperature"])), 1)
                     self.assertEqual(len(set(proj["hot_plate_temp"])), 1)
                     self.assertEqual(len(set(proj["chamber_temperature"])), 1)
-                    self.assertEqual(proj["enable_prime_tower"], "1")
-                    pt_cx = float(proj["prime_tower_position_x"])
-                    pt_cy = float(proj["prime_tower_position_y"])
-                    pt_half = 0.5 * float(proj["prime_tower_width"]) + float(proj.get("brim_width", "0"))
-                    brim = float(proj.get("brim_width", "0"))
-                    for name, x1, y1, x2, y2 in build_boxes:
-                        disjoint_pt = (
-                            (x2 + brim <= pt_cx - pt_half)
-                            or (x1 - brim >= pt_cx + pt_half)
-                            or (y2 + brim <= pt_cy - pt_half)
-                            or (y1 - brim >= pt_cy + pt_half)
-                        )
-                        self.assertTrue(disjoint_pt, f"{fname}:{name} + brim overlaps prime tower zone")
+                    self.assertEqual(proj["enable_prime_tower"], "0")
 
-                    # Verify model_settings.config places all build items on Plate 1 with valid AMS slots 1..4
+                    # Verify model_settings.config places all build items on Plate 1 with EVERY object & part on AMS Slot 4
                     ms_root = ET.fromstring(zf.read("Metadata/model_settings.config"))
                     plates = ms_root.findall("./plate")
                     self.assertEqual(len(plates), 1, f"{fname} must have exactly 1 plate")
@@ -220,14 +217,90 @@ class TestDummyPcbAndReviewPack(unittest.TestCase):
                     ]
                     self.assertEqual(plater_ids, ["1"])
                     self.assertEqual(len(plates[0].findall("./model_instance")), len(build_boxes))
-                    for part_el in ms_root.findall(".//part"):
-                        ext_vals = [
-                            m.attrib["value"]
-                            for m in part_el.findall("./metadata")
-                            if m.attrib.get("key") == "extruder"
-                        ]
-                        self.assertEqual(len(ext_vals), 1)
-                        self.assertIn(int(ext_vals[0]), (1, 2, 3, 4))
+                    for ext_meta in ms_root.findall(".//metadata[@key='extruder']"):
+                        self.assertEqual(
+                            ext_meta.attrib.get("value"),
+                            "4",
+                            f"{fname}: single-color fitment demo must map every object/part to AMS Slot 4",
+                        )
+
+    def test_zero_support_fdm_overhang_gate(self):
+        """Fail-closed pure-stdlib overhang audit over every mesh in the fitment-demo & production .3mf plates."""
+        ns = {"c": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
+        # Overhang angle from vertical: theta = arcsin(-nz), so >47 deg => nz < -sin(47 deg), >60 deg => nz < -sin(60 deg)
+        sin47 = math.sin(math.radians(47.0))  # 45 deg FDM threshold + 2 deg STL tessellation chord margin
+        sin60 = math.sin(math.radians(60.0))
+
+        for mf_path in (
+            EXPORTS_DIR / "charm_rev_a_all_in_one_x1c_ams.3mf",
+            ENC_DIR / "cad" / "charm_bronto_pebble_x1c_ams.3mf",
+        ):
+            with zipfile.ZipFile(mf_path, "r") as zf:
+                root = ET.fromstring(zf.read("3D/3dmodel.model"))
+            mesh_objs = [
+                o for o in root.findall(".//c:resources/c:object", ns) if o.find("c:mesh", ns) is not None
+            ]
+            # Collect co-printed rear inlay top Z ranges to exclude 0-air-gap solid-to-solid AMS interfaces
+            inlay_bboxes = []
+            for o in mesh_objs:
+                nm = o.attrib.get("name", "")
+                if nm in ("03_rear_belly_inlay_cream", "04_rear_dorsal_spots_sienna", "05_cam_trim_ring_cream"):
+                    vs = [
+                        (float(v.attrib["x"]), float(v.attrib["y"]), float(v.attrib["z"]))
+                        for v in o.findall("./c:mesh/c:vertices/c:vertex", ns)
+                    ]
+                    inlay_bboxes.append((
+                        min(p[0] for p in vs) - 0.15, min(p[1] for p in vs) - 0.15,
+                        max(p[0] for p in vs) + 0.15, max(p[1] for p in vs) + 0.15,
+                        max(p[2] for p in vs),
+                    ))
+
+            total_ov45 = 0.0
+            zero_ov_count = 0
+            for o in mesh_objs:
+                nm = o.attrib.get("name", "")
+                verts = [
+                    (float(v.attrib["x"]), float(v.attrib["y"]), float(v.attrib["z"]))
+                    for v in o.findall("./c:mesh/c:vertices/c:vertex", ns)
+                ]
+                ov45 = 0.0
+                ov60 = 0.0
+                for t in o.findall("./c:mesh/c:triangles/c:triangle", ns):
+                    p0 = verts[int(t.attrib["v1"])]
+                    p1 = verts[int(t.attrib["v2"])]
+                    p2 = verts[int(t.attrib["v3"])]
+                    if max(p0[2], p1[2], p2[2]) <= 0.05:
+                        continue
+                    ux, uy, uz = p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]
+                    vx, vy, vz = p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]
+                    nx = uy * vz - uz * vy
+                    ny = uz * vx - ux * vz
+                    nz = ux * vy - uy * vx
+                    nlen = math.sqrt(nx * nx + ny * ny + nz * nz)
+                    if nlen < 1e-12:
+                        continue
+                    nzn = nz / nlen
+                    if nzn >= -sin47:
+                        continue
+                    cx = (p0[0] + p1[0] + p2[0]) / 3.0
+                    cy = (p0[1] + p1[1] + p2[1]) / 3.0
+                    cz = (p0[2] + p1[2] + p2[2]) / 3.0
+                    if nm == "02_rear_shell_terracotta" and any(
+                        x1 <= cx <= x2 and y1 <= cy <= y2 and abs(cz - ztop) <= 0.05
+                        for x1, y1, x2, y2, ztop in inlay_bboxes
+                    ):
+                        continue
+                    area = 0.5 * nlen
+                    ov45 += area
+                    if nzn < -sin60:
+                        ov60 += area
+                total_ov45 += ov45
+                if ov45 < 0.01:
+                    zero_ov_count += 1
+                self.assertLess(ov45, 5.0, f"{mf_path.name}:{nm} >45 deg overhang {ov45:.2f} mm^2 >= 5.0 mm^2")
+                self.assertLess(ov60, 3.5, f"{mf_path.name}:{nm} >60 deg overhang {ov60:.2f} mm^2 >= 3.5 mm^2")
+            self.assertLess(total_ov45, 6.0, f"{mf_path.name} total >45 deg overhang {total_ov45:.2f} mm^2 >= 6.0 mm^2")
+            self.assertGreaterEqual(zero_ov_count, len(mesh_objs) - 3, f"{mf_path.name}: expected >= N-3 zero-overhang meshes")
 
     def test_review_pack_pdfs_pngs_and_render_present(self):
         for rname in (

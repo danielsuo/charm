@@ -640,7 +640,7 @@
     }
   ],
   "brep_collisions": {
-    "concept_a_shell_solids_checked": 14,
+    "concept_a_shell_solids_checked": 15,
     "concept_a_shell_collisions": [],
     "max_shell_overlap_mm3": 0.0,
     "offboard_modules_checked": 22,
@@ -648,20 +648,20 @@
     "max_offboard_overlap_mm3": 0.0
   },
   "stls": {
-    "charm_rev_a_dummy_pcb": {
-      "file": "hardware/enclosure/exports/charm_rev_a_dummy_pcb.stl",
-      "size_bytes": 300284,
+    "charm_rev_a_dummy_pcb_fcu_half": {
+      "file": "hardware/enclosure/exports/charm_rev_a_dummy_pcb_fcu_half.stl",
+      "size_bytes": 232684,
       "solids": 1,
-      "triangles": 6004,
+      "triangles": 4652,
       "is_watertight": true,
       "open_edges": 0,
       "non_manifold_edges": 0,
-      "bed_contact_area_mm2": 279.66,
+      "bed_contact_area_mm2": 1759.05,
       "flipped_bcu_down": true,
       "bounds_mm": {
         "x": [
           0.0,
-          35.37
+          35.1
         ],
         "y": [
           0.0,
@@ -669,27 +669,27 @@
         ],
         "z": [
           0.0,
-          4.55
+          1.65
         ]
       },
       "size_mm": [
-        35.37,
+        35.1,
         52.9,
-        4.55
+        1.65
       ],
-      "volume_mm3": 3545.64,
-      "mass_pla_g": 4.4,
-      "mass_asa_g": 3.79
+      "volume_mm3": 1246.57,
+      "mass_pla_g": 1.55,
+      "mass_asa_g": 1.33
     },
-    "charm_rev_a_dummy_pcb_bcu_flat": {
-      "file": "hardware/enclosure/exports/charm_rev_a_dummy_pcb_bcu_flat.stl",
-      "size_bytes": 264884,
+    "charm_rev_a_dummy_pcb_bcu_half": {
+      "file": "hardware/enclosure/exports/charm_rev_a_dummy_pcb_bcu_half.stl",
+      "size_bytes": 132284,
       "solids": 1,
-      "triangles": 5296,
+      "triangles": 2644,
       "is_watertight": true,
       "open_edges": 0,
       "non_manifold_edges": 0,
-      "bed_contact_area_mm2": 1750.62,
+      "bed_contact_area_mm2": 1762.62,
       "flipped_bcu_down": false,
       "bounds_mm": {
         "x": [
@@ -702,17 +702,17 @@
         ],
         "z": [
           0.0,
-          3.4
+          2.9
         ]
       },
       "size_mm": [
         35.37,
         52.9,
-        3.4
+        2.9
       ],
-      "volume_mm3": 3178.4,
-      "mass_pla_g": 3.94,
-      "mass_asa_g": 3.4
+      "volume_mm3": 2306.85,
+      "mass_pla_g": 2.86,
+      "mass_asa_g": 2.47
     },
     "charm_rev_a_dummy_pcb_bare_shim": {
       "file": "hardware/enclosure/exports/charm_rev_a_dummy_pcb_bare_shim.stl",
@@ -751,16 +751,16 @@
   "projects_3mf": {
     "standalone_x1c": {
       "file": "hardware/enclosure/exports/charm_rev_a_dummy_pcb_x1c.3mf",
-      "size_bytes": 155104,
+      "size_bytes": 116069,
       "build_item_count": 3,
       "mesh_count": 3,
       "all_watertight": true,
       "max_abs_z_min_mm": 0.0,
-      "min_pairwise_xy_gap_mm": 14.63,
+      "min_pairwise_xy_gap_mm": 20.77,
       "plate_envelope_mm": {
         "x_mm": [
-          60.32,
-          195.55
+          54.45,
+          201.55
         ],
         "y_mm": [
           101.55,
@@ -769,20 +769,20 @@
       },
       "meshes": [
         {
-          "name": "charm_rev_a_dummy_pcb",
-          "triangles": 6004,
+          "name": "charm_rev_a_dummy_pcb_fcu_half",
+          "triangles": 4652,
           "z_min_mm": 0.0,
-          "z_max_mm": 4.55,
-          "bed_contact_area_mm2": 279.66,
+          "z_max_mm": 1.65,
+          "bed_contact_area_mm2": 1759.05,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
         {
-          "name": "charm_rev_a_dummy_pcb_bcu_flat",
-          "triangles": 5296,
+          "name": "charm_rev_a_dummy_pcb_bcu_half",
+          "triangles": 2644,
           "z_min_mm": 0.0,
-          "z_max_mm": 3.4,
-          "bed_contact_area_mm2": 1750.62,
+          "z_max_mm": 2.9,
+          "bed_contact_area_mm2": 1762.62,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
@@ -799,38 +799,38 @@
     },
     "all_in_one_x1c_ams": {
       "file": "hardware/enclosure/exports/charm_rev_a_all_in_one_x1c_ams.3mf",
-      "size_bytes": 1249729,
-      "build_item_count": 10,
-      "mesh_count": 13,
+      "size_bytes": 907102,
+      "build_item_count": 11,
+      "mesh_count": 14,
       "all_watertight": true,
       "max_abs_z_min_mm": 0.0,
-      "min_pairwise_xy_gap_mm": 15.81,
+      "min_pairwise_xy_gap_mm": 18.55,
       "plate_envelope_mm": {
         "x_mm": [
-          50.32,
-          189.55
+          38.0,
+          204.0
         ],
         "y_mm": [
-          40.21,
-          204.45
+          38.32,
+          212.45
         ]
       },
       "meshes": [
         {
           "name": "02_rear_shell_terracotta",
-          "triangles": 58018,
+          "triangles": 41816,
           "z_min_mm": 0.0,
           "z_max_mm": 9.83,
-          "bed_contact_area_mm2": 1656.78,
+          "bed_contact_area_mm2": 1759.96,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
         {
           "name": "03_rear_belly_inlay_cream",
-          "triangles": 212,
+          "triangles": 216,
           "z_min_mm": 0.0,
           "z_max_mm": 0.24,
-          "bed_contact_area_mm2": 123.68,
+          "bed_contact_area_mm2": 127.09,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
@@ -854,10 +854,19 @@
         },
         {
           "name": "01_front_shell_terracotta",
-          "triangles": 32228,
+          "triangles": 18194,
           "z_min_mm": 0.0,
-          "z_max_mm": 6.2,
-          "bed_contact_area_mm2": 540.78,
+          "z_max_mm": 4.65,
+          "bed_contact_area_mm2": 983.85,
+          "is_watertight": true,
+          "non_manifold_edges": 0
+        },
+        {
+          "name": "11_front_bezel_frame_terracotta",
+          "triangles": 6884,
+          "z_min_mm": 0.0,
+          "z_max_mm": 2.02,
+          "bed_contact_area_mm2": 552.58,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
@@ -872,34 +881,34 @@
         },
         {
           "name": "07_btn_sw1_talk_cream",
-          "triangles": 448,
+          "triangles": 36,
           "z_min_mm": 0.0,
-          "z_max_mm": 2.39,
-          "bed_contact_area_mm2": 5.51,
+          "z_max_mm": 3.4,
+          "bed_contact_area_mm2": 4.16,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
         {
           "name": "08_btn_sw2_snap_terracotta",
-          "triangles": 448,
+          "triangles": 36,
           "z_min_mm": 0.0,
-          "z_max_mm": 2.39,
-          "bed_contact_area_mm2": 5.18,
+          "z_max_mm": 3.2,
+          "bed_contact_area_mm2": 4.16,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
         {
           "name": "09_btn_sw4_pwr_terracotta",
-          "triangles": 448,
+          "triangles": 36,
           "z_min_mm": 0.0,
-          "z_max_mm": 2.39,
-          "bed_contact_area_mm2": 4.86,
+          "z_max_mm": 3.0,
+          "bed_contact_area_mm2": 4.16,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
         {
           "name": "10_slider_sw3_privacy_sienna",
-          "triangles": 484,
+          "triangles": 492,
           "z_min_mm": 0.0,
           "z_max_mm": 2.9,
           "bed_contact_area_mm2": 32.6,
@@ -907,20 +916,20 @@
           "non_manifold_edges": 0
         },
         {
-          "name": "charm_rev_a_dummy_pcb",
-          "triangles": 6004,
+          "name": "charm_rev_a_dummy_pcb_fcu_half",
+          "triangles": 4652,
           "z_min_mm": 0.0,
-          "z_max_mm": 4.55,
-          "bed_contact_area_mm2": 279.66,
+          "z_max_mm": 1.65,
+          "bed_contact_area_mm2": 1759.05,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
         {
-          "name": "charm_rev_a_dummy_pcb_bcu_flat",
-          "triangles": 5296,
+          "name": "charm_rev_a_dummy_pcb_bcu_half",
+          "triangles": 2644,
           "z_min_mm": 0.0,
-          "z_max_mm": 3.4,
-          "bed_contact_area_mm2": 1750.62,
+          "z_max_mm": 2.9,
+          "bed_contact_area_mm2": 1762.62,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
@@ -937,38 +946,38 @@
     },
     "combined_dryfit_x1c_ams": {
       "file": "hardware/enclosure/exports/charm_rev_a_dryfit_x1c_ams.3mf",
-      "size_bytes": 1249729,
-      "build_item_count": 10,
-      "mesh_count": 13,
+      "size_bytes": 907102,
+      "build_item_count": 11,
+      "mesh_count": 14,
       "all_watertight": true,
       "max_abs_z_min_mm": 0.0,
-      "min_pairwise_xy_gap_mm": 15.81,
+      "min_pairwise_xy_gap_mm": 18.55,
       "plate_envelope_mm": {
         "x_mm": [
-          50.32,
-          189.55
+          38.0,
+          204.0
         ],
         "y_mm": [
-          40.21,
-          204.45
+          38.32,
+          212.45
         ]
       },
       "meshes": [
         {
           "name": "02_rear_shell_terracotta",
-          "triangles": 58018,
+          "triangles": 41816,
           "z_min_mm": 0.0,
           "z_max_mm": 9.83,
-          "bed_contact_area_mm2": 1656.78,
+          "bed_contact_area_mm2": 1759.96,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
         {
           "name": "03_rear_belly_inlay_cream",
-          "triangles": 212,
+          "triangles": 216,
           "z_min_mm": 0.0,
           "z_max_mm": 0.24,
-          "bed_contact_area_mm2": 123.68,
+          "bed_contact_area_mm2": 127.09,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
@@ -992,10 +1001,19 @@
         },
         {
           "name": "01_front_shell_terracotta",
-          "triangles": 32228,
+          "triangles": 18194,
           "z_min_mm": 0.0,
-          "z_max_mm": 6.2,
-          "bed_contact_area_mm2": 540.78,
+          "z_max_mm": 4.65,
+          "bed_contact_area_mm2": 983.85,
+          "is_watertight": true,
+          "non_manifold_edges": 0
+        },
+        {
+          "name": "11_front_bezel_frame_terracotta",
+          "triangles": 6884,
+          "z_min_mm": 0.0,
+          "z_max_mm": 2.02,
+          "bed_contact_area_mm2": 552.58,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
@@ -1010,34 +1028,34 @@
         },
         {
           "name": "07_btn_sw1_talk_cream",
-          "triangles": 448,
+          "triangles": 36,
           "z_min_mm": 0.0,
-          "z_max_mm": 2.39,
-          "bed_contact_area_mm2": 5.51,
+          "z_max_mm": 3.4,
+          "bed_contact_area_mm2": 4.16,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
         {
           "name": "08_btn_sw2_snap_terracotta",
-          "triangles": 448,
+          "triangles": 36,
           "z_min_mm": 0.0,
-          "z_max_mm": 2.39,
-          "bed_contact_area_mm2": 5.18,
+          "z_max_mm": 3.2,
+          "bed_contact_area_mm2": 4.16,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
         {
           "name": "09_btn_sw4_pwr_terracotta",
-          "triangles": 448,
+          "triangles": 36,
           "z_min_mm": 0.0,
-          "z_max_mm": 2.39,
-          "bed_contact_area_mm2": 4.86,
+          "z_max_mm": 3.0,
+          "bed_contact_area_mm2": 4.16,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
         {
           "name": "10_slider_sw3_privacy_sienna",
-          "triangles": 484,
+          "triangles": 492,
           "z_min_mm": 0.0,
           "z_max_mm": 2.9,
           "bed_contact_area_mm2": 32.6,
@@ -1045,20 +1063,20 @@
           "non_manifold_edges": 0
         },
         {
-          "name": "charm_rev_a_dummy_pcb",
-          "triangles": 6004,
+          "name": "charm_rev_a_dummy_pcb_fcu_half",
+          "triangles": 4652,
           "z_min_mm": 0.0,
-          "z_max_mm": 4.55,
-          "bed_contact_area_mm2": 279.66,
+          "z_max_mm": 1.65,
+          "bed_contact_area_mm2": 1759.05,
           "is_watertight": true,
           "non_manifold_edges": 0
         },
         {
-          "name": "charm_rev_a_dummy_pcb_bcu_flat",
-          "triangles": 5296,
+          "name": "charm_rev_a_dummy_pcb_bcu_half",
+          "triangles": 2644,
           "z_min_mm": 0.0,
-          "z_max_mm": 3.4,
-          "bed_contact_area_mm2": 1750.62,
+          "z_max_mm": 2.9,
+          "bed_contact_area_mm2": 1762.62,
           "is_watertight": true,
           "non_manifold_edges": 0
         },

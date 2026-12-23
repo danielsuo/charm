@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Package Concept A (Bronto Pebble) watertight STLs into a Bambu Studio X1C + 4-slot AMS .3mf plate.
+"""Package Concept A (Bronto Pebble) watertight STLs into a 100% ZERO-SUPPORT Bambu Studio X1C + 4-slot AMS .3mf plate.
 
-Plate layout (256 x 256 mm Bambu X1C Textured/Smooth PEI bed, centered around X=128, Y=128):
+Plate layout (256 x 256 mm Bambu X1C Textured/Smooth PEI bed, 100% support-free, no brim, no skirt, no raft):
   - Assembly 1 (Rear Shell Multi-Color Face-Down): 02_rear_shell (Slot 1), 03_rear_belly (Slot 2),
     04_rear_dorsal_spots (Slot 3), 05_cam_trim_ring (Slot 2) flipped 180 deg around X so Z=14.00
-    outer rear face sits flat on Z=0.00 build plate (all color swaps complete in first 3-4 layers!).
-  - Object 2 (Front Shell Face-Down): 01_front_shell (Slot 1) with Z=0.00 front bezel flat on bed.
-  - Objects 3-7 (Baffle + Captive Buttons + Privacy Slider): laid flat in neat row beside shells,
-    each mapped to its exact AMS extruder slot (1=Terracotta, 2=Cream, 3=Sienna, 4=Black).
+    outer rear face sits flat on Z=0.00 build plate (all color swaps complete in first 2 layers!).
+  - Object 2 (Front Shell Face-Down): 01_front_shell (Slot 1) with Z=0.00 front face flat on bed.
+  - Object 3 (Front Bezel Frame Face-Down): 11_front_bezel_frame_terracotta (Slot 1) flat on Z=0.00 bed.
+  - Objects 4-8 (Baffle + Captive Buttons + Privacy Slider): laid flat in neat row beside shells,
+    with SW1/SW2/SW4 rotated 90 deg around X (L-profile flat on bed, 0.00 mm^2 overhang) and SW3
+    rotated -90 deg around Y (keeper flat on bed, 43 deg chamfered fork socket).
 """
 
 import json
@@ -32,10 +34,15 @@ AMS_COLORS = {
 }
 
 
-def load_mesh_transformed(stl_name, flip_x_180=False, rot_y_deg=0.0, translate=(0.0, 0.0, 0.0), zero_z=True):
+def load_mesh_transformed(
+    stl_name, flip_x_180=False, rot_x_deg=0.0, rot_y_deg=0.0, translate=(0.0, 0.0, 0.0), zero_z=True
+):
     m = trimesh.load_mesh(str(STL_DIR / f"{stl_name}.stl"), force="mesh")
     if flip_x_180:
         rot = trimesh.transformations.rotation_matrix(np.pi, [1.0, 0.0, 0.0])
+        m.apply_transform(rot)
+    if abs(rot_x_deg) > 1e-6:
+        rot = trimesh.transformations.rotation_matrix(np.radians(rot_x_deg), [1.0, 0.0, 0.0])
         m.apply_transform(rot)
     if abs(rot_y_deg) > 1e-6:
         rot = trimesh.transformations.rotation_matrix(np.radians(rot_y_deg), [0.0, 1.0, 0.0])
@@ -110,7 +117,7 @@ def build_3mf():
     # Compute shared Z offset from flipped rear_shell so all 4 inlays stay locked to exact relative Z!
     rear_base = load_mesh_transformed("02_rear_shell_terracotta", flip_x_180=True, zero_z=False)
     rear_z_shift = -float(rear_base.bounds[0][2])
-    rear_xy_shift = (88.0 - float(rear_base.bounds[0][0]), 128.0 - float(rear_base.centroid[1]))
+    rear_xy_shift = (44.0 - float(rear_base.bounds[0][0]), 114.0 - float(rear_base.centroid[1]))
 
     next_id = 10
     rear_comp_entries = []
@@ -136,27 +143,39 @@ def build_3mf():
     ET.SubElement(build_el, "item", {"objectid": str(rear_asm_id)})
     model_settings_objects.append((rear_asm_id, "Bronto_Pebble_Rear_Shell_AMS_Assembly", 1, rear_comp_entries))
 
-    # --- Plate Placement 2: Front Bezel Shell (Face-Down, Z=0 on bed) ---
+    # --- Plate Placement 2: Front Shell (Face-Down, Z=0 on bed) ---
     front_m = load_mesh_transformed("01_front_shell_terracotta", flip_x_180=False, zero_z=True)
-    front_m.apply_translation([148.0 - float(front_m.bounds[0][0]), 128.0 - float(front_m.centroid[1]), 0.0])
+    front_m.apply_translation([108.0 - float(front_m.bounds[0][0]), 114.0 - float(front_m.centroid[1]), 0.0])
     front_id = next_id
     next_id += 1
     resources.append(mesh_to_xml_element(front_id, "01_front_shell_terracotta", front_m, pid=1, pindex=0))
     ET.SubElement(build_el, "item", {"objectid": str(front_id)})
     model_settings_objects.append((front_id, "01_front_shell_terracotta", 1, [(front_id, "01_front_shell_terracotta", 1)]))
 
-    # --- Plate Placement 3: Small Trim, Baffle & Captive Button/Slider Parts ---
-    # Rotate buttons/slider -90 deg around Y so their wide inner captive flange (X_min face) sits FLAT on Z=0.00 PEI bed!
+    # --- Plate Placement 3: Separate Support-Free Front Bezel Frame (Face-Down, Z=0 on bed, pins pointing UP) ---
+    bezel_m = load_mesh_transformed("11_front_bezel_frame_terracotta", flip_x_180=False, zero_z=True)
+    bezel_m.apply_translation([168.0 - float(bezel_m.bounds[0][0]), 114.0 - float(bezel_m.centroid[1]), 0.0])
+    bezel_id = next_id
+    next_id += 1
+    resources.append(mesh_to_xml_element(bezel_id, "11_front_bezel_frame_terracotta", bezel_m, pid=1, pindex=0))
+    ET.SubElement(build_el, "item", {"objectid": str(bezel_id)})
+    model_settings_objects.append(
+        (bezel_id, "11_front_bezel_frame_terracotta", 1, [(bezel_id, "11_front_bezel_frame_terracotta", 1)])
+    )
+
+    # --- Plate Placement 4: Small Trim, Baffle & Captive Button/Slider Parts ---
+    # SW1/SW2/SW4 rotate +90 deg around X so their coplanar Y_min L-section rests dead-flat on Z=0.00 (0.00 mm^2 overhang!).
+    # SW3 rotates -90 deg around Y so its wide keeper rests flat on Z=0.00 with 43 deg chamfered fork socket.
     small_parts = [
-        ("06_cam_inner_baffle_black",    106.0, 182.0,   0.0),
-        ("07_btn_sw1_talk_cream",        120.0, 182.0, -90.0),
-        ("08_btn_sw2_snap_terracotta",   132.0, 182.0, -90.0),
-        ("09_btn_sw4_pwr_terracotta",    144.0, 182.0, -90.0),
-        ("10_slider_sw3_privacy_sienna", 158.0, 182.0, -90.0),
+        ("06_cam_inner_baffle_black",     86.0, 174.0,  0.0,   0.0),
+        ("07_btn_sw1_talk_cream",        106.0, 174.0, 90.0,   0.0),
+        ("08_btn_sw2_snap_terracotta",   124.0, 174.0, 90.0,   0.0),
+        ("09_btn_sw4_pwr_terracotta",    142.0, 174.0, 90.0,   0.0),
+        ("10_slider_sw3_privacy_sienna", 162.0, 174.0,  0.0, -90.0),
     ]
-    for pname, tx, ty, ry in small_parts:
+    for pname, tx, ty, rx, ry in small_parts:
         slot = int(parts[pname]["ams_slot"])
-        m = load_mesh_transformed(pname, flip_x_180=False, rot_y_deg=ry, zero_z=True)
+        m = load_mesh_transformed(pname, flip_x_180=False, rot_x_deg=rx, rot_y_deg=ry, zero_z=True)
         m.apply_translation([tx - float(m.centroid[0]), ty - float(m.centroid[1]), 0.0])
         oid = next_id
         next_id += 1
@@ -206,6 +225,8 @@ def build_3mf():
         "auxiliary_fan_speed": ["0", "0", "0", "0"],
         "enable_prime_tower": "1",
         "prime_tower_width": "20",
+        "prime_tower_position_x": "222",
+        "prime_tower_position_y": "222",
         "flush_into_infill": "0",
         "flush_volumes_matrix": [
             "0", "550", "350", "300",
@@ -214,23 +235,17 @@ def build_3mf():
             "600", "650", "550", "0",
         ],
         "first_layer_filament_sequence": "2,1,3,4",
-        "enable_support": "1",
-        "support_type": "normal(auto)",
-        "support_style": "snug",
-        "support_on_build_plate_only": "1",
-        "support_threshold_angle": "30",
-        "support_top_z_distance": "0.16",
-        "support_interface_top_layers": "2",
-        "brim_type": "outer_only",
-        "brim_width": "5",
+        "enable_support": "0",
+        "brim_type": "no_brim",
+        "brim_width": "0",
+        "skirt_loops": "0",
+        "raft_layers": "0",
         "notes": (
-            "Slim Option B (38.00x55.40x14.00mm, 0.24mm 2-layer inlays @ 0.12mm first layer). Build-plate-only snug "
-            "supports support exterior elevated S1..S4 fastener bosses (Z_bed=1.45 mm front / 1.55 mm rear) & SW "
-            "lanyard lug (Z_bed=3.63 mm rear; 100% on ENC-02) while all internal cavities (CAM1 turret, "
-            "MK1 L-boss, SPK1 horn, BT1/M1 cradles, coax guides, SW3 drop-in gate & ENC-01 closure tongue) "
-            "print 100% support-free; ENC-05 co-prints flush (ID 8.24 mm > D8.16 mm quartz seat) for "
-            "top-in +Z HW-03 install. Preheat bed 100C x 15-20min to ~50C chamber; slow-cool <45C; "
-            "carbon filter + vent VOCs."
+            "100% ZERO-SUPPORT FDM Slim Option B (38.00x55.40x14.00mm, 0.24mm 2-layer inlays @ 0.12mm first layer; "
+            "no supports, no brim, no skirt, no raft). All S1..S4 fastener bosses, SW lanyard lug, 45-deg exterior "
+            "bevels, conical M1.6 counterbores, conical HW-03 quartz seat, separate ENC-11 front bezel frame (4x "
+            "self-centering conical pins), SW3 chamfered east pocket, and L-flat SW1/2/4 buttons print completely "
+            "support-free directly on PEI. Preheat bed 100C x 15-20min to ~50C chamber; slow-cool <45C; carbon filter + vent VOCs."
         ),
     }
 

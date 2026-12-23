@@ -546,7 +546,7 @@
     "front_shell_min_x_mm": -0.2,
     "lanyard_z_span_mm": [
       4.17,
-      10.37
+      14.0
     ],
     "cam1_quartz_z_span_mm": [
       13.0,
@@ -723,7 +723,7 @@
       11.6,
       0.98,
       51.7,
-      4.18,
+      4.17,
       12.95
     ],
     "b2_lid_lip_recess_xyz": [
@@ -763,7 +763,7 @@
         "dowel_sock_inner_wall_to_cav_mm": 0.9,
         "cbore_outer_wall_mm": 1.4,
         "cbore_inner_wall_to_cav_mm": 1.43,
-        "blind_floor_mm": 1.15,
+        "blind_floor_mm": 1.05,
         "clamp_web_mm": 2.9,
         "ant2_keepout_metal_clear_mm": 22.21,
         "b2_fpc_metal_clear_mm": 12.25
@@ -784,7 +784,7 @@
         "dowel_sock_inner_wall_to_cav_mm": 0.9,
         "cbore_outer_wall_mm": 1.4,
         "cbore_inner_wall_to_cav_mm": 1.43,
-        "blind_floor_mm": 1.15,
+        "blind_floor_mm": 1.05,
         "clamp_web_mm": 2.9,
         "ant2_keepout_metal_clear_mm": 51.72,
         "b2_fpc_metal_clear_mm": 10.54
@@ -805,7 +805,7 @@
         "dowel_sock_inner_wall_to_cav_mm": 0.9,
         "cbore_outer_wall_mm": 1.4,
         "cbore_inner_wall_to_cav_mm": 1.43,
-        "blind_floor_mm": 1.15,
+        "blind_floor_mm": 1.05,
         "clamp_web_mm": 2.9,
         "ant2_keepout_metal_clear_mm": 9.71,
         "b2_fpc_metal_clear_mm": 17.33
@@ -826,7 +826,7 @@
         "dowel_sock_inner_wall_to_cav_mm": 0.9,
         "cbore_outer_wall_mm": 1.4,
         "cbore_inner_wall_to_cav_mm": 1.43,
-        "blind_floor_mm": 1.15,
+        "blind_floor_mm": 1.05,
         "clamp_web_mm": 2.9,
         "ant2_keepout_metal_clear_mm": 34.52,
         "b2_fpc_metal_clear_mm": 31.55
@@ -853,8 +853,8 @@
       "sw3_f1_stem_2p0_2p2mm_shell_max_overlap_mm3": 0.0,
       "sw3_closed_6dof_min_retain_mm3": {
         "minus_x": 1.5782,
-        "plus_x": 2.778,
-        "minus_z": 0.3283,
+        "plus_x": 2.6631,
+        "minus_z": 0.3808,
         "plus_z": 0.9256
       },
       "front_shell_min_x_mm": -0.2,
@@ -961,7 +961,7 @@
         "evqp7c01p_wc_required_stroke_mm": 0.32,
         "flange_x_wall_mm": 0.86,
         "stem_engage_vol_at_0p55mm_mm3": 0.5914,
-        "captive_lip_overlap_at_p0p20mm_mm3": 0.3751
+        "captive_lip_overlap_at_p0p20mm_mm3": 0.3473
       },
       "08_btn_sw2_snap_terracotta": {
         "pre_gap_mm": 0.06,
@@ -971,8 +971,8 @@
         "max_net_stem_stroke_mm": 0.59,
         "evqp7c01p_wc_required_stroke_mm": 0.32,
         "flange_x_wall_mm": 0.86,
-        "stem_engage_vol_at_0p55mm_mm3": 0.5912,
-        "captive_lip_overlap_at_p0p20mm_mm3": 0.3547
+        "stem_engage_vol_at_0p55mm_mm3": 0.5914,
+        "captive_lip_overlap_at_p0p20mm_mm3": 0.3269
       },
       "09_btn_sw4_pwr_terracotta": {
         "pre_gap_mm": 0.06,
@@ -982,12 +982,12 @@
         "max_net_stem_stroke_mm": 0.59,
         "evqp7c01p_wc_required_stroke_mm": 0.32,
         "flange_x_wall_mm": 0.86,
-        "stem_engage_vol_at_0p55mm_mm3": 0.5899,
-        "captive_lip_overlap_at_p0p20mm_mm3": 0.3343
+        "stem_engage_vol_at_0p55mm_mm3": 0.5914,
+        "captive_lip_overlap_at_p0p20mm_mm3": 0.3065
       }
     },
     "cam1_optics_audit": {
-      "quartz_minus_z_ledge_vol_mm3": 9.7782,
+      "quartz_minus_z_ledge_vol_mm3": 6.8045,
       "quartz_minus_z_shelf_thickness_mm": 0.83,
       "quartz_topin_plus_z_obstruction_mm3": 0.0,
       "enc05_radial_wall_mm": 0.82,
@@ -1256,7 +1256,7 @@
     "j8_to_u3_crtyd_clear_mm": 3.75
   },
   "collisions": {
-    "pairs_checked": 14276,
+    "pairs_checked": 14568,
     "shell_vs_wave2_step": [],
     "shell_vs_internals": [],
     "shell_vs_offboard": [],
@@ -1272,27 +1272,27 @@
     "j8_sim_swing_90deg": [],
     "max_shell_overlap_mm3": 0.0
   },
-  "total_printed_mass_asa_g": 8.84,
+  "total_printed_mass_asa_g": 8.98,
   "printed_parts": {
     "01_front_shell_terracotta": {
       "file": "01_front_shell_terracotta.stl",
-      "triangles": 32228,
-      "vertices": 16114,
+      "triangles": 18194,
+      "vertices": 9097,
       "watertight": true,
       "is_winding_consistent": true,
       "body_count": 1,
       "open_edges": 0,
       "non_manifold_edges": 0,
-      "volume_mm3": 2686.1,
+      "volume_mm3": 1644.08,
       "bbox_mm": [
         43.25,
         65.9,
-        6.2
+        4.65
       ],
       "bbox_min_mm": [
         -0.2,
         -5.45,
-        -0.0
+        1.55
       ],
       "bbox_max_mm": [
         43.05,
@@ -1302,18 +1302,18 @@
       "stl": "cad/stl/01_front_shell_terracotta.stl",
       "ams_slot": 1,
       "color_key": "terracotta",
-      "mass_asa_g": 2.87
+      "mass_asa_g": 1.76
     },
     "02_rear_shell_terracotta": {
       "file": "02_rear_shell_terracotta.stl",
-      "triangles": 58018,
-      "vertices": 28961,
+      "triangles": 41816,
+      "vertices": 20866,
       "watertight": true,
       "is_winding_consistent": true,
       "body_count": 1,
       "open_edges": 0,
       "non_manifold_edges": 0,
-      "volume_mm3": 5395.02,
+      "volume_mm3": 5567.23,
       "bbox_mm": [
         47.45,
         65.9,
@@ -1332,31 +1332,31 @@
       "stl": "cad/stl/02_rear_shell_terracotta.stl",
       "ams_slot": 1,
       "color_key": "terracotta",
-      "mass_asa_g": 5.77
+      "mass_asa_g": 5.96
     },
     "03_rear_belly_inlay_cream": {
       "file": "03_rear_belly_inlay_cream.stl",
-      "triangles": 212,
-      "vertices": 108,
+      "triangles": 216,
+      "vertices": 110,
       "watertight": true,
       "is_winding_consistent": true,
       "body_count": 1,
       "open_edges": 0,
       "non_manifold_edges": 0,
-      "volume_mm3": 29.68,
+      "volume_mm3": 30.5,
       "bbox_mm": [
-        5.9,
-        28.07,
+        6.02,
+        28.18,
         0.24
       ],
       "bbox_min_mm": [
-        7.95,
-        17.46,
+        7.84,
+        17.41,
         13.76
       ],
       "bbox_max_mm": [
-        13.85,
-        45.54,
+        13.86,
+        45.59,
         14.0
       ],
       "stl": "cad/stl/03_rear_belly_inlay_cream.stl",
@@ -1456,14 +1456,14 @@
     },
     "07_btn_sw1_talk_cream": {
       "file": "07_btn_sw1_talk_cream.stl",
-      "triangles": 448,
-      "vertices": 226,
+      "triangles": 36,
+      "vertices": 20,
       "watertight": true,
       "is_winding_consistent": true,
       "body_count": 1,
       "open_edges": 0,
       "non_manifold_edges": 0,
-      "volume_mm3": 13.43,
+      "volume_mm3": 14.16,
       "bbox_mm": [
         2.39,
         3.4,
@@ -1482,18 +1482,18 @@
       "stl": "cad/stl/07_btn_sw1_talk_cream.stl",
       "ams_slot": 2,
       "color_key": "cream",
-      "mass_asa_g": 0.01
+      "mass_asa_g": 0.02
     },
     "08_btn_sw2_snap_terracotta": {
       "file": "08_btn_sw2_snap_terracotta.stl",
-      "triangles": 448,
-      "vertices": 226,
+      "triangles": 36,
+      "vertices": 20,
       "watertight": true,
       "is_winding_consistent": true,
       "body_count": 1,
       "open_edges": 0,
       "non_manifold_edges": 0,
-      "volume_mm3": 12.58,
+      "volume_mm3": 13.32,
       "bbox_mm": [
         2.39,
         3.2,
@@ -1516,14 +1516,14 @@
     },
     "09_btn_sw4_pwr_terracotta": {
       "file": "09_btn_sw4_pwr_terracotta.stl",
-      "triangles": 448,
-      "vertices": 226,
+      "triangles": 36,
+      "vertices": 20,
       "watertight": true,
       "is_winding_consistent": true,
       "body_count": 1,
       "open_edges": 0,
       "non_manifold_edges": 0,
-      "volume_mm3": 11.73,
+      "volume_mm3": 12.49,
       "bbox_mm": [
         2.39,
         3.0,
@@ -1546,14 +1546,14 @@
     },
     "10_slider_sw3_privacy_sienna": {
       "file": "10_slider_sw3_privacy_sienna.stl",
-      "triangles": 484,
-      "vertices": 244,
+      "triangles": 492,
+      "vertices": 248,
       "watertight": true,
       "is_winding_consistent": true,
       "body_count": 1,
       "open_edges": 0,
       "non_manifold_edges": 0,
-      "volume_mm3": 45.04,
+      "volume_mm3": 44.83,
       "bbox_mm": [
         2.9,
         10.66,
@@ -1573,6 +1573,36 @@
       "ams_slot": 3,
       "color_key": "sienna",
       "mass_asa_g": 0.05
+    },
+    "11_front_bezel_frame_terracotta": {
+      "file": "11_front_bezel_frame_terracotta.stl",
+      "triangles": 6884,
+      "vertices": 3442,
+      "watertight": true,
+      "is_winding_consistent": true,
+      "body_count": 1,
+      "open_edges": 0,
+      "non_manifold_edges": 0,
+      "volume_mm3": 984.11,
+      "bbox_mm": [
+        38.0,
+        55.4,
+        2.02
+      ],
+      "bbox_min_mm": [
+        -0.2,
+        -0.2,
+        -0.0
+      ],
+      "bbox_max_mm": [
+        37.8,
+        55.2,
+        2.02
+      ],
+      "stl": "cad/stl/11_front_bezel_frame_terracotta.stl",
+      "ams_slot": 1,
+      "color_key": "terracotta",
+      "mass_asa_g": 1.05
     }
   },
   "ams_palette": {

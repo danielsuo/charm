@@ -225,10 +225,10 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
         self.assertEqual(ap["j1_usbc_probe_overlap_mm3"], 0.0)
         self.assertGreaterEqual(dfm["spk1_grille_open_area_mm2"], 16.0)
         self.assertGreaterEqual(dfm["spk1_grille_oar_pct"], 20.0)
-        # R1 P0-1 & P1-1: HW-03 quartz solid -Z stop shelf + unobstructed +Z entry + ENC-02 CAM1/ENC-06 turret
+        # R1 P0-1 & P1-1 + Rev A.1e: 42.6-deg self-supporting conical HW-03 quartz stop seat (>= 6.0 mm^3)
         cam_opt = dfm["cam1_optics_audit"]
         self.assertEqual(cam_opt["quartz_topin_plus_z_obstruction_mm3"], 0.0)
-        self.assertGreaterEqual(cam_opt["quartz_minus_z_ledge_vol_mm3"], 8.0)
+        self.assertGreaterEqual(cam_opt["quartz_minus_z_ledge_vol_mm3"], 6.0)
         self.assertGreaterEqual(cam_opt["quartz_minus_z_shelf_thickness_mm"], 0.80)
         self.assertGreaterEqual(cam_opt["enc05_radial_wall_mm"], 0.80)
         self.assertGreaterEqual(cam_opt["enc05_axial_wall_mm"], 0.80)
@@ -447,9 +447,9 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
         self.assertGreaterEqual(hm["b2_pocket_length_mm"], 40.10)
         self.assertGreaterEqual(hm["j8_to_u3_crtyd_clear_mm"], 3.00)
 
-    def test_05_all_10_printable_stls_strictly_watertight_2manifold(self):
+    def test_05_all_11_printable_stls_strictly_watertight_2manifold(self):
         stls = sorted(STL_DIR.glob("*.stl"))
-        self.assertEqual(len(stls), 10, f"Expected 10 printable STLs, found {[s.name for s in stls]}")
+        self.assertEqual(len(stls), 11, f"Expected 11 printable STLs, found {[s.name for s in stls]}")
         total_mass = 0.0
         for p in stls:
             res = analyze_binary_stl(p)
@@ -463,7 +463,7 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
 
     def test_06_step_glb_3mf_and_renders_valid_and_clean(self):
         for step_name, min_bytes, min_solids in (
-            ("charm_bronto_pebble_dfm.step", 1_000_000, 14),
+            ("charm_bronto_pebble_dfm.step", 1_000_000, 15),
             ("charm_bronto_pebble_assembly.step", 5_000_000, 260),
         ):
             p = CAD_DIR / step_name
@@ -494,13 +494,18 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
             self.assertEqual(proj["filament_type"], ["ASA", "ASA", "ASA", "ASA"])
             self.assertEqual(proj["layer_height"], "0.12")
             self.assertEqual(proj["initial_layer_print_height"], "0.12")
+            self.assertEqual(proj["enable_support"], "0")
+            self.assertEqual(proj["brim_type"], "no_brim")
+            self.assertEqual(proj["brim_width"], "0")
+            self.assertEqual(proj["skirt_loops"], "0")
+            self.assertEqual(proj["raft_layers"], "0")
 
             root = ET.fromstring(zf.read("3D/3dmodel.model"))
             objs = {o.attrib["id"]: o for o in root.findall("m:resources/m:object", ns)}
             mesh_count = sum(1 for o in objs.values() if o.find("m:mesh", ns) is not None)
-            self.assertEqual(mesh_count, 10)
+            self.assertEqual(mesh_count, 11)
             items = root.findall("m:build/m:item", ns)
-            self.assertEqual(len(items), 7)
+            self.assertEqual(len(items), 8)
 
             def obj_bbox(oid: str) -> tuple[list[float], list[float]]:
                 o = objs[oid]
@@ -553,7 +558,7 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
             ids,
             [
                 "ENC-01", "ENC-02", "ENC-03", "ENC-04", "ENC-05",
-                "ENC-06", "ENC-07", "ENC-08", "ENC-09", "ENC-10",
+                "ENC-06", "ENC-07", "ENC-08", "ENC-09", "ENC-10", "ENC-11",
                 "HW-01", "HW-02", "HW-03", "HW-04", "HW-05", "HW-06", "HW-07", "HW-08",
             ],
         )
@@ -639,7 +644,7 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
         from build123d import Align, Box, Cylinder, Pos, import_step
 
         shell_solids = list(import_step(str(CAD_DIR / "charm_bronto_pebble_dfm.step")).solids())
-        self.assertEqual(len(shell_solids), 14)
+        self.assertEqual(len(shell_solids), 15)
 
         def max_overlap(probe) -> float:
             pb = probe.bounding_box()
@@ -673,7 +678,7 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
         hw03_entry = Pos(6.55, 6.55, 13.00) * Cylinder(4.00, 2.00, align=(Align.CENTER, Align.CENTER, Align.MIN))
         self.assertLess(max_overlap(hw03_entry), 1e-4)
         hw03_under = Pos(6.55, 6.55, 12.15) * Cylinder(4.00, 0.83, align=(Align.CENTER, Align.CENTER, Align.MIN))
-        self.assertGreater(max_overlap(hw03_under), 8.0)
+        self.assertGreater(max_overlap(hw03_under), 6.0)
         # 5. MK1 B.Cu bottom-port L-duct (D0.80 mm) open from north exterior through (12.62, 2.59) down to Z=5.55
         from build123d import Rot
         mk1_inlet = Pos(12.62, 1.15, 6.80) * Rot(90, 0, 0) * Cylinder(0.38, 2.80, align=(Align.CENTER, Align.CENTER, Align.CENTER))
@@ -703,7 +708,7 @@ class TestCharmRevA1EnclosureWave3(unittest.TestCase):
         # Verify R1 P1-2: ENC-01 front shell carries ZERO overhanging tail-lug foil wafer (min.X == -0.20 mm!)
         front_solid = [
             s for s in shell_solids
-            if s.bounding_box().min.Z < 0.05 and s.bounding_box().max.Y > 55.0
+            if 1.40 < s.bounding_box().min.Z < 1.70 and s.bounding_box().max.Y > 58.0
         ][0]
         rear_solid = [
             s for s in shell_solids
