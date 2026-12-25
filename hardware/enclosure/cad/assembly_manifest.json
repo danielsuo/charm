@@ -3,7 +3,7 @@
   "contract_schema": "charm-rev-a1b-slim-b/v6",
   "pcb_source_commit": "f44ca05",
   "pcb_stackup": "JLC08101H-3313 8-layer 1.00 mm ENIG (35.10 x 52.50 mm, R=1.00 mm corners)",
-  "architecture": "Rev A.1d Slim Option B Zero-NFC (38.00 x 55.40 x 14.00 mm, 0.25 mm 360-deg PCB pocket clearance, 1.15 mm PCB Z-seat, 14/14 full linear WC Z-stackup, EEMB LP402535-PCM 320/300mAh UL1642/62133-2 + 1.00 mm lateral HW-05 + 1.50 mm south HW-05b + RT1 pouch NTC + JST ACH 3P, rear-lid M1 LD0832AA-0099F LRA @ (32.275,23.50), straight 40.1mm west B2 C496569 + 3x east coax guides, J4 @ (18.80,13.67), 4x McMaster 92000A004 M1.6x6 Phillips + 92120A150 M1.6x3 brass heat-sets)",
+  "architecture": "Rev A.1f Slim Option B Zero-NFC (38.00 x 55.40 x 14.00 mm, 0.27 mm 360-deg PCB pocket clearance, 1.15 mm PCB Z-seat, 14/14 full linear WC Z-stackup, EEMB LP402535-PCM 320/300mAh UL1642/62133-2 + 1.00 mm lateral HW-05 + 1.50 mm south HW-05b + RT1 pouch NTC + JST ACH 3P, rear-lid M1 LD0832AA-0099F LRA @ (32.275,23.50), straight 40.1mm west B2 C496569 + 3x east coax guides, J4 @ (18.80,13.67), 4x McMaster 92000A004 M1.6x6 Phillips + 92120A150 M1.6x3 brass heat-sets)",
   "kicad_pcb_datums": {
     "pcb_path": "hardware/kicad/charm.kicad_pcb",
     "pcb_sha256": "db2c9842230fe6f02a2abad154a5bc244d6c77b7f39e0b6915b03dc56bec617e",
@@ -535,7 +535,7 @@
     ],
     "j1_overmold_relief_wh_mm": [
       12.8,
-      7.4
+      7.3
     ],
     "j1_overmold_relief_depth_mm": 0.5,
     "j1_overmold_relief_floor_y_mm": 54.7,
@@ -544,6 +544,13 @@
     "j1_standoff_to_datasheet_mouth_mm": 0.55,
     "j1_standoff_to_step_placeholder_mm": 0.785,
     "front_shell_min_x_mm": -0.2,
+    "front_bezel_z_span_mm": [
+      0.0,
+      1.5
+    ],
+    "front_bezel_min_bed_rail_mm": 2.05,
+    "front_bezel_min_top_rail_mm": 1.5,
+    "front_bezel_print_flipped_z150_down": true,
     "lanyard_z_span_mm": [
       4.17,
       14.0
@@ -946,7 +953,7 @@
         "nearest_pad": "J8.C1"
       },
       "rear_s_mid": {
-        "min_pad_clear_mm": 2.195,
+        "min_pad_clear_mm": 2.275,
         "nearest_pad": "J8.C7"
       }
     },
@@ -1272,18 +1279,18 @@
     "j8_sim_swing_90deg": [],
     "max_shell_overlap_mm3": 0.0
   },
-  "total_printed_mass_asa_g": 8.98,
+  "total_printed_mass_asa_g": 9.01,
   "printed_parts": {
     "01_front_shell_terracotta": {
       "file": "01_front_shell_terracotta.stl",
-      "triangles": 18194,
-      "vertices": 9097,
+      "triangles": 13730,
+      "vertices": 6865,
       "watertight": true,
       "is_winding_consistent": true,
       "body_count": 1,
       "open_edges": 0,
       "non_manifold_edges": 0,
-      "volume_mm3": 1644.08,
+      "volume_mm3": 1646.67,
       "bbox_mm": [
         43.25,
         65.9,
@@ -1306,14 +1313,14 @@
     },
     "02_rear_shell_terracotta": {
       "file": "02_rear_shell_terracotta.stl",
-      "triangles": 39936,
-      "vertices": 19926,
+      "triangles": 39960,
+      "vertices": 19938,
       "watertight": true,
       "is_winding_consistent": true,
       "body_count": 1,
       "open_edges": 0,
       "non_manifold_edges": 0,
-      "volume_mm3": 5568.95,
+      "volume_mm3": 5568.36,
       "bbox_mm": [
         47.45,
         65.9,
@@ -1576,18 +1583,18 @@
     },
     "11_front_bezel_frame_terracotta": {
       "file": "11_front_bezel_frame_terracotta.stl",
-      "triangles": 6884,
-      "vertices": 3442,
+      "triangles": 3252,
+      "vertices": 1626,
       "watertight": true,
       "is_winding_consistent": true,
       "body_count": 1,
       "open_edges": 0,
       "non_manifold_edges": 0,
-      "volume_mm3": 984.11,
+      "volume_mm3": 1013.98,
       "bbox_mm": [
         38.0,
         55.4,
-        2.02
+        1.5
       ],
       "bbox_min_mm": [
         -0.2,
@@ -1597,12 +1604,12 @@
       "bbox_max_mm": [
         37.8,
         55.2,
-        2.02
+        1.5
       ],
       "stl": "cad/stl/11_front_bezel_frame_terracotta.stl",
       "ams_slot": 1,
       "color_key": "terracotta",
-      "mass_asa_g": 1.05
+      "mass_asa_g": 1.08
     }
   },
   "ams_palette": {

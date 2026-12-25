@@ -267,14 +267,14 @@ def render_closed_6view(glb_parts, manifest):
          "SW1 Talk (9.5), SW2 Snap (15.6), SW4 Pwr (21.7), SW3 +/-1.93mm Shutter (30.85), S4 (41.2)"),
         ("6. South-West 3/4 (J1 USB-C + B2 West Wall + Lanyard)",
          (-82, 128, -66), (0, 0, -1),
-         "J1 USB-C @ X=29.5, Z=5.15 (12.8x7.4x0.50 relief) | 40.1mm B2 West | SW Lanyard D2.2"),
+         "J1 USB-C @ X=29.5, Z=5.15 (12.8x7.3x0.50 relief) | 40.1mm B2 West | SW Lanyard D2.2"),
     ]
     W, H = 2160, 1400
     canvas = Image.new("RGB", (W, H), (240, 237, 232))
     add_title_banner(
         canvas,
-        f"CHARM REV A.1e (SLIM OPTION B) — BRONTO PEBBLE (38.00 x 55.40 x {outer_z:.2f} mm, -{15.80 - outer_z:.2f} mm, 0 NFC)",
-        f"Real Rev A.1e STEP (253 Solids) | 11 Watertight STLs ({mass_g:.2f} g ASA, Zero-Support FDM) | 0 / {pairs:,} B-Rep Collisions | 14/14 Nom, RSS & Full Linear WC",
+        f"CHARM REV A.1f (SLIM OPTION B) — BRONTO PEBBLE (38.00 x 55.40 x {outer_z:.2f} mm, -{15.80 - outer_z:.2f} mm, 0 NFC)",
+        f"Real Rev A.1f STEP (253 Solids) | 11 Watertight STLs ({mass_g:.2f} g ASA, Zero-Support FDM) | 0 / {pairs:,} B-Rep Collisions | 14/14 Nom, RSS & Full Linear WC",
     )
     tw, th = 700, 640
     for idx, (label, eye, up, note) in enumerate(views):
@@ -356,7 +356,7 @@ def render_exploded_and_harnesses(glb_parts, manifest):
     canvas = Image.new("RGB", (W, H), (240, 237, 232))
     add_title_banner(
         canvas,
-        "CHARM REV A.1e SLIM B — EXPLODED ASSEMBLY (REAL 253-SOLID REV A.1d PCB STEP) & INTERNAL ROUTING",
+        "CHARM REV A.1f SLIM B — EXPLODED ASSEMBLY (REAL 253-SOLID REV A.1d PCB STEP) & INTERNAL ROUTING",
         "BT1 EEMB LP402535-PCM 320mAh (0mm Z-foam, +0.496/+0.291/+0.046mm @ 4.73 EOL) | M1 LRA | B2 40.1mm + East Coax | J8 SIM 90 deg",
     )
     panel_frame(
@@ -458,7 +458,7 @@ def render_cross_sections_2d(glb_parts, manifest):
     canvas = Image.new("RGB", (W, H), (240, 237, 232))
     add_title_banner(
         canvas,
-        "CHARM REV A.1e SLIM B — EXACT B-REP 2D CROSS-SECTIONS (REAL 253-SOLID STEP + 0.000 mm^3 DFM)",
+        "CHARM REV A.1f SLIM B — EXACT B-REP 2D CROSS-SECTIONS (REAL 253-SOLID STEP + 0.000 mm^3 DFM)",
         f"38.00 x 55.40 x {outer_z:.2f} mm | PCB Z=4.17..5.17 (U34 +0.210 STEP/+0.010 WC) | U3+0.114mm 467MP+LP402535 0mm Z-foam (+0.046 WC @ 4.73 EOL) | 1.05mm Lid",
     )
 
@@ -591,7 +591,7 @@ def render_3mf_plate_preview(manifest):
     canvas = Image.new("RGB", (W, H), (240, 237, 232))
     add_title_banner(
         canvas,
-        "BAMBU LAB X1C + 4-SLOT AMS (.3mf, ZERO-SUPPORT FDM) — CHARM REV A.1e SLIM B (0 NFC)",
+        "BAMBU LAB X1C + 4-SLOT AMS (.3mf, ZERO-SUPPORT FDM) — CHARM REV A.1f SLIM B (0 NFC)",
         f"0.12 mm Layer | 0.24 mm 2-Layer Inlays | Arachne | Zero Supports / Zero Brim / Zero Skirt | Neat ASA (0% CF) | Z_min=0.00 | {mass_g:.2f} g ASA",
     )
     panel_frame(

@@ -18,7 +18,7 @@ Authoritative contract: charm-rev-a1b-slim-b/v6 + Rev A.1c 8L PCB (main @ f44ca0
         R=1.00), J1 through-port clears STEP J1_usbc by >=0.250 mm on all faces (0 thin blind wall),
         nw_north pulled to X<=15.55 (+0.350 mm clear of U12 body).
       * P2-3 / P2-M5: J1 USB-C (MC-109-C16-EP16) true J1_Z_CENTER = 5.15 mm (Z=[3.57, 6.73]) +
-        12.80 x 7.40 x 0.50 mm USB-C overmold relief (floor Y=54.70 -> 0.550 mm standoff to
+        12.80 x 7.30 x 0.50 mm USB-C overmold relief (floor Y=54.70 -> 0.550 mm standoff to
         C22374573 datasheet mouth Y=54.150, 0.850 mm main wall & 0.680 mm local PCB-Z flank wall;
         0.785 mm to shorter gen_3dmodels.py STEP box Y=53.915).
       * P2-4 / ME-02: SW3 (K3-1311S-F1 @ B.Cu (33.70, 30.85)) female-slotted captive ENC-10 slider cap
@@ -129,7 +129,7 @@ J1_SHELL_L = 6.50
 J1_Z_CENTER = 5.15
 J1_Z_SPAN = (round(PCB_Z_B - 1.60, 3), round(PCB_Z_B + 1.56, 3))  # (3.57, 6.73)
 J1_APERTURE_WH = (9.64, 3.86)  # +0.350 mm/side nom; >= +0.100 mm clear even under WC 9.04x3.36 J1 + +/-0.15 mm PCB/shell shift!
-J1_OVERMOLD_WH = (12.80, 7.40)
+J1_OVERMOLD_WH = (12.80, 7.30)  # Z=[1.500..8.800]: clears bulky 12.60x7.20 overmold [1.55..8.75] w/ 0.00 mm ENC-11 sliver nick!
 J1_OVERMOLD_DEPTH = 0.50   # Y=[54.70, 55.20]: 0.850 mm main wall (0.680 mm local PCB-Z flank wall) & 0.550 mm standoff to C22374573 mouth (54.150)!
 
 # East-edge switches (SW1/SW2/SW4 EVQP7C01P, SW3 K3-1311S-F1)
@@ -215,7 +215,7 @@ REAR_PCB_HOLDDOWNS = [
     ("ne_north", 34.75,  0.95, 36.05,  2.00),
     ("e_lower",  35.60, 38.20, 36.65, 43.75),
     ("sw_south",  0.95, 52.10,  2.20, 54.05),
-    ("s_mid",    14.20, 52.50, 15.30, 54.05),
+    ("s_mid",    14.28, 52.50, 15.30, 54.05),  # 1.02 mm solid X; 0.300 mm >= 0.25 mm clear of J8 SIM tray east edge X=13.98!
 ]
 
 # Rear cosmetic belly inlay (clipped X=[7.80, 14.20], +1.10 mm disjoint from Slim B B2 lip X<=6.70)
@@ -588,21 +588,27 @@ def rounded_rect_prism_fdm(
     dx: float = 0.80,
     dz: float = 0.85,
     shoulder_r: float = 0.45,
+    bot_dx: float | None = None,
+    bot_dz: float | None = None,
+    bot_shoulder_r: float | None = None,
 ) -> bd.Solid:
-    """FDM-native pebble prism: 43.3-deg (dx/dz < 1) bottom/top chamfers blended into vertical walls
+    """FDM-native pebble prism: <=43.3-deg (dx/dz < 1) bottom/top chamfers blended into vertical walls
     with a tangential shoulder fillet so every bed-facing surface has strictly <45-deg overhang (0.00 mm^2)."""
     w, h = x2 - x1, y2 - y1
     cx, cy = 0.5 * (x1 + x2), 0.5 * (y1 + y2)
+    bdx = dx if bot_dx is None else bot_dx
+    bdz = dz if bot_dz is None else bot_dz
+    bsr = shoulder_r if bot_shoulder_r is None else bot_shoulder_r
     with bd.BuildPart() as bp:
         if bot_chamfer:
             with bd.BuildSketch(bd.Plane.XY.offset(z1)):
                 with bd.Locations((cx, cy)):
-                    bd.RectangleRounded(w - 2.0 * dx, h - 2.0 * dx, max(0.20, r - dx))
-            with bd.BuildSketch(bd.Plane.XY.offset(z1 + dz)):
+                    bd.RectangleRounded(w - 2.0 * bdx, h - 2.0 * bdx, max(0.20, r - bdx))
+            with bd.BuildSketch(bd.Plane.XY.offset(z1 + bdz)):
                 with bd.Locations((cx, cy)):
                     bd.RectangleRounded(w, h, r)
             bd.loft(ruled=True)
-        z_mid1 = z1 + dz if bot_chamfer else z1
+        z_mid1 = z1 + bdz if bot_chamfer else z1
         z_mid2 = z2 - dz if top_chamfer else z2
         with bd.BuildSketch(bd.Plane.XY.offset(z_mid1)):
             with bd.Locations((cx, cy)):
@@ -617,14 +623,14 @@ def rounded_rect_prism_fdm(
                     bd.RectangleRounded(w - 2.0 * dx, h - 2.0 * dx, max(0.20, r - dx))
             bd.loft(ruled=True)
     sol = single_solid(bp.part, "rounded_rect_prism_fdm")
-    if shoulder_r > 0.0:
-        shoulder_edges = []
-        if bot_chamfer:
-            shoulder_edges += [e for e in sol.edges() if abs(e.center().Z - (z1 + dz)) < 0.02]
-        if top_chamfer:
-            shoulder_edges += [e for e in sol.edges() if abs(e.center().Z - (z2 - dz)) < 0.02]
-        if shoulder_edges:
-            sol = single_solid(sol.fillet(shoulder_r, shoulder_edges), "rounded_rect_prism_fdm_fillet")
+    if bot_chamfer and bsr > 0.0:
+        bot_edges = [e for e in sol.edges() if abs(e.center().Z - (z1 + bdz)) < 0.02]
+        if bot_edges:
+            sol = single_solid(sol.fillet(bsr, bot_edges), "rounded_rect_prism_fdm_bot_fillet")
+    if top_chamfer and shoulder_r > 0.0:
+        top_edges = [e for e in sol.edges() if abs(e.center().Z - (z2 - dz)) < 0.02]
+        if top_edges:
+            sol = single_solid(sol.fillet(shoulder_r, top_edges), "rounded_rect_prism_fdm_top_fillet")
     return sol
 
 
@@ -1155,12 +1161,14 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
     u5_x, u5_y = fps["U5"]["x"], fps["U5"]["y"]
     u6_x, u6_y = fps["U6"]["x"], fps["U6"]["y"]
 
-    # 5.1 Core 38.00 x 55.40 x 14.00 mm Slim Option B (Rev A.1e FDM Zero-Support) pebble body:
-    #     R=2.80 corners + 43.3-deg bottom/top chamfers (0.80 x 0.85 mm) blended via R=0.45 shoulder fillets
-    #     so every bed-facing exterior perimeter prints with 0.00 mm^2 >45-deg overhang and zero curling!
+    # 5.1 Core 38.00 x 55.40 x 14.00 mm Slim Option B (Rev A.1f FDM Zero-Support) pebble body:
+    #     R=2.80 corners; 42.5-deg front bevel (0.55 x 0.60 mm + R=0.35 shoulder -> ENC-11 has 2.05 mm full-width
+    #     W/E bed rails for Z=[0.75..1.50] & >=1.50 mm top cosmetic rim when printed mating-face-down, 0 curling!)
+    #     + 43.3-deg rear bevel (0.80 x 0.85 mm + R=0.45 shoulder) on ENC-02 (0.00 mm^2 >45-deg overhang).
     core_outer = rounded_rect_prism_fdm(
         CORE_X1, CORE_Y1, CORE_X2, CORE_Y2, CORNER_R, 0.0, OUTER_Z,
         bot_chamfer=True, top_chamfer=True, dx=0.80, dz=0.85, shoulder_r=0.45,
+        bot_dx=0.55, bot_dz=0.60, bot_shoulder_r=0.35,
     )
 
     # Signature Bronto Head-Crest (NW, houses S1 M1.6 boss @ (6.80, -2.25); flush to Z=1.55 ENC-01 bed & Z=14.00 ENC-02 bed!)
@@ -1249,7 +1257,7 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
 
     # J1 USB-C true C22374573 cutout (J1_Z_CENTER=5.15, 9.64x3.86 -> >=0.350 mm nom & >=0.100 mm under WC + +/-0.15 mm
     # PCB/shell shift!) + full-through STEP clearance (Z_max=7.70 opens above stadium solely to clear the taller
-    # gen_3dmodels.py J1 placeholder Z_max=7.45 by 0.250 mm) + 12.80x7.40x0.50 mm overmold relief (P2-3: Y=54.70 ->
+    # gen_3dmodels.py J1 placeholder Z_max=7.45 by 0.250 mm) + 12.80x7.30x0.50 mm overmold relief (Y=54.70, Z=1.50..8.80 ->
     # 0.550 mm standoff to C22374573 datasheet mouth Y=54.150, 0.850 mm main wall & 0.680 mm local PCB-Z flank wall;
     # 0.785 mm to shorter gen_3dmodels.py STEP box Y=53.915).
     cav_j1_inner = stadium_prism_y(j1_x, 53.40, CORE_Y2 + 0.60, J1_Z_CENTER, J1_APERTURE_WH[0], J1_APERTURE_WH[1])
@@ -1330,9 +1338,13 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
         hollow = cut_clean(hollow, cut, cname, require_cut=True)
 
     # 5.3 Split into:
-    #     - ENC-11 Flat Front Cover-Glass Bezel Frame [0.00..1.50] (bonds flush onto ENC-01 via the same 0.05 mm
-    #       3M 467MP PSA sheet as DISP_CG, w/ 4x self-centering locating pins -> 0.00 mm^2 overhang!)
-    #     - ENC-01 Front Mid-Frame [1.55..4.17] (+ dowels/tongue; sits dead-flat on Z_bed=0 @ Z=1.55, 0.00 mm^2 overhang!)
+    #     - ENC-11 Monolithic Front Cover-Glass Bezel Frame [0.00..1.50] (prints MATING-FACE-DOWN with unbroken
+    #       Z=1.50 plane flat on PEI: 691 mm^2 2-loop bed contact, 2.050 mm W/E bed rails [>=1.500 mm top rim],
+    #       0.00 mm^2 outward chamfer & 0.00 mm^2 >45-deg overhang, 0 fragile sub-nozzle pins, 0 J1 sliver nick;
+    #       self-centers to +/-0.15 mm on DISP1 33.60x41.20x1.50 cover glass & flush 38.00x55.40 ENC-01 rim via
+    #       0.05 mm HW-07 3M 467MP PSA!)
+    #     - ENC-01 Front Mid-Frame [1.55..4.17] (+ dowels/tongue; sits dead-flat on Z_bed=0 @ Z=1.55, unbroken
+    #       >=0.85 mm north/south floor with zero thin pinhole roofs, 0.00 mm^2 rim overhang!)
     #     - ENC-02 Deep Rear Cup [4.17..14.00] (sits dead-flat on Z_bed=0 @ Z=14.00, 0.00 mm^2 boss/lug overhang!)
     front_bezel_frame = cut_clean(
         hollow, box_at(-15.0, -15.0, 1.50, 55.0, 75.0, OUTER_Z + 5.0), "split_front_bezel_frame", True
@@ -1343,24 +1355,6 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
         "split_front_bot",
         True,
     )
-    # 4x self-centering locating pins on ENC-11 (Z=[1.50..2.00], 44-deg beveled tips) + 4x 43.5-deg conical sockets on ENC-01
-    BEZEL_LOCATING_PINS = [
-        (4.50,  2.60),
-        (33.00, 2.60),
-        (5.50, 53.00),
-        (32.00, 53.00),
-    ]
-    for pidx, (px, py) in enumerate(BEZEL_LOCATING_PINS):
-        pin = single_solid(
-            cyl_z(px, py, 0.65, 1.45, 1.72).fuse(cone_z(px, py, 0.65, 0.30, 1.72, 2.02)),
-            f"bezel_pin_{pidx}",
-        )
-        front_bezel_frame = fuse_connected(front_bezel_frame, pin, f"bezel_pin_{pidx}", min_gain_mm3=0.40)
-        sock_cut = single_solid(
-            cyl_z(px, py, 0.78, 1.50, 1.62).fuse(cone_z(px, py, 0.78, 0.02, 1.62, 2.38)),
-            f"bezel_sock_{pidx}",
-        )
-        front_shell = cut_clean(front_shell, sock_cut, f"bezel_sock_{pidx}", require_cut=True)
     rear_shell = cut_clean(hollow, box_at(-15.0, -15.0, -5.0, 55.0, 75.0, SPLIT_Z), "split_rear", True)
 
     # 5.3b R1 P1-1 + Rev A.1e Zero-Support Drop-In Gates for SW1, SW2, SW4 & SW3 on ENC-02 + matching positive
@@ -1765,6 +1759,10 @@ def build_bronto_pebble_enclosure(datums: dict) -> tuple[dict, dict]:
         "j1_standoff_to_datasheet_mouth_mm": round((CORE_Y2 - J1_OVERMOLD_DEPTH) - (fps["J1"]["y"] + 7.25), 3),
         "j1_standoff_to_step_placeholder_mm": round((CORE_Y2 - J1_OVERMOLD_DEPTH) - 53.915, 3),
         "front_shell_min_x_mm": round(front_shell.bounding_box().min.X, 3),
+        "front_bezel_z_span_mm": [0.00, 1.50],
+        "front_bezel_min_bed_rail_mm": round(1.85 - CORE_X1, 3),
+        "front_bezel_min_top_rail_mm": round(1.85 - (CORE_X1 + 0.55), 3),
+        "front_bezel_print_flipped_z150_down": True,
         "lanyard_z_span_mm": [tail_z1, tail_z2],
         "cam1_quartz_z_span_mm": [13.00, OUTER_Z],
         "cam1_quartz_stop_shelf_z_mm": round(12.98 - 12.15, 2),
@@ -2949,7 +2947,7 @@ def main() -> None:
         "contract_schema": CONTRACT_SCHEMA,
         "pcb_source_commit": WAVE2_BASE_COMMIT,
         "pcb_stackup": "JLC08101H-3313 8-layer 1.00 mm ENIG (35.10 x 52.50 mm, R=1.00 mm corners)",
-        "architecture": "Rev A.1d Slim Option B Zero-NFC (38.00 x 55.40 x 14.00 mm, 0.25 mm 360-deg PCB pocket clearance, 1.15 mm PCB Z-seat, 14/14 full linear WC Z-stackup, EEMB LP402535-PCM 320/300mAh UL1642/62133-2 + 1.00 mm lateral HW-05 + 1.50 mm south HW-05b + RT1 pouch NTC + JST ACH 3P, rear-lid M1 LD0832AA-0099F LRA @ (32.275,23.50), straight 40.1mm west B2 C496569 + 3x east coax guides, J4 @ (18.80,13.67), 4x McMaster 92000A004 M1.6x6 Phillips + 92120A150 M1.6x3 brass heat-sets)",
+        "architecture": "Rev A.1f Slim Option B Zero-NFC (38.00 x 55.40 x 14.00 mm, 0.27 mm 360-deg PCB pocket clearance, 1.15 mm PCB Z-seat, 14/14 full linear WC Z-stackup, EEMB LP402535-PCM 320/300mAh UL1642/62133-2 + 1.00 mm lateral HW-05 + 1.50 mm south HW-05b + RT1 pouch NTC + JST ACH 3P, rear-lid M1 LD0832AA-0099F LRA @ (32.275,23.50), straight 40.1mm west B2 C496569 + 3x east coax guides, J4 @ (18.80,13.67), 4x McMaster 92000A004 M1.6x6 Phillips + 92120A150 M1.6x3 brass heat-sets)",
         "kicad_pcb_datums": {
             "pcb_path": datums["pcb_path"],
             "pcb_sha256": datums["pcb_sha256"],

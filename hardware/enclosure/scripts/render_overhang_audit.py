@@ -3,7 +3,7 @@
 
 Compares the exact Plate 1 meshes of the Rev A.1d baseline (enable_support=1, 2,213.6 mm^2 >45 deg overhangs)
 against the Rev A.1e 100% Zero-Support FDM redesign (enable_support=0, 4.80 mm^2 total, 99.78% reduction,
-11/14 meshes literally 0.00 mm^2). Downward-facing triangles above Z = 0.20 mm with overhang >45 deg are
+10/13 meshes literally 0.00 mm^2). Downward-facing triangles above Z = 0.20 mm with overhang >45 deg are
 highlighted in crimson red; 45 deg self-supporting chamfers & clean surfaces are rendered in neutral slate/mint.
 """
 
@@ -345,14 +345,14 @@ def main():
     draw.rectangle([0, 0, W, 94], fill=(24, 29, 36))
     draw.text(
         (24, 14),
-        "CHARM REV A.1e — FDM ZERO-SUPPORT OVERHANG AUDIT (UNDERSIDE VIEW THROUGH PEI BED)",
+        "CHARM REV A.1f — FDM ZERO-SUPPORT & TEXTURED-PEI AUDIT (UNDERSIDE VIEW THROUGH PEI BED)",
         fill=(248, 246, 242), font=f_title,
     )
     draw.text(
         (24, 52),
         f"Total >45 deg Overhang Area: {tot_b45:,.1f} mm^2 (Rev A.1d, enable_support=1)  ->  "
-        f"{tot_a45:.2f} mm^2 (Rev A.1e, enable_support=0)  |  -{red_pct:.2f}% Reduction  |  "
-        f"11 / 14 Meshes = 0.00 mm^2  |  0 Trapped Supports",
+        f"{tot_a45:.2f} mm^2 (Rev A.1f, enable_support=0)  |  -{red_pct:.2f}% Reduction  |  "
+        f"10 / 13 Kit Meshes = 0.00 mm^2  |  ENC-11 696.2 mm^2 Bed (2.05 mm Rails)",
         fill=(152, 230, 182), font=f_sub,
     )
 
@@ -388,7 +388,7 @@ def main():
     draw.rectangle([rp_x, lp_y, rp_x + pw, lp_y + 38], fill=(32, 108, 72))
     draw.text(
         (rp_x + 14, lp_y + 10),
-        f"AFTER (Rev A.1e Zero-Support): {tot_a45:.2f} mm^2 >45 deg ({tot_a60:.2f} mm^2 >60 deg) — enable_support=0",
+        f"AFTER (Rev A.1f, 13 Meshes): {tot_a45:.2f} mm^2 >45 deg ({tot_a60:.2f} mm^2 >60 deg) — enable_support=0",
         fill=(246, 252, 248), font=f_phdr,
     )
     canvas.paste(im_after, (rp_x + 18, lp_y + 46))
@@ -410,26 +410,26 @@ def main():
     # Grouped rows so Before >45 deg and After >45 deg columns SUM EXACTLY to total plate!
     table_rows = [
         ("ENC-01 Front Mid-Frame", ["01_front_shell_terracotta"], ["01_front_shell_terracotta"],
-         "Split flat ENC-11 bezel; prints un-flipped on Z=1.55 + 45 deg rim chamfer; residual 0.55 mm^2 = cav_north_fcu east ceiling"),
-        ("ENC-11 Front Bezel Frame (NEW)", [], ["11_front_bezel_frame_terracotta"],
-         "Dead-flat Z=[0..1.50] display bezel + 4x conical locating pins Z=[1.50..2.02] (0.00 mm^2 overhang)"),
+         "Split ENC-11 bezel (0 pinholes); prints flat on Z=1.55 (991.7 mm^2, 3.55 mm rails); residual 0.54 mm^2 = cav_north_fcu ceiling"),
+        ("ENC-11 Front Bezel Frame (Rev A.1f)", [], ["11_front_bezel_frame_terracotta"],
+         "Flipped mating-face Z=1.50 down on PEI: 696.2 mm^2 (+52%), 2.05 mm W/E rails (1.89 post-EFC), 0 bottom bevel, 0 pins, 0.00 mm^2"),
         ("ENC-02 Rear Shell", ["02_rear_shell_terracotta"], ["02_rear_shell_terracotta"],
-         "45 deg bottom chamfer, flush Z=14 bosses/lug, 42.6 deg CAM1 cone, 4x flat Z=9.20 2-layer stepped M1.6 bridges (29.11 mm^2) + 3.64 mm^2 <=5.1mm bridges"),
+         "45 deg bevel, flush Z=14 bosses/lug, 42.6 deg CAM1 cone, 4x flat Z=9.20 stepped M1.6 bridges (29.11 mm^2) + 3.64 mm^2 <=5.1mm bridges"),
         ("ENC-03/04/05 Rear Inlays (3x)", ["03_rear_belly_inlay_cream", "04_rear_dorsal_spots_sienna", "05_cam_trim_ring_cream"],
          ["03_rear_belly_inlay_cream", "04_rear_dorsal_spots_sienna", "05_cam_trim_ring_cream"],
-         "0.24 mm (2-layer) / 0.80 mm flat Z=0 flush inlays — 0.00 mm^2 overhang before & after"),
+         "0.24 mm / 0.80 mm flat Z=0 flush co-extruded inlays — 0.00 mm^2 overhang before & after"),
         ("ENC-06 Camera Baffle", ["06_cam_inner_baffle_black"], ["06_cam_inner_baffle_black"],
-         "Flange-down flat on Z=0 (8.5x8.5 mm flange, 0.00 mm^2 overhang)"),
+         "Flange-down flat on Z=0 (8.5x8.5 mm flange, 35.1 mm^2 contact, 0.00 mm^2 overhang)"),
         ("ENC-07/08/09 SW1/2/4 Buttons (3x)", ["07_btn_sw1_talk_cream", "08_btn_sw2_snap_terracotta", "09_btn_sw4_pwr_terracotta"],
          ["07_btn_sw1_talk_cream", "08_btn_sw2_snap_terracotta", "09_btn_sw4_pwr_terracotta"],
          "-Z-down solid 1.97x(3.4/3.2/3.0) mm base (5.9..6.7 mm^2, H=2.70 mm) + 43.65 deg flange ramp (0.00 mm^2 overhang)"),
         ("ENC-10 SW3 Privacy Slider", ["10_slider_sw3_privacy_sienna"], ["10_slider_sw3_privacy_sienna"],
-         "Flat rail-back on PEI; residual 0.61 mm^2 = tiny 0.68x0.90 mm knob-socket bridge"),
+         "Flat rail-back on PEI (32.6 mm^2, 95% fill); residual 0.61 mm^2 = tiny 0.68x0.90 mm knob-socket bridge"),
         ("Dummy PCB (Split F.Cu + B.Cu)", ["charm_rev_a_dummy_pcb", "charm_rev_a_dummy_pcb_bcu_flat"],
          ["charm_rev_a_dummy_pcb_fcu_half", "charm_rev_a_dummy_pcb_bcu_half"],
-         "Replaced floating 2-sided upright PCB + bcu_flat w/ dead-flat 0.50 mm halves + 3x D1.92 mm filament holes (0.00 mm^2)"),
-        ("Dummy PCB 1.0 mm Bare Shim", ["charm_rev_a_dummy_pcb_bare_shim"], ["charm_rev_a_dummy_pcb_bare_shim"],
-         "Broad-face flat Z=0 outline/hole shim w/ 3x D1.92 mm filament holes (1,688 mm^2 PEI contact, 0.00 mm^2)"),
+         "2x dead-flat 0.45 mm halves (1,750/1,754 mm^2) + 3x D1.92 filament holes -> +0.25/+0.27 mm Z & >=0.27 mm XY clear (0.00 mm^2)"),
+        ("Dummy PCB 1.0 mm Bare Shim", ["charm_rev_a_dummy_pcb_bare_shim"], [],
+         "Omitted from all-in-one fitment kit (eliminates 2.0 mm 3-piece stack trap; kept standalone in dummy_pcb_x1c.3mf, 0.00 mm^2)"),
     ]
 
     cols_x = [40, 290, 420, 545, 670]

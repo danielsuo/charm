@@ -177,19 +177,19 @@ def render_all_in_one_plate_sheet(all_in_one_3mf: pathlib.Path, manifest: dict):
 
     draw.text(
         (24, 14),
-        "CHARM REV A.1e SLIM B — ZERO-SUPPORT SINGLE-PLATE FITMENT DEMO (BAMBU X1C, AMS SLOT 4)",
+        "CHARM REV A.1f SLIM B — ZERO-SUPPORT SINGLE-PLATE FITMENT KIT (X1C, AMS SLOT 4)",
         fill=(248, 246, 242), font=f_title,
     )
     draw.text(
         (24, 52),
-        f"charm_rev_a_all_in_one_x1c_ams.3mf  |  14/14 Zero-Support STLs (11 Build Items) on Plate 1  |  "
-        f"Z_min = 0.000 mm  |  Min XY Gap = {min_gap:.2f} mm  |  Single-Color AMS Slot 4  |  0 Supports / 0 Brim / 0 Skirt / 0 Prime Tower",
+        f"charm_rev_a_all_in_one_x1c_ams.3mf  |  13/13 Fitment Kit Meshes (10 Build Items, 0 Leftovers) on Plate 1  |  "
+        f"Z_min = 0.000 mm  |  Min XY Gap = {min_gap:.2f} mm  |  0.20/0.12 mm  |  0 Supports / 0 Brim / 0 Prime Tower",
         fill=(198, 204, 214), font=f_sub,
     )
 
-    # Legend swatch in top-right of banner (single-color Slot 4 fitment demo)
+    # Legend swatch in top-right of banner (single-color Slot 4 fitment kit)
     legend = [
-        ("Slot 4 Only (All 14 Meshes)", (46, 52, 60)),
+        ("Slot 4 Only (All 13 Meshes)", (46, 52, 60)),
     ]
     lx = W - 260
     for txt, rgb in legend:
@@ -203,7 +203,7 @@ def render_all_in_one_plate_sheet(all_in_one_3mf: pathlib.Path, manifest: dict):
     draw.rectangle([lp_x, lp_y, lp_x + lp_w, lp_y + 38], fill=(38, 43, 52))
     draw.text(
         (lp_x + 14, lp_y + 10),
-        "1. Top-Down 256 x 256 mm X1C Bed Map (14 Zero-Support Meshes, Slot 4, No Brim/Tower)",
+        "1. Top-Down 256 x 256 mm X1C Textured PEI Map (13 Meshes / 10 Items, 0 Decoy Shim)",
         fill=(246, 244, 240), font=f_hdr,
     )
 
@@ -266,19 +266,18 @@ def render_all_in_one_plate_sheet(all_in_one_3mf: pathlib.Path, manifest: dict):
             pts = [b2p(float(tri_v[k, 0]), float(tri_v[k, 1])) for k in range(3)]
             draw.polygon(pts, fill=fill_c)
 
-    # Crisp non-overlapping callout labels for all 11 build items (14 meshes, all Slot 4)
+    # Crisp non-overlapping callout labels for all 10 build items (13 meshes, all Slot 4, zero leftover parts)
     label_specs = {
-        "Bronto_Pebble_Rear_Shell_AMS_Assembly": ("ENC-02..05 Rear Shell (S4)", (62.0, 34.0)),
-        "01_front_shell_terracotta": ("ENC-01 Front Mid-Frame (S4)", (126.0, 34.0)),
-        "11_front_bezel_frame_terracotta": ("ENC-11 Bezel Frame (S4)", (185.0, 38.0)),
-        "06_cam_inner_baffle_black": ("ENC-06 (S4)", (66.0, 118.0)),
-        "07_btn_sw1_talk_cream": ("ENC-07 -Z flat", (92.0, 144.0)),
-        "08_btn_sw2_snap_terracotta": ("ENC-08 -Z flat", (114.0, 118.0)),
-        "09_btn_sw4_pwr_terracotta": ("ENC-09 -Z flat", (136.0, 144.0)),
-        "10_slider_sw3_privacy_sienna": ("ENC-10 SW3 (S4)", (166.0, 118.0)),
-        "charm_rev_a_dummy_pcb_fcu_half": ("Dummy PCB F.Cu Half (S4)", (64.0, 224.0)),
-        "charm_rev_a_dummy_pcb_bcu_half": ("Dummy PCB B.Cu Half (S4)", (122.0, 224.0)),
-        "charm_rev_a_dummy_pcb_bare_shim": ("1.0mm Bare Shim (S4)", (180.0, 224.0)),
+        "Bronto_Pebble_Rear_Shell_AMS_Assembly": ("ENC-02..05 Rear Shell (S4)", (66.0, 34.0)),
+        "01_front_shell_terracotta": ("ENC-01 Front Mid-Frame (S4)", (130.0, 34.0)),
+        "11_front_bezel_frame_terracotta": ("ENC-11 Bezel (2.05mm, Z=1.50 dn)", (192.0, 38.0)),
+        "06_cam_inner_baffle_black": ("ENC-06 (S4)", (74.0, 118.0)),
+        "07_btn_sw1_talk_cream": ("ENC-07 -Z flat", (100.0, 144.0)),
+        "08_btn_sw2_snap_terracotta": ("ENC-08 -Z flat", (122.0, 118.0)),
+        "09_btn_sw4_pwr_terracotta": ("ENC-09 -Z flat", (144.0, 144.0)),
+        "10_slider_sw3_privacy_sienna": ("ENC-10 SW3 (S4)", (174.0, 118.0)),
+        "charm_rev_a_dummy_pcb_fcu_half": ("Dummy F.Cu 0.45mm (S4)", (88.0, 224.0)),
+        "charm_rev_a_dummy_pcb_bcu_half": ("Dummy B.Cu 0.45mm (S4)", (160.0, 224.0)),
     }
     for iname, _, (x1, y1, x2, y2), _ in items:
         if iname not in label_specs:
@@ -317,9 +316,9 @@ def render_all_in_one_plate_sheet(all_in_one_3mf: pathlib.Path, manifest: dict):
     # Footer summary inside right panel
     draw.text(
         (rp_x + 16, rp_y + rp_h - 76),
-        "Single-Color Fitment Demo: ALL 14/14 meshes mapped to AMS Slot 4 (zero swaps, enable_prime_tower=0)\n"
-        "100% Zero-Support FDM: enable_support=0 | brim_type=no_brim | skirt_loops=0 | raft_layers=0 | 0.12 / 0.12 mm\n"
-        "Overhangs >45 deg: 2,052.5 -> 33.91 mm^2 (-98.35%; 29.11 mm^2 4x M1.6 stepped bridges + 4.80 mm^2 <=5.6mm bridges; 11/14 = 0.00 mm^2)",
+        "1:1 Fitment Kit: ALL 13/13 meshes (ENC-01..11 + F.Cu/B.Cu halves; no decoy bare_shim) on AMS Slot 4 (0 tower)\n"
+        "Textured-PEI Profile: 0.20mm 1st layer + 0.12mm layers | EFC=0.08 | ENC-11 Z=1.50 down (696mm^2, 2.05mm rails, 0 pins)\n"
+        "Dry-Fit Verified: fcu+bcu = 0.90mm CAD / 0.88mm sliced (+0.25/+0.27mm Z & >=0.27mm XY clear); 10/13 = 0.00 mm^2 overhang",
         fill=(56, 62, 74), font=f_sm,
     )
 
@@ -417,23 +416,23 @@ def main():
 
     draw.text(
         (PAD, 18),
-        "Charm Rev A.1e (Slim B) — 100% Zero-Support Split Dummy PCB (35.10x52.50x1.00 mm) & Slot-4 Fitment Plate",
+        "Charm Rev A.1f (Slim B) — 100% Zero-Support Split Dummy PCB (0.45+0.45 mm Kit) & 1:1 Slot-4 Plate",
         fill=(24, 28, 36), font=f_title,
     )
     col = manifest["brep_collisions"]
     draw.text(
         (PAD, 54),
-        f"Exact Rev A.1e Outline: 35.10 x 52.50 x 1.00 mm (R=1.00)  |  {manifest['component_envelopes_count']} Envelopes (0 NFC)  |  "
+        f"Rev A.1f Outline: 35.10 x 52.50 mm (0.45+0.45 mm Kit / 1.00 mm Board)  |  {manifest['component_envelopes_count']} Envelopes (0 NFC)  |  "
         f"0 / {col['concept_a_shell_solids_checked']} Shell & 0 / {col['offboard_modules_checked']} Off-Board Collisions (0.000 mm^3)  |  "
-        f"Z=0 Bed Contact: 1750 (F.Cu) / 1754 (B.Cu) / 1688 (Shim) mm^2  |  3x D1.92 mm Filament Alignment Holes",
+        f"Z=0 Bed Contact: 1750 (F.Cu) / 1754 (B.Cu) / 1758 (Shim) mm^2",
         fill=(72, 82, 96), font=f_sub,
     )
 
     panels = [
         (p1, "A. Dummy PCB B.Cu — J1 USB-C, U3 EG800Q, C9/R_ISO1/C13, J6/J8, J_BT1, SPK1/M1 Lands, SW1-4"),
         (p2, "B. Dummy PCB F.Cu — J4 AMOLED B2B, U1, U_EMMC1, U5, U34/U35/FB2, ANT2 W3008, MK1 Port"),
-        (p3, "C. Rev A.1e Slim B Dry-Fit — Split Dummy PCB in 38.0x55.4x14.0 Shell (0.000 mm^3 Overlap)"),
-        (p4, "D. Zero-Support Slot-4 Fitment Demo Plate (.3mf, 14 Meshes @ Z=0, >=18.5 mm Gap)"),
+        (p3, "C. Rev A.1f Dry-Fit — 2-Half Dummy PCB in 38.0x55.4x14.0 Shell (+0.25 Z / >=0.27 XY mm)"),
+        (p4, "D. 1:1 Slot-4 Fitment Kit Plate (.3mf, 13 Meshes @ Z=0, 0.20mm 1st Layer, >=18.5mm Gap)"),
     ]
     for idx, (im, label) in enumerate(panels):
         col_i = idx % 2

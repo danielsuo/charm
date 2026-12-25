@@ -14,13 +14,13 @@ Zero hand-typed XY coordinates:
     off-board modules (DISP1, CAM1, BT1 EEMB LP402535-PCM, RT1, SPK1, M1 LD0832, B2 C496569) — 0.000 mm^3.
 
 Outputs under hardware/enclosure/exports/:
-  - charm_rev_a_dummy_pcb_fcu_half.stl  (zero-support 0.50 mm F.Cu flat split half, Z_min=0.000 mm)
-  - charm_rev_a_dummy_pcb_bcu_half.stl  (zero-support 0.50 mm B.Cu flat split half, Z_min=0.000 mm)
-  - charm_rev_a_dummy_pcb_bare_shim.stl (support-free 1.00 mm bare outline/hole shim, Z_min=0.000 mm)
-  - charm_rev_a_all_in_one_x1c_ams.3mf  (canonical single-plate Bambu X1C + 4-slot AMS plate: all 13 parts)
-  - charm_rev_a_dryfit_x1c_ams.3mf      (aligned alias of the single-plate 13-part AMS dry-fit plate)
-  - charm_rev_a_dummy_pcb_x1c.3mf       (standalone Bambu X1C single-spool plate w/ 3 PCB gauges only)
-  - dummy_pcb_manifest.json             (dimensional, watertight, Z_min, XY-gap & B-Rep collision receipts)
+  - charm_rev_a_dummy_pcb_fcu_half.stl  (zero-support 0.45 mm F.Cu flat split half, Z_min=0.000 mm)
+  - charm_rev_a_dummy_pcb_bcu_half.stl  (zero-support 0.45 mm B.Cu flat split half, Z_min=0.000 mm)
+  - charm_rev_a_dummy_pcb_bare_shim.stl (standalone alternate 1.00 mm bare outline/hole gauge, Z_min=0.000 mm)
+  - charm_rev_a_all_in_one_x1c_ams.3mf  (canonical single-plate X1C Slot-4 fitment kit: 13 meshes = ENC-01..11 + fcu_half + bcu_half; 0 redundant bare_shim)
+  - charm_rev_a_dryfit_x1c_ams.3mf      (aligned alias of the single-plate 13-mesh Slot-4 fitment kit)
+  - charm_rev_a_dummy_pcb_x1c.3mf       (standalone Bambu X1C single-spool plate w/ fcu_half + bcu_half + standalone bare_shim)
+  - dummy_pcb_manifest.json             (dimensional, watertight, Z_min, XY/Z fitment & B-Rep collision receipts)
 """
 
 import json
@@ -50,6 +50,13 @@ EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 PCB_Z_F = 4.17  # F.Cu face (display side; 4.17 - 2.82 = 1.350 mm -> +0.210 mm real B-Rep clear to U34 SOT-363!)
 PCB_Z_B = 5.17  # B.Cu face (battery/rear side; 1.000 mm 8L JLC08101H-3313)
 PCB_THICKNESS = 1.00
+# Rev A.1f FDM split-plane Textured-PEI seam & layer-quantization relief (+/-0.05 mm around Z=4.670 mid-plane):
+#   - Each split half substrate is 0.450 mm (stacked CAD = 0.900 mm -> +0.250 mm clear in 1.150 mm Z=[4.16..5.31] seat;
+#     sliced @ 0.20mm 1st + 0.12mm layers = 0.440 + 0.440 = 0.880 mm -> +0.270 mm clear, eliminating the 0.50->0.56 mm
+#     Layer-4 rounding cliff while absorbing ~0.06-0.08 mm Textured-PEI mating grain to match 1.00 mm real PCBA!).
+SPLIT_SEAM_HALF_RELIEF_MM = 0.05
+SPLIT_HALF_SUBSTRATE_MM = round(0.5 * PCB_THICKNESS - SPLIT_SEAM_HALF_RELIEF_MM, 3)  # 0.450 mm
+PCB_Z_SEAT_SPAN_MM = (4.16, 5.31)  # Must match build_bronto_pebble.py pcb_front_seat_z..pcb_rear_seat_z (1.150 mm)
 
 # Mechanically critical component Z heights (mm above mounting surface), keyed by RefDes.
 # XY envelopes and centers are extracted strictly from charm.kicad_pcb (zero hardcoded XY, 0 NFC!).
@@ -596,25 +603,32 @@ def build_dummy_pcb_solids(pcb_1mm, footprints):
     for hx, hy in SPLIT_ALIGNMENT_HOLES_ENCL:
         hcut = bd.Cylinder(0.96, 20.0).move(bd.Location((hx, hy, PCB_Z_MID)))
         dummy_full = (dummy_full - hcut).solids()[0]
-        pcb_1mm = (pcb_1mm - hcut).solids()[0]
+    # Intentionally keep standalone bare_shim (pcb_1mm) free of the 3 split-half filament pin holes so it only
+    # carries the 13 canonical KiCad drills and cannot be mistaken for a 3rd layer between fcu_half & bcu_half!
 
-    # Split full 2-sided Dummy PCB cleanly along the exact mid-plane Z = PCB_Z_MID (4.670 mm) into TWO 100%
-    # ZERO-SUPPORT flat-printed mating halves (each has ~1,750 mm^2 dead-flat Z_bed=0 split-face contact;
-    # registering via the 3x D1.92 mm 1.75 mm-filament alignment holes reconstructs the exact 1.000 mm 2-sided PCBA!):
-    fcu_half_cut = dummy_full - box_at(-10.0, -10.0, PCB_Z_MID, 60.0, 70.0, 30.0)
+    # Split full 2-sided Dummy PCB at Z = PCB_Z_MID +/- SPLIT_SEAM_HALF_RELIEF_MM (4.620 / 4.720 mm) into TWO 100%
+    # ZERO-SUPPORT flat-printed 0.450 mm-substrate mating halves (each has ~1,750 mm^2 dead-flat Z_bed=0 contact;
+    # stacked CAD substrate = 0.900 mm [+0.250 mm clear in 1.150 mm Z=4.16..5.31 PCB seat], sliced @ 0.20+0.12 mm =
+    # 0.880 mm [+0.270 mm clear, zero 0.50->0.56 mm Layer-4 cliff, absorbs Textured-PEI mating grain]; registering
+    # via the 3x D1.92 mm 1.75 mm-filament holes reconstructs the 2-sided populated PCBA with zero extra shim!):
+    fcu_split_z = round(PCB_Z_MID - SPLIT_SEAM_HALF_RELIEF_MM, 3)  # 4.620 mm
+    bcu_split_z = round(PCB_Z_MID + SPLIT_SEAM_HALF_RELIEF_MM, 3)  # 4.720 mm
+    fcu_half_cut = dummy_full - box_at(-10.0, -10.0, fcu_split_z, 60.0, 70.0, 30.0)
     fcu_half_sols = fcu_half_cut.solids()
-    assert len(fcu_half_sols) == 1 and fcu_half_sols[0].is_valid, "dummy_fcu_half Z<=PCB_Z_MID split failed"
+    assert len(fcu_half_sols) == 1 and fcu_half_sols[0].is_valid, "dummy_fcu_half Z<=fcu_split_z split failed"
     dummy_fcu_half = fcu_half_sols[0]
 
-    bcu_half_cut = dummy_full - box_at(-10.0, -10.0, -10.0, 60.0, 70.0, PCB_Z_MID)
+    bcu_half_cut = dummy_full - box_at(-10.0, -10.0, -10.0, 60.0, 70.0, bcu_split_z)
     bcu_half_sols = bcu_half_cut.solids()
-    assert len(bcu_half_sols) == 1 and bcu_half_sols[0].is_valid, "dummy_bcu_half Z>=PCB_Z_MID split failed"
+    assert len(bcu_half_sols) == 1 and bcu_half_sols[0].is_valid, "dummy_bcu_half Z>=bcu_split_z split failed"
     dummy_bcu_half = bcu_half_sols[0]
 
+    seam_slice = dummy_full.intersect(box_at(-10.0, -10.0, fcu_split_z, 60.0, 70.0, bcu_split_z)).solids()
+    seam_vol = sum(float(s.volume) for s in seam_slice)
     assert dummy_fcu_half.is_valid and dummy_fcu_half.volume > 1000.0, f"Invalid dummy_fcu_half vol={dummy_fcu_half.volume}"
     assert dummy_bcu_half.is_valid and dummy_bcu_half.volume > 1500.0, f"Invalid dummy_bcu_half vol={dummy_bcu_half.volume}"
-    assert dummy_full.is_valid and abs((dummy_fcu_half.volume + dummy_bcu_half.volume) - dummy_full.volume) < 0.5, (
-        f"Split halves volume mismatch: {dummy_fcu_half.volume + dummy_bcu_half.volume:.2f} vs {dummy_full.volume:.2f}"
+    assert dummy_full.is_valid and abs((dummy_fcu_half.volume + dummy_bcu_half.volume + seam_vol) - dummy_full.volume) < 0.5, (
+        f"Split halves volume mismatch: {dummy_fcu_half.volume + dummy_fcu_half.volume + seam_vol:.2f} vs {dummy_full.volume:.2f}"
     )
     return dummy_full, dummy_fcu_half, dummy_bcu_half, pcb_1mm, comp_log
 
@@ -726,16 +740,16 @@ def build_standalone_dummy_3mf(meshes_by_name: dict, out_path: pathlib.Path):
 
     model = ET.Element(f"{{{ns_core}}}model", {"unit": "millimeter", "xml:lang": "en-US"})
     ET.SubElement(model, "metadata", {"name": "Title"}).text = (
-        "Charm Rev A.1e Dummy PCB Zero-Support Flat Split Kit (Bambu X1C, Slot 4)"
+        "Charm Rev A.1f Dummy PCB Zero-Support Flat Split Kit (Bambu X1C Textured PEI, Slot 4)"
     )
-    ET.SubElement(model, "metadata", {"name": "Designer"}).text = "Charm Hardware Team (Rev A.1e Zero-Support FDM)"
+    ET.SubElement(model, "metadata", {"name": "Designer"}).text = "Charm Hardware Team (Rev A.1f Zero-Support FDM)"
     ET.SubElement(model, "metadata", {"name": "Application"}).text = "BambuStudio-01.10"
     ET.SubElement(model, "metadata", {"name": "Description"}).text = (
-        "3 watertight zero-support flat-printed Rev A.1 Dummy PCB parts (35.10x52.50x1.00 mm substrate, 0 NFC): "
-        "(1) F.Cu 0.50mm split half (all F.Cu ICs + lower J1 half, flat on PEI), "
-        "(2) B.Cu 0.50mm split half (all B.Cu components + upper J1 half + 44-deg ramped SW stems, flat on PEI), "
-        "(3) 1.00mm bare outline shim. Press fcu_half + bcu_half flat-to-flat for exact 1:1 2-sided dry-fit gauge. "
-        "Single-color AMS Slot 4; zero supports, zero brim, zero skirt, zero prime tower."
+        "3 watertight zero-support flat-printed Rev A.1f Dummy PCB gauges (35.10x52.50x1.00 mm reference, 0 NFC): "
+        "(1) F.Cu 0.45mm split half (all F.Cu ICs + lower J1 half, flat on PEI), "
+        "(2) B.Cu 0.45mm split half (all B.Cu components + upper J1 half + 44-deg ramped SW stems, flat on PEI), "
+        "(3) STANDALONE 1.00mm bare outline shim (omit when assembling fcu_half + bcu_half — NEVER stack all 3!). "
+        "Single-color AMS Slot 4; 0.20mm first layer + 0.12mm layers; zero supports, zero brim, zero skirt, zero prime tower."
     )
 
     resources = ET.SubElement(model, "resources")
@@ -783,14 +797,14 @@ def build_standalone_dummy_3mf(meshes_by_name: dict, out_path: pathlib.Path):
         "printer_model": "Bambu Lab X1 Carbon",
         "nozzle_diameter": ["0.4"],
         "layer_height": "0.12",
-        "initial_layer_print_height": "0.12",
+        "initial_layer_print_height": "0.20",
         "wall_generator": "arachne",
         "wall_loops": "3",
         "top_shell_layers": "5",
         "bottom_shell_layers": "5",
         "sparse_infill_density": "25%",
         "sparse_infill_pattern": "gyroid",
-        "elefant_foot_compensation": "0.10",
+        "elefant_foot_compensation": "0.08",
         "xy_hole_compensation": "0.05",
         "enable_support": "0",
         "enable_prime_tower": "0",
@@ -801,9 +815,11 @@ def build_standalone_dummy_3mf(meshes_by_name: dict, out_path: pathlib.Path):
         "filament_type": ["ASA", "ASA", "ASA", "ASA"],
         "filament_colour": ["#DE7036", "#F5CBA0", "#A6481D", "#1E1E22"],
         "notes": (
-            "100% zero-support flat-printed split Dummy PCB kit (AMS Slot 4 single color; no supports, no brim, "
-            "no skirt, no raft, no prime tower). Press fcu_half + bcu_half flat-to-flat along their Z=0 PEI faces "
-            "(optional thin CA tack or Kapton edge tape) to form the exact 35.10 x 52.50 x 1.00 mm 2-sided dummy PCB."
+            "100% zero-support flat-printed Dummy PCB gauges (AMS Slot 4 single color; 0.20mm Textured-PEI first layer, "
+            "0.12mm layer height; no supports, no brim, no skirt, no raft, no prime tower). TWO SEPARATE OPTIONS — NEVER "
+            "STACK ALL 3: (A) Populated 2-sided PCBA = mate fcu_half (0.45mm) + bcu_half (0.45mm) flat-to-flat via the 3x "
+            "D1.92mm 1.75mm-filament holes (= full 1.00mm board w/ Textured-PEI seam relief); OR (B) bare_shim (1.00mm, no "
+            "filament holes) = standalone bare board outline/drill check ONLY."
         ),
     }
     write_3mf_package(out_path, model, ms_root, project_cfg)
@@ -811,14 +827,16 @@ def build_standalone_dummy_3mf(meshes_by_name: dict, out_path: pathlib.Path):
 
 
 def build_combined_dryfit_3mf(meshes_by_name: dict, out_path: pathlib.Path):
-    """Build 100% ZERO-SUPPORT, SINGLE-COLOR (AMS Slot 4) Bambu X1C single-plate fitment demo .3mf (ALL 14 meshes).
+    """Build 100% ZERO-SUPPORT, SINGLE-COLOR (AMS Slot 4) Bambu X1C single-plate fitment kit .3mf (13 meshes / 10 items).
 
-    Single-color AMS Slot 4 on every object/sub-part, zero color swaps,
-    zero prime tower, zero supports, zero brim, zero skirt, zero raft.
-    Layout on 256 x 256 mm Bambu X1C PEI bed (Plate 1, >= 18 mm pairwise XY gaps):
-      - Row 1 (Y ~ 72 mm): Rear Shell Assembly (ENC-02..05, all Slot 4) + Front Shell (ENC-01) + Front Bezel Frame (ENC-11)
-      - Row 2 (Y = 132 mm): Camera Baffle (ENC-06) + L-flat SW1/SW2/SW4 buttons (ENC-07..09) + SW3 Slider (ENC-10)
-      - Row 3 (Y = 186 mm): Zero-support split Dummy PCB F.Cu half + B.Cu half + 1.00 mm bare outline shim
+    Every single printed piece on Plate 1 assembles into ONE complete Charm dry-fit unit with ZERO leftover/decoy parts
+    (standalone 1.00 mm bare_shim is intentionally excluded because fcu_half + bcu_half already form the full PCBA!).
+    Single-color AMS Slot 4 on every object/sub-part, 0.20 mm Textured-PEI first layer + 0.12 mm layer height,
+    zero color swaps, zero prime tower, zero supports, zero brim, zero skirt, zero raft.
+    Layout on 256 x 256 mm Bambu X1C Textured PEI bed (Plate 1, centered around X=125 mm, >= 18.5 mm pairwise XY gaps):
+      - Row 1 (Y ~ 72 mm): Rear Shell Assembly (ENC-02..05) + Front Mid-Frame (ENC-01) + Mating-Face-Down Front Bezel (ENC-11)
+      - Row 2 (Y = 132 mm): Camera Baffle (ENC-06) + -Z-down SW1/SW2/SW4 buttons (ENC-07..09) + SW3 Slider (ENC-10)
+      - Row 3 (Y = 186 mm): Zero-support 2-piece split Dummy PCB (fcu_half + bcu_half ONLY — mate flat-to-flat!)
     """
     manifest = json.loads((CAD_DIR / "assembly_manifest.json").read_text())
     parts = manifest["printed_parts"]
@@ -851,15 +869,16 @@ def build_combined_dryfit_3mf(meshes_by_name: dict, out_path: pathlib.Path):
 
     model = ET.Element(f"{{{ns_core}}}model", {"unit": "millimeter", "xml:lang": "en-US"})
     ET.SubElement(model, "metadata", {"name": "Title"}).text = (
-        "Charm Rev A.1e Slim Option B - Zero-Support Single-Plate Fitment Demo (Bambu X1C, Single-Color AMS Slot 4)"
+        "Charm Rev A.1f Slim Option B - Zero-Support Single-Plate Fitment Kit (Bambu X1C Textured PEI, AMS Slot 4)"
     )
-    ET.SubElement(model, "metadata", {"name": "Designer"}).text = "Charm Hardware Team (Rev A.1e Zero-Support FDM)"
+    ET.SubElement(model, "metadata", {"name": "Designer"}).text = "Charm Hardware Team (Rev A.1f Zero-Support FDM)"
     ET.SubElement(model, "metadata", {"name": "Application"}).text = "BambuStudio-01.10"
     ET.SubElement(model, "metadata", {"name": "Description"}).text = (
-        "All 14 zero-support printable Charm Rev A.1e fitment-demo parts on Plate 1 (256x256 mm X1C bed, Z_min=0.000 mm, "
-        "single-color AMS Slot 4 on every object/part, zero prime tower, zero supports, zero brim, zero skirt, zero raft): "
-        "11-part support-free Bronto Pebble enclosure (ENC-01..ENC-11, incl. separate ENC-11 front bezel frame) + "
-        "3 flat zero-support Dummy PCB dry-fit parts (fcu_half, bcu_half, 1.00 mm bare_shim)."
+        "Complete 1:1 Charm Rev A.1f fitment kit (13 meshes / 10 build items) on Plate 1 (256x256 mm X1C Textured PEI bed, "
+        "Z_min=0.000 mm, 0.20 mm first layer + 0.12 mm layers, single-color AMS Slot 4 on every object/part, zero prime tower, "
+        "zero supports, zero brim, zero skirt, zero raft): 11-part Bronto Pebble enclosure (ENC-01..ENC-11, incl. mating-face-down "
+        "ENC-11 front bezel w/ 2.05 mm W/E rails & 691 mm^2 contact) + 2 mating split Dummy PCB halves (fcu_half + bcu_half; "
+        "standalone bare_shim omitted so every printed piece assembles once with zero leftovers)."
     )
 
     resources = ET.SubElement(model, "resources")
@@ -880,7 +899,7 @@ def build_combined_dryfit_3mf(meshes_by_name: dict, out_path: pathlib.Path):
     ]
     rear_base = load_enc_mesh("02_rear_shell_terracotta", flip_x_180=True, zero_z=False)
     rear_z_shift = -float(rear_base.bounds[0][2])
-    rear_xy_shift = (38.0 - float(rear_base.bounds[0][0]), 72.0 - float(rear_base.centroid[1]))
+    rear_xy_shift = (42.0 - float(rear_base.bounds[0][0]), 72.0 - float(rear_base.centroid[1]))
 
     rear_comp_entries = []
     for pname in rear_group:
@@ -904,18 +923,20 @@ def build_combined_dryfit_3mf(meshes_by_name: dict, out_path: pathlib.Path):
     ET.SubElement(build_el, "item", {"objectid": str(rear_asm_id)})
     ms_objects.append((rear_asm_id, "Bronto_Pebble_Rear_Shell_AMS_Assembly", DEMO_SLOT, rear_comp_entries))
 
-    # --- 2. Row 1 (Y ~ 72 mm): Front Shell (ENC-01, Z=0 flat on bed, Slot 4) ---
+    # --- 2. Row 1 (Y ~ 72 mm): Front Shell (ENC-01, Z=1.55 flat on bed, Slot 4) ---
     front_m = load_enc_mesh("01_front_shell_terracotta", flip_x_180=False, zero_z=True)
-    front_m.apply_translation([104.0 - float(front_m.bounds[0][0]), 72.0 - float(front_m.centroid[1]), 0.0])
+    front_m.apply_translation([108.0 - float(front_m.bounds[0][0]), 72.0 - float(front_m.centroid[1]), 0.0])
     front_id = next_id
     next_id += 1
     resources.append(mesh_to_xml_element(front_id, "01_front_shell_terracotta", front_m, pid=1, pindex=DEMO_PINDEX))
     ET.SubElement(build_el, "item", {"objectid": str(front_id)})
     ms_objects.append((front_id, "01_front_shell_terracotta", DEMO_SLOT, [(front_id, "01_front_shell_terracotta", DEMO_SLOT)]))
 
-    # --- 3. Row 1 (Y ~ 72 mm): Separate Front Bezel Frame (ENC-11, Z=0 flat on bed, pins UP, Slot 4) ---
-    bezel_m = load_enc_mesh("11_front_bezel_frame_terracotta", flip_x_180=False, zero_z=True)
-    bezel_m.apply_translation([166.0 - float(bezel_m.bounds[0][0]), 72.0 - float(bezel_m.centroid[1]), 0.0])
+    # --- 3. Row 1 (Y ~ 72 mm): Separate Front Bezel Frame (ENC-11, MATING-FACE-DOWN Z=1.50 flat on PEI, bevel UP, Slot 4) ---
+    # Flipping 180 deg around X eliminates the 218.9 mm^2 outward bottom-chamfer curl and widens W/E bed rails from
+    # 1.25 mm (1.01 mm post-EFC) to 2.05 mm (1.89 mm post-EFC; 691 mm^2 unbroken 2-loop contact, 0.00 mm^2 overhang, 0 pins)!
+    bezel_m = load_enc_mesh("11_front_bezel_frame_terracotta", flip_x_180=True, zero_z=True)
+    bezel_m.apply_translation([170.0 - float(bezel_m.bounds[0][0]), 72.0 - float(bezel_m.centroid[1]), 0.0])
     bezel_id = next_id
     next_id += 1
     resources.append(mesh_to_xml_element(bezel_id, "11_front_bezel_frame_terracotta", bezel_m, pid=1, pindex=DEMO_PINDEX))
@@ -926,11 +947,11 @@ def build_combined_dryfit_3mf(meshes_by_name: dict, out_path: pathlib.Path):
 
     # --- 4. Row 2 (Y = 132 mm): Small Parts Row (ENC-06..10, all Slot 4, -Z-down SW1/2/4, >= 19 mm XY spacing) ---
     small_parts = [
-        ("06_cam_inner_baffle_black",     66.0, 132.0,  0.0,   0.0),
-        ("07_btn_sw1_talk_cream",         92.0, 132.0,  0.0,   0.0),
-        ("08_btn_sw2_snap_terracotta",   114.0, 132.0,  0.0,   0.0),
-        ("09_btn_sw4_pwr_terracotta",    136.0, 132.0,  0.0,   0.0),
-        ("10_slider_sw3_privacy_sienna", 162.0, 132.0,  0.0, -90.0),
+        ("06_cam_inner_baffle_black",     74.0, 132.0,  0.0,   0.0),
+        ("07_btn_sw1_talk_cream",        100.0, 132.0,  0.0,   0.0),
+        ("08_btn_sw2_snap_terracotta",   122.0, 132.0,  0.0,   0.0),
+        ("09_btn_sw4_pwr_terracotta",    144.0, 132.0,  0.0,   0.0),
+        ("10_slider_sw3_privacy_sienna", 170.0, 132.0,  0.0, -90.0),
     ]
     for pname, tx, ty, rx, ry in small_parts:
         m = load_enc_mesh(pname, flip_x_180=False, rot_x_deg=rx, rot_y_deg=ry, zero_z=True)
@@ -941,11 +962,12 @@ def build_combined_dryfit_3mf(meshes_by_name: dict, out_path: pathlib.Path):
         ET.SubElement(build_el, "item", {"objectid": str(oid)})
         ms_objects.append((oid, pname, DEMO_SLOT, [(oid, pname, DEMO_SLOT)]))
 
-    # --- 5. Row 3 (Y = 186 mm): Zero-Support Flat Split Dummy PCB Dry-Fit Kit (all Slot 4, >= 22 mm XY spacing) ---
+    # --- 5. Row 3 (Y = 186 mm): Zero-Support 2-Piece Split Dummy PCB (fcu_half + bcu_half ONLY, >= 28 mm XY spacing) ---
+    # Standalone 1.00 mm bare_shim is omitted from the all-in-one fitment kit (kept in charm_rev_a_dummy_pcb_x1c.3mf)
+    # because fcu_half (0.45 mm) + bcu_half (0.45 mm) already mate into the complete 2-sided PCBA inside the 1.15 mm seat!
     dummy_placements = [
-        ("charm_rev_a_dummy_pcb_fcu_half",   64.0, 186.0),
-        ("charm_rev_a_dummy_pcb_bcu_half",  122.0, 186.0),
-        ("charm_rev_a_dummy_pcb_bare_shim", 180.0, 186.0),
+        ("charm_rev_a_dummy_pcb_fcu_half",   92.0, 186.0),
+        ("charm_rev_a_dummy_pcb_bcu_half",  156.0, 186.0),
     ]
     for dname, cx, cy in dummy_placements:
         m = meshes_by_name[dname].copy()
@@ -971,7 +993,7 @@ def build_combined_dryfit_3mf(meshes_by_name: dict, out_path: pathlib.Path):
 
     plate_el = ET.SubElement(ms_root, "plate")
     ET.SubElement(plate_el, "metadata", {"key": "plater_id", "value": "1"})
-    ET.SubElement(plate_el, "metadata", {"key": "plater_name", "value": "Charm_RevA1e_Fitment_Demo_Slot4_ZeroSupport"})
+    ET.SubElement(plate_el, "metadata", {"key": "plater_name", "value": "Charm_RevA1f_Fitment_Demo_Slot4_ZeroSupport"})
     for oid, _, _, _ in ms_objects:
         mi = ET.SubElement(plate_el, "model_instance")
         ET.SubElement(mi, "metadata", {"key": "object_id", "value": str(oid)})
@@ -981,14 +1003,14 @@ def build_combined_dryfit_3mf(meshes_by_name: dict, out_path: pathlib.Path):
         "printer_model": "Bambu Lab X1 Carbon",
         "nozzle_diameter": ["0.4"],
         "layer_height": "0.12",
-        "initial_layer_print_height": "0.12",
+        "initial_layer_print_height": "0.20",
         "wall_generator": "arachne",
         "wall_loops": "3",
         "top_shell_layers": "5",
         "bottom_shell_layers": "5",
         "sparse_infill_density": "15%",
         "sparse_infill_pattern": "gyroid",
-        "elefant_foot_compensation": "0.12",
+        "elefant_foot_compensation": "0.08",
         "xy_hole_compensation": "0.05",
         "filament_shrink": ["99.5%", "99.5%", "99.5%", "99.5%"],
         "filament_type": ["ASA", "ASA", "ASA", "ASA"],
@@ -1005,17 +1027,18 @@ def build_combined_dryfit_3mf(meshes_by_name: dict, out_path: pathlib.Path):
         "skirt_loops": "0",
         "raft_layers": "0",
         "notes": (
-            "Charm Rev A.1e Slim Option B ZERO-SUPPORT SINGLE-COLOR FITMENT DEMO (14 meshes / 11 build items on Plate 1, "
+            "Charm Rev A.1f Slim Option B ZERO-SUPPORT SINGLE-COLOR FITMENT KIT (13 meshes / 10 build items on Plate 1, "
             "all mapped to AMS Slot 4 — zero filament swaps, zero prime tower, zero supports, zero brim, zero skirt, "
-            "zero raft; 0.12mm layer & 0.12mm first layer, >=18mm XY spacing). Includes 11-part zero-support Bronto Pebble "
-            "enclosure (ENC-01..ENC-11, with separate ENC-11 front bezel frame + 4 self-centering conical pins, flush "
-            "S1..S4 bosses & lanyard lug, 45-deg exterior bevels, conical counterbores & HW-03 quartz seat, L-flat SW1/2/4 "
-            "buttons) + 3 flat zero-support Dummy PCB dry-fit parts (fcu_half + bcu_half mate flat-to-flat into exact 1.00mm "
-            "2-sided PCB + bare_shim)."
+            "zero raft; 0.20mm Textured-PEI first layer + 0.12mm layer height, 0.08mm EFC, >=18.5mm XY spacing). "
+            "Every printed piece assembles into ONE complete unit (zero leftovers): 11-part Bronto Pebble enclosure "
+            "(ENC-01..ENC-11, incl. mating-face-down ENC-11 front bezel w/ 691mm^2 2-loop contact, 2.05mm W/E rails, "
+            "0 outward chamfer & 0 fragile pins, flat Z=9.20 stepped M1.6 bridges, -Z-down SW1/2/4 buttons) + 2 mating "
+            "split Dummy PCB halves (fcu_half 0.45mm + bcu_half 0.45mm pinned via 3x D1.92mm 1.75mm-filament holes -> "
+            ">=0.25mm Z & >=0.27mm XY dry-fit clearance inside clamshell; standalone bare_shim excluded)."
         ),
     }
     write_3mf_package(out_path, model, ms_root, project_cfg)
-    print(f"  3MF {out_path.name}: {out_path.stat().st_size // 1024} KiB ({len(ms_objects)} build items, 14 meshes)")
+    print(f"  3MF {out_path.name}: {out_path.stat().st_size // 1024} KiB ({len(ms_objects)} build items, 13 meshes)")
 
 
 def validate_3mf(path: pathlib.Path, expected_mesh_count: int, min_xy_gap_mm: float = 10.0, check_ams_plate: bool = False):
@@ -1028,7 +1051,7 @@ def validate_3mf(path: pathlib.Path, expected_mesh_count: int, min_xy_gap_mm: fl
         assert zf.testzip() is None, f"Corrupt ZIP in {path.name}"
         proj = json.loads(zf.read("Metadata/project_settings.config"))
         assert proj.get("layer_height") == "0.12", f"{path.name}: layer_height={proj.get('layer_height')}"
-        assert proj.get("initial_layer_print_height") == "0.12", (
+        assert proj.get("initial_layer_print_height") == "0.20", (
             f"{path.name}: initial_layer_print_height={proj.get('initial_layer_print_height')}"
         )
         assert proj.get("enable_support") == "0", f"{path.name}: enable_support must be '0', got {proj.get('enable_support')}"
@@ -1167,8 +1190,8 @@ def export_and_validate_all_3mfs(meshes: dict) -> dict:
     build_combined_dryfit_3mf(meshes, all_in_one_3mf)
     build_combined_dryfit_3mf(meshes, combined_3mf)
     v_standalone = validate_3mf(standalone_3mf, expected_mesh_count=3, min_xy_gap_mm=10.0, check_ams_plate=False)
-    v_all_in_one = validate_3mf(all_in_one_3mf, expected_mesh_count=14, min_xy_gap_mm=12.0, check_ams_plate=True)
-    v_combined = validate_3mf(combined_3mf, expected_mesh_count=14, min_xy_gap_mm=12.0, check_ams_plate=True)
+    v_all_in_one = validate_3mf(all_in_one_3mf, expected_mesh_count=13, min_xy_gap_mm=12.0, check_ams_plate=True)
+    v_combined = validate_3mf(combined_3mf, expected_mesh_count=13, min_xy_gap_mm=12.0, check_ams_plate=True)
     print(
         f"   Validated {standalone_3mf.name}: {v_standalone['mesh_count']} meshes, "
         f"all_wt={v_standalone['all_watertight']}, max_|Z_min|={v_standalone['max_abs_z_min_mm']}, "
@@ -1295,6 +1318,21 @@ def main():
         "nfc_envelopes_count": 0,
         "substrate_mm": [round(bb_pcb.size.X, 4), round(bb_pcb.size.Y, 4), round(bb_pcb.size.Z, 4)],
         "edge_cuts_mm": [round(edge_w, 4), round(edge_h, 4)],
+        "split_kit_fitment": {
+            "fcu_half_substrate_mm": round(0.50 - SPLIT_SEAM_HALF_RELIEF_MM, 3),
+            "bcu_half_substrate_mm": round(0.50 - SPLIT_SEAM_HALF_RELIEF_MM, 3),
+            "seam_total_relief_mm": round(2.0 * SPLIT_SEAM_HALF_RELIEF_MM, 3),
+            "stacked_cad_substrate_mm": round(1.00 - 2.0 * SPLIT_SEAM_HALF_RELIEF_MM, 3),
+            "stacked_sliced_0p20_0p12_mm": 0.88,
+            "clamshell_pcb_z_seat_mm": 1.15,
+            "clamshell_pcb_z_clearance_cad_mm": round(1.15 - (1.00 - 2.0 * SPLIT_SEAM_HALF_RELIEF_MM), 3),
+            "clamshell_pcb_z_clearance_sliced_mm": round(1.15 - 0.88, 3),
+            "bare_shim_in_all_in_one_plate": False,
+            "assembly_note": (
+                "Mate fcu_half + bcu_half flat-to-flat ONLY (via 3x D1.92mm 1.75mm-filament holes) for populated 2-sided "
+                "PCBA dry-fit; bare_shim is a standalone 1.00mm bare outline/drill gauge (excluded from all-in-one plate)."
+            ),
+        },
         "drill_holes_count": len(all_holes),
         "component_envelopes_count": len(comp_log),
         "components": comp_log,

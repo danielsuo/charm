@@ -6,7 +6,8 @@ Plate layout (256 x 256 mm Bambu X1C Textured/Smooth PEI bed, 100% support-free,
     04_rear_dorsal_spots (Slot 3), 05_cam_trim_ring (Slot 2) flipped 180 deg around X so Z=14.00
     outer rear face sits flat on Z=0.00 build plate (all color swaps complete in first 2 layers!).
   - Object 2 (Front Shell Face-Down): 01_front_shell (Slot 1) with Z=0.00 front face flat on bed.
-  - Object 3 (Front Bezel Frame Face-Down): 11_front_bezel_frame_terracotta (Slot 1) flat on Z=0.00 bed.
+  - Object 3 (Front Bezel Frame Mating-Face-Down): 11_front_bezel_frame_terracotta (Slot 1) flipped
+    180 deg around X so unbroken Z=1.50 face (691 mm^2, 2.05 mm W/E rails, 0 outward chamfer) sits flat on Z=0.00 bed.
   - Objects 4-8 (Baffle + Captive Buttons + Privacy Slider): laid flat in neat row beside shells,
     with SW1/SW2/SW4 rotated 90 deg around X (L-profile flat on bed, 0.00 mm^2 overhang) and SW3
     rotated -90 deg around Y (keeper flat on bed, 43 deg chamfered fork socket).
@@ -152,8 +153,10 @@ def build_3mf():
     ET.SubElement(build_el, "item", {"objectid": str(front_id)})
     model_settings_objects.append((front_id, "01_front_shell_terracotta", 1, [(front_id, "01_front_shell_terracotta", 1)]))
 
-    # --- Plate Placement 3: Separate Support-Free Front Bezel Frame (Face-Down, Z=0 on bed, pins pointing UP) ---
-    bezel_m = load_mesh_transformed("11_front_bezel_frame_terracotta", flip_x_180=False, zero_z=True)
+    # --- Plate Placement 3: Separate Support-Free Front Bezel Frame (Mating-Face-Down, Z=1.50 on bed, bevel UP) ---
+    # Flipping 180 deg around X puts the unbroken 691 mm^2 Z=1.50 face (2.050 mm W/E rails, 5.15 mm N, 8.75 mm S,
+    # 0.00 mm^2 outward bottom chamfer, 0.00 mm^2 >45-deg overhang, 0 micro-pins) flat on Textured/Smooth PEI!
+    bezel_m = load_mesh_transformed("11_front_bezel_frame_terracotta", flip_x_180=True, zero_z=True)
     bezel_m.apply_translation([168.0 - float(bezel_m.bounds[0][0]), 114.0 - float(bezel_m.centroid[1]), 0.0])
     bezel_id = next_id
     next_id += 1
@@ -215,7 +218,7 @@ def build_3mf():
         "bottom_shell_layers": "5",
         "sparse_infill_density": "15%",
         "sparse_infill_pattern": "gyroid",
-        "elefant_foot_compensation": "0.12",
+        "elefant_foot_compensation": "0.08",
         "xy_hole_compensation": "0.05",
         "filament_shrink": ["99.5%", "99.5%", "99.5%", "99.5%"],
         "filament_type": ["ASA", "ASA", "ASA", "ASA"],
@@ -242,10 +245,11 @@ def build_3mf():
         "skirt_loops": "0",
         "raft_layers": "0",
         "notes": (
-            "100% ZERO-SUPPORT FDM Slim Option B (38.00x55.40x14.00mm, 0.24mm 2-layer inlays @ 0.12mm first layer; "
-            "no supports, no brim, no skirt, no raft). All S1..S4 fastener bosses, SW lanyard lug, 45-deg exterior "
-            "bevels, conical M1.6 counterbores, conical HW-03 quartz seat, separate ENC-11 front bezel frame (4x "
-            "self-centering conical pins), SW3 chamfered east pocket, and L-flat SW1/2/4 buttons print completely "
+            "100% ZERO-SUPPORT FDM Rev A.1f Slim Option B (38.00x55.40x14.00mm, 0.24mm 2-layer inlays @ 0.12mm first layer; "
+            "no supports, no brim, no skirt, no raft). All S1..S4 fastener bosses, SW lanyard lug, <=43.3-deg exterior "
+            "bevels, flat-shoulder 2-stage stepped M1.6 counterbore bridges (Z=9.20), conical HW-03 quartz seat, "
+            "mating-face-down ENC-11 front bezel frame (Z=1.50 flat on PEI: 691mm^2 2-loop contact, 2.05mm W/E rails, "
+            "0 outward chamfer, 0 fragile pins), SW3 chamfered east pocket, and -Z-down SW1/2/4 buttons print completely "
             "support-free directly on PEI. Preheat bed 100C x 15-20min to ~50C chamber; slow-cool <45C; carbon filter + vent VOCs."
         ),
     }

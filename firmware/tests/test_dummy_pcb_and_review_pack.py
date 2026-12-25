@@ -111,10 +111,15 @@ class TestDummyPcbAndReviewPack(unittest.TestCase):
         )
         self.assertEqual(len(all_repo_stl_stems), 14, f"Unexpected printable STL count: {all_repo_stl_stems}")
 
+        expected_fitment_kit_stems = sorted(
+            s for s in all_repo_stl_stems if s != "charm_rev_a_dummy_pcb_bare_shim"
+        )
+        self.assertEqual(len(expected_fitment_kit_stems), 13)
+
         for fname, expected_meshes, is_all_in_one in [
             ("charm_rev_a_dummy_pcb_x1c.3mf", 3, False),
-            ("charm_rev_a_all_in_one_x1c_ams.3mf", 14, True),
-            ("charm_rev_a_dryfit_x1c_ams.3mf", 14, True),
+            ("charm_rev_a_all_in_one_x1c_ams.3mf", 13, True),
+            ("charm_rev_a_dryfit_x1c_ams.3mf", 13, True),
         ]:
             mf_path = EXPORTS_DIR / fname
             self.assertTrue(mf_path.exists(), f"Missing {mf_path}")
@@ -130,8 +135,12 @@ class TestDummyPcbAndReviewPack(unittest.TestCase):
                 proj = json.loads(zf.read("Metadata/project_settings.config"))
                 self.assertEqual(proj["printer_model"], "Bambu Lab X1 Carbon", f"{fname} printer_model")
                 self.assertEqual(proj["layer_height"], "0.12", f"{fname} layer_height")
+                # Rev A.1f: 0.20 mm initial layer + 0.08 mm EFC for reliable Bambu Textured PEI adhesion (no_brim)
                 self.assertEqual(
-                    proj["initial_layer_print_height"], "0.12", f"{fname} initial_layer_print_height"
+                    proj["initial_layer_print_height"], "0.20", f"{fname} initial_layer_print_height"
+                )
+                self.assertEqual(
+                    proj["elefant_foot_compensation"], "0.08", f"{fname} elefant_foot_compensation"
                 )
                 # Strict zero-support, zero-brim, zero-skirt, zero-raft, zero-prime-tower, single-color Slot 4 gates
                 self.assertEqual(proj["enable_support"], "0", f"{fname} enable_support must be '0'")
@@ -196,9 +205,12 @@ class TestDummyPcbAndReviewPack(unittest.TestCase):
                         )
 
                 if is_all_in_one:
-                    # Every printable STL in the repo must be present on Plate 1 with zero omissions/dups
+                    # Rev A.1f: 1:1 complete fitment kit (ENC-01..ENC-11 + fcu_half + bcu_half = 13 meshes / 10 items);
+                    # standalone 1.00 mm bare_shim MUST be excluded so every printed piece assembles once with zero leftovers!
                     mesh_names = sorted(o.attrib.get("name", "") for o in mesh_objs)
-                    self.assertEqual(mesh_names, all_repo_stl_stems, f"{fname} missing/extra printable STLs")
+                    self.assertNotIn("charm_rev_a_dummy_pcb_bare_shim", mesh_names)
+                    self.assertEqual(mesh_names, expected_fitment_kit_stems, f"{fname} missing/extra fitment-kit STLs")
+                    self.assertEqual(len(build_boxes), 10, f"{fname} must have exactly 10 build items")
 
                     # Single-plate material & temperature compatibility (uniform 4-slot neat ASA, single-color Slot 4 fitment demo)
                     self.assertEqual(proj["filament_type"], ["ASA", "ASA", "ASA", "ASA"])
@@ -224,6 +236,186 @@ class TestDummyPcbAndReviewPack(unittest.TestCase):
                             "4",
                             f"{fname}: single-color fitment demo must map every object/part to AMS Slot 4",
                         )
+
+    def test_rev_a1f_enc11_textured_pei_and_split_pcb_dryfit_gate(self):
+        """Regression gate for post-141661 live Bambu X1C Textured PEI print & Dummy PCB dry-fit audit."""
+        ns = {"c": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
+
+        def load_3mf_mesh(mf_path: pathlib.Path, target_name: str):
+            with zipfile.ZipFile(mf_path, "r") as zf:
+                proj = json.loads(zf.read("Metadata/project_settings.config"))
+                root = ET.fromstring(zf.read("3D/3dmodel.model"))
+            for obj in root.findall(".//c:resources/c:object", ns):
+                if obj.attrib.get("name") == target_name:
+                    verts = [
+                        (float(v.attrib["x"]), float(v.attrib["y"]), float(v.attrib["z"]))
+                        for v in obj.findall("./c:mesh/c:vertices/c:vertex", ns)
+                    ]
+                    tris = [
+                        (int(t.attrib["v1"]), int(t.attrib["v2"]), int(t.attrib["v3"]))
+                        for t in obj.findall("./c:mesh/c:triangles/c:triangle", ns)
+                    ]
+                    return proj, verts, tris
+            self.fail(f"{target_name} not found in {mf_path.name}")
+
+        def x_rail_widths_at_yz(verts, tris, y_q: float, z_q: float) -> list[float]:
+            """Exact horizontal plane Z=z_q x Y=y_q triangle-intersection X spans (pure stdlib)."""
+            xs: list[float] = []
+            for i0, i1, i2 in tris:
+                tv = (verts[i0], verts[i1], verts[i2])
+                zmin = min(p[2] for p in tv)
+                zmax = max(p[2] for p in tv)
+                if not (zmin <= z_q <= zmax) or zmax - zmin < 1e-7:
+                    continue
+                pts = []
+                for a, b in ((tv[0], tv[1]), (tv[1], tv[2]), (tv[2], tv[0])):
+                    if (a[2] - z_q) * (b[2] - z_q) <= 0.0 and abs(b[2] - a[2]) > 1e-9:
+                        tz = (z_q - a[2]) / (b[2] - a[2])
+                        pts.append((a[0] + tz * (b[0] - a[0]), a[1] + tz * (b[1] - a[1])))
+                if len(pts) >= 2:
+                    p0, p1 = pts[0], pts[-1]
+                    if (p0[1] - y_q) * (p1[1] - y_q) <= 0.0 and abs(p1[1] - p0[1]) > 1e-9:
+                        ty = (y_q - p0[1]) / (p1[1] - p0[1])
+                        xs.append(p0[0] + ty * (p1[0] - p0[0]))
+            xs.sort()
+            dedup: list[float] = []
+            for x in xs:
+                if not dedup or abs(x - dedup[-1]) > 1e-3:
+                    dedup.append(x)
+            return [dedup[k + 1] - dedup[k] for k in range(0, len(dedup) - 1, 2)]
+
+        # 1. ENC-11 (bottom-right) must print mating-face-down (Z=1.50 on PEI) across ALL 3 enclosure .3mf plates:
+        #    - exact 1.50 mm thickness (>= 12 layers @ 0.20/0.12 mm; ZERO protruding sub-nozzle micro-pins)
+        #    - >= 680 mm^2 unbroken flat PEI bed contact (actual 696.2 mm^2, +52% vs Rev A.1e)
+        #    - 0.00 mm^2 outward lower chamfer (eliminates 218.9 mm^2 Rev A.1e curling bevel) & 0.00 mm^2 >45 deg overhang
+        #    - W/E bed rails >= 2.00 mm raw & >= 1.80 mm post-EFC (2 full concentric loops), top bevel rails >= 1.45 mm
+        for mf_path in (
+            EXPORTS_DIR / "charm_rev_a_all_in_one_x1c_ams.3mf",
+            EXPORTS_DIR / "charm_rev_a_dryfit_x1c_ams.3mf",
+            ENC_DIR / "cad" / "charm_bronto_pebble_x1c_ams.3mf",
+        ):
+            proj, verts, tris = load_3mf_mesh(mf_path, "11_front_bezel_frame_terracotta")
+            efc = float(proj["elefant_foot_compensation"])
+            self.assertLessEqual(efc, 0.10, f"{mf_path.name} EFC too aggressive for thin bezel rails")
+            zs = [v[2] for v in verts]
+            ys = [v[1] for v in verts]
+            self.assertAlmostEqual(min(zs), 0.0, places=3)
+            self.assertAlmostEqual(max(zs), 1.50, places=2, msg=f"{mf_path.name}: ENC-11 must be 1.50 mm w/ 0 micro-pins")
+
+            bed_area = 0.0
+            low_outward_chamfer_area = 0.0
+            for i0, i1, i2 in tris:
+                v0, v1, v2 = verts[i0], verts[i1], verts[i2]
+                e1 = (v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2])
+                e2 = (v2[0] - v0[0], v2[1] - v0[1], v2[2] - v0[2])
+                cx = e1[1] * e2[2] - e1[2] * e2[1]
+                cy = e1[2] * e2[0] - e1[0] * e2[2]
+                cz = e1[0] * e2[1] - e1[1] * e2[0]
+                norm = math.sqrt(cx * cx + cy * cy + cz * cz)
+                if norm < 1e-12:
+                    continue
+                area = 0.5 * norm
+                nz = cz / norm
+                zmax = max(v0[2], v1[2], v2[2])
+                zmean = (v0[2] + v1[2] + v2[2]) / 3.0
+                if zmax <= 0.02 and nz < -0.95:
+                    bed_area += area
+                elif 0.02 < zmean <= 0.85 and -0.95 < nz < -0.15:
+                    low_outward_chamfer_area += area
+            self.assertGreaterEqual(bed_area, 680.0, f"{mf_path.name}: ENC-11 bed contact {bed_area:.1f} < 680 mm^2")
+            self.assertEqual(
+                round(low_outward_chamfer_area, 3),
+                0.0,
+                f"{mf_path.name}: ENC-11 has {low_outward_chamfer_area:.2f} mm^2 outward bottom chamfer (must be flipped Z=1.50 down)",
+            )
+
+            y_min, y_max = min(ys), max(ys)
+            for y_off in (10.0, 20.0, 27.7, 36.0, 44.0):
+                bed_rails = x_rail_widths_at_yz(verts, tris, y_min + y_off, 0.05)
+                self.assertEqual(len(bed_rails), 2, f"{mf_path.name}: expected 2 W/E rails at y_off={y_off}, got {bed_rails}")
+                for rw in bed_rails:
+                    self.assertGreaterEqual(rw, 2.00, f"{mf_path.name}: ENC-11 raw bed rail {rw:.3f} < 2.00 mm")
+                    self.assertGreaterEqual(
+                        rw - 2.0 * efc, 1.80, f"{mf_path.name}: ENC-11 post-EFC bed rail {rw - 2*efc:.3f} < 1.80 mm"
+                    )
+                top_rails = x_rail_widths_at_yz(verts, tris, y_min + y_off, 1.48)
+                self.assertEqual(len(top_rails), 2)
+                for rw in top_rails:
+                    self.assertGreaterEqual(rw, 1.45, f"{mf_path.name}: ENC-11 top bevel rail {rw:.3f} < 1.45 mm")
+
+        # 2. Split Dummy PCB 1:1 kit fitment & Z/XY FDM clearance gates (post-141661 upper-right bare_shim & clamshell fit)
+        dm = json.loads((EXPORTS_DIR / "dummy_pcb_manifest.json").read_text())
+        fit = dm["split_kit_fitment"]
+        self.assertFalse(fit["bare_shim_in_all_in_one_plate"])
+        self.assertAlmostEqual(fit["fcu_half_substrate_mm"], 0.45, places=3)
+        self.assertAlmostEqual(fit["bcu_half_substrate_mm"], 0.45, places=3)
+        self.assertLessEqual(fit["stacked_cad_substrate_mm"], 0.90)
+        self.assertGreaterEqual(fit["clamshell_pcb_z_clearance_cad_mm"], 0.25)
+        self.assertGreaterEqual(fit["clamshell_pcb_z_clearance_sliced_mm"], 0.25)
+
+        # Verify actual STL bare-substrate thickness & 3x D1.92 mm filament hole presence (fcu/bcu=open, bare_shim=solid)
+        def ray_z_hits(stl_path: pathlib.Path, qx: float, qy: float) -> list[float]:
+            raw = stl_path.read_bytes()
+            tri_cnt = struct.unpack_from("<I", raw, 80)[0]
+            hits: list[float] = []
+            off = 84
+            for _ in range(tri_cnt):
+                vals = struct.unpack_from("<12fH", raw, off)
+                off += 50
+                ax, ay, az, bx, by, bz, cx, cy, cz = vals[3:12]
+                if not (min(ax, bx, cx) - 1e-5 <= qx <= max(ax, bx, cx) + 1e-5):
+                    continue
+                if not (min(ay, by, cy) - 1e-5 <= qy <= max(ay, by, cy) + 1e-5):
+                    continue
+                det = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+                if abs(det) < 1e-9:
+                    continue
+                l1 = ((by - cy) * (qx - cx) + (cx - bx) * (qy - cy)) / det
+                l2 = ((cy - ay) * (qx - cx) + (ax - cx) * (qy - cy)) / det
+                l3 = 1.0 - l1 - l2
+                if l1 >= -1e-5 and l2 >= -1e-5 and l3 >= -1e-5:
+                    z = l1 * az + l2 * bz + l3 * cz
+                    if not any(abs(z - h) < 1e-3 for h in hits):
+                        hits.append(z)
+            return sorted(hits)
+
+        fcu_stl = EXPORTS_DIR / "charm_rev_a_dummy_pcb_fcu_half.stl"
+        bcu_stl = EXPORTS_DIR / "charm_rev_a_dummy_pcb_bcu_half.stl"
+        shim_stl = EXPORTS_DIR / "charm_rev_a_dummy_pcb_bare_shim.stl"
+        fcu_z = ray_z_hits(fcu_stl, 27.25, 32.15)
+        bcu_z = ray_z_hits(bcu_stl, 27.25, 20.75)
+        shim_z = ray_z_hits(shim_stl, 27.25, 20.75)
+        self.assertEqual(len(fcu_z), 2)
+        self.assertEqual(len(bcu_z), 2)
+        self.assertEqual(len(shim_z), 2)
+        self.assertAlmostEqual(fcu_z[1] - fcu_z[0], 0.45, places=3)
+        self.assertAlmostEqual(bcu_z[1] - bcu_z[0], 0.45, places=3)
+        self.assertAlmostEqual(shim_z[1] - shim_z[0], 1.00, places=3)
+        # Verify slicer layer quantization @ h0=0.20, h=0.12 gives <= 0.45 mm/half (no 0.56 mm Layer-4 jump!)
+        for half_thk in (fcu_z[1] - fcu_z[0], bcu_z[1] - bcu_z[0]):
+            sliced = 0.20 + math.floor((half_thk - 0.20 + 0.06) / 0.12) * 0.12
+            self.assertLessEqual(sliced, 0.45)
+        for hx, hy in ((28.50, 19.00), (14.00, 37.00), (33.00, 41.00)):
+            self.assertEqual(ray_z_hits(fcu_stl, hx - 1.25, 54.15 - hy), [], f"fcu_half missing pin hole {(hx, hy)}")
+            self.assertEqual(ray_z_hits(bcu_stl, hx - 1.25, hy - 1.25), [], f"bcu_half missing pin hole {(hx, hy)}")
+            self.assertEqual(
+                len(ray_z_hits(shim_stl, hx - 1.25, hy - 1.25)),
+                2,
+                f"standalone bare_shim must NOT carry split-half decoy pin hole {(hx, hy)}",
+            )
+
+        # 3. Enclosure DFM manifest invariants (no J1 sliver on ENC-11, >= 0.27 mm PCB XY clear, ENC-11 flipped flag)
+        am = json.loads((ENC_DIR / "cad" / "assembly_manifest.json").read_text())
+        dfm = am["dfm"]
+        self.assertTrue(dfm["front_bezel_print_flipped_z150_down"])
+        self.assertEqual(dfm["front_bezel_z_span_mm"], [0.0, 1.5])
+        self.assertGreaterEqual(dfm["front_bezel_min_bed_rail_mm"], 2.00)
+        self.assertGreaterEqual(dfm["front_bezel_min_top_rail_mm"], 1.50)
+        self.assertEqual(dfm["j1_overmold_relief_wh_mm"], [12.8, 7.3])
+        self.assertGreaterEqual(dfm["j1_z_center_mm"] - 0.5 * dfm["j1_overmold_relief_wh_mm"][1], 1.50 - 1e-6)
+        self.assertGreaterEqual(dfm["pcb_pocket_edge_clear_mm"], 0.27)
+        self.assertGreaterEqual(dfm["pcb_pocket_corner_clear_mm"], 0.27)
+        self.assertGreaterEqual(round(dfm["pcb_z_seat_gap_mm"] - fit["stacked_cad_substrate_mm"], 4), 0.25)
 
     def test_zero_support_fdm_overhang_gate(self):
         """Fail-closed pure-stdlib overhang, floating-island & bed-contact audit across all 3 .3mf plates."""
